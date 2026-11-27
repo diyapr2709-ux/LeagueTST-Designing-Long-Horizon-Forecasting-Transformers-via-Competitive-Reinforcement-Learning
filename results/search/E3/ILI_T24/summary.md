@@ -16,3 +16,5 @@ Regret of the incumbent, scored on the seeds the search never saw, in pooled see
 | pg | 30 | 2.16 [1.82, 2.54] | 1.92 [1.57, 2.31] | 1.62 [1.33, 1.94] | 1.19 [0.97, 1.44] | 1.69 |
 | pg_league_charged | 30 | 2.32 [1.95, 2.72] | 1.77 [1.48, 2.08] | 1.58 [1.31, 1.88] | 1.64 [1.35, 1.92] | 1.77 |
 | qwen_prompted | 10 | 2.89 [1.96, 3.79] | 2.07 [1.49, 2.82] | 1.57 [1.07, 2.08] | 1.45 [0.97, 1.99] | 1.81 |
+
+K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; RQ1 is stated for the table only and tested on the pick reseeds.

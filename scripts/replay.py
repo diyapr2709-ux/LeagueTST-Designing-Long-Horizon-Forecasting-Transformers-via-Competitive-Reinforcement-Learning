@@ -152,6 +152,14 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
         lines.append(f"| {method} | {entry['seeds']} | " + " | ".join(cells) + f" | {entry['auc_sd']:.2f} |")
 
     claims = []
+    # K7 (PLAN): when the E3b validation-to-test check failed on this table, RQ1 is stated for the table only,
+    # so no in-table comparison is recorded as a win (fallback applied 23 Nov; written here on 27 Nov, A31).
+    e3b_path = ROOT / "results" / "e3b" / f"{dataset}_T{horizon}.json"
+    k7_pass = json.loads(e3b_path.read_text()).get("k7_pass", True) if e3b_path.exists() else True
+    if not k7_pass and not in_sample:
+        lines.append("")
+        lines.append("K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; "
+                     "RQ1 is stated for the table only and tested on the pick reseeds.")
     if in_sample:
         # ETTh1: regret is in-sample for one-seed configs, so no claim is written here;
         # ETTh1 comparisons come from the pick reseeds only (A18).
@@ -186,6 +194,9 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
             rejected = holm({c["name"]: c["p"] for c in members})
             for claim in members:
                 claim["claims_win"] = bool(rejected[claim["name"]] and np.mean(claim["a_values"]) < np.mean(claim["b_values"]))
+                if not k7_pass and claim["name"].startswith(f"{dataset} T{horizon} "):
+                    claim["k7_fallback"] = True
+                    claim["claims_win"] = False
         claims_path.parent.mkdir(parents=True, exist_ok=True)
         claims_path.write_text(json.dumps({"claims": merged}, indent=1) + "\n")
     return "\n".join(lines)
