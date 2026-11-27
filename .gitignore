@@ -27,9 +27,7 @@ data/trainval/**/*.csv
 # Modal are committed (owner's request, 2026-11-24); results/ledger.jsonl is
 # still the source of every reported number.
 !results/runs/**/*.pt
-# PICK checkpoints (471 MB, 954 files) stay on the diyapr volume until the owner decides (ISSUES 27 Nov);
-# fetch before gate G2 on PICK: scripts/collect_runs.py --profile diyapr --item PICK --dataset <d> --horizon <h> --seed <s> --with-checkpoints
-results/runs/PICK/**/*.pt
+# PICK checkpoints are committed (owner, b615e356, 27 Nov); only the MPS bridge items are not
 results/runs/PICKMPS_bridge/
 results/runs/PICK_bridge_mps/**/*.pt
 
