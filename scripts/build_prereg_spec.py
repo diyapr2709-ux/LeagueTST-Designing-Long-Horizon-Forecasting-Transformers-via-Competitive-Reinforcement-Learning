@@ -72,7 +72,7 @@ def main() -> int:
         winner, baseline = f"{args.winner_arm}_{dataset}", f"patchtst42_{dataset}"
         names = {a["name"] for a in arms.values()}
         if winner in names and baseline in names:
-            comparisons.append({"name": f"{dataset}: LeagueTST winner vs PatchTST/42", "a": winner, "b": baseline})
+            comparisons.append({"name": f"{dataset}: {args.winner_arm} vs PatchTST/42", "a": winner, "b": baseline})
     spec = {"id": args.id, "alpha": 0.05, "bootstrap": {"resamples": 4000, "seed": 0},
             "primary_endpoint": "mean exact test MSE over the four horizons of each dataset",
             "arms": sorted(arms.values(), key=lambda a: a["name"]), "comparisons": comparisons,
