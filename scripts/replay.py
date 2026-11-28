@@ -174,6 +174,13 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
                 for b in HEADLINE:
                     claims.append(make_claim(table, out_dir, f"{dataset} T{horizon} {method} vs random @{b}", method, "random",
                                              b, "E3 vs random", source))
+            # Family 3 of docs/prereg_E4.md also registers prompted Qwen against TPE, Holm with the
+            # CPU comparisons; it was missing until 28 Nov (critic E3 N1, logged in docs/ISSUES.md).
+            for qwen in [m for m in by_method if m.startswith("qwen_prompted")]:
+                if "tpe" in by_method:
+                    for b in HEADLINE:
+                        claims.append(make_claim(table, out_dir, f"{dataset} T{horizon} {qwen} vs tpe @{b}", qwen, "tpe",
+                                                 b, "E3 vs random", source))
         if item == "E4":
             for league in [m for m in by_method if m.startswith("grpo_league_from_")]:
                 origin = league.split("_from_")[1]
