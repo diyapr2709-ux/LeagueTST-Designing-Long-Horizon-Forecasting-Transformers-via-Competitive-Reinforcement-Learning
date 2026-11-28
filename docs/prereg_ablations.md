@@ -1109,3 +1109,118 @@ policies and searches):
     .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --item ABL_G_repair_mps
     .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --kl forward --item ABL_G_repair_mps
     .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py deploy-only --source ETTh1 --target ILI --policies 10 --level 30 --searches 3 --revin-on-deploy --item ABL_G_repair_mps
+
+### AB3 addendum 6 (2026-11-28, exploratory, after the critic's review of addendum 5; while R0 runs, before any of its outputs or R1's or R2's was read)
+
+Written after a critic's review of addendum 5 and while the queue of addendum 5 runs (started on its commit,
+cdcebdfe, in the order R0, R1, R2). When this was written no output of item ABL_G_repair_mps had been opened,
+listed or read: nothing under results/ablations/mps/ABL_G_repair_mps/, results/runs/ABL_G_repair_mps/ or
+results/logs/repair_*. The author had read addendum 5, scripts/ablations/llm_mps_repaired.py, llm_mps.py,
+llm_tests.py and report.py, and AB3's committed Mac outputs (ABL_G_steps_mps, ABL_P_ref_mps and
+results/ablations/LLM.json, already reported). Nothing below changes what the queue runs. Everything here is
+exploratory and changes no registered test, family size or endpoint; it adds one CPU reference and the analysis.
+
+* Step size: the caveat of addendum 5 is wrong and is replaced by this one. Addendum 5 said the centered
+  advantage changes the effective step size, so that a smaller collapse could be smaller learning. The update is
+  AdamW (lr 1e-4) after the gradient norm is clipped at 1.0 (llm_mps.py train(), copied in
+  llm_mps_repaired.py). Adam divides each update by the running RMS of the gradient, so a common scale on the
+  whole loss mostly cancels (exactly for a constant scale, apart from eps 1e-8 and the clip), and both KL terms
+  have zero gradient at the base model: the first updates of R1 and R2 are policy-gradient steps of about AB3's
+  size whatever the scale of the advantage. What the scale changes is the balance inside the loss
+  -A log pi + beta KL. Divided by mean |A|, the policy-gradient term keeps unit weight and the KL weight becomes
+  the effective beta, beta / mean |A|. AB3's std-normalised advantage has mean |A| of order 1 (at most
+  sqrt((8 + r) / 8), r <= 4 rivals), so its effective beta is about the nominal 0.04. The centered advantage is
+  in reward units (-log validation MSE): ETTh1 configs differ little in reward, while a wasted proposal is
+  filled with the group minimum minus 1, so mean |A| moves with the waste rate and can be far below 1, making
+  the KL possibly tens of times stronger. Consequences: (a) R1 is Dr. GRPO and DAPO's skip together with a much
+  stronger reverse KL, not the estimator change alone, and a smaller collapse in R1 can be policies held near
+  the base model by the KL; (b) R2 against R1 swaps the KL type under that same strong weight, so it does not
+  say what the forward KL would do at AB3's weight; (c) Adam's normalisation runs across steps, so a step whose
+  |A| is large against the run's recent steps moves more than one whose |A| is small, a weighting AB3's
+  per-step standardisation did not have; (d) the tied test sees the own rewards after the wasted fill, so a
+  tied group is in practice one whose eight proposals were all wasted (repeats or invalid): AB3 updated on such
+  a group (with rivals, a uniform negative advantage on the eight repeated samples; without rivals, A = 0 and a
+  KL-only step), R1 and R2 make no update. An update of R1 or R2 always has mean |A| > 0, since its own rewards
+  are not all equal.
+  * Pre-specified reporting: per update, mean |A| (advantage_abs_mean, logged by llm_mps_repaired.py) and the
+    effective beta, beta / mean |A|; per policy, its median over the updates; per arm, the median and range
+    over policies; per step (1 to 30), the median over policies of the KL, mean |A| and effective beta, and the
+    mean repeat and invalid rates, beside AB3's first 30 steps.
+  * What AB3 logged. AB3's training.jsonl rows carry step, episode, loss, kl, reward_mean, invalid_rate,
+    repaired_rate, repeat_rate, unique_rate, rivals, best_in_history, onpolicy_gap, onpolicy_mean,
+    training_epochs, seconds and driver_gb: not the advantage, and not the group's rewards (only the mean of
+    the valid own rewards), so AB3's mean |A| can be neither read nor rebuilt. What can be compared: (i) the KL
+    per step and per policy, with the same estimator for R1 (the k3 estimate of the reverse KL on the sampled
+    token, averaged over the completion's tokens; R2 logs the exact forward KL, see the manipulation check);
+    (ii) a bound: for the std-normalised advantage over n = 8 + r rewards the squared advantages sum to n
+    (population SD), so the eight own advantages have mean A^2 <= n / 8 and mean |A| <= sqrt((8 + r) / 8): 1 at
+    r = 0 and 1.22 at r = 4, r logged per step. AB3's effective beta is therefore at least
+    beta / sqrt((8 + r) / 8) = 0.033 at r = 4. That is a floor only: the logs give no ceiling (a step whose own
+    rewards sit at the group mean has |A| near 0). The report gives R1's and R2's measured effective beta
+    against the nominal 0.04 and AB3's floor, and the KL both logged; rebuilding AB3's |A| would need a rerun of
+    AB3's update with the advantage logged (llm_mps_repaired.py with no flags logs it), which is not part of
+    this addendum.
+* R0 is an oracle diagnostic, and it gets a RevIN-on reference. R0's decoding trie keeps only the RevIN-on
+  configs, a restriction chosen with knowledge of the target table: the RevIN-on half contains ILI's best
+  config, and the best RevIN-off config has regret 1.03 SD (addendum 4). R0's RevIN-off share is 0 by
+  construction (any other value is a bug) and is not an outcome, and its only references in addendum 5
+  (ABL_P_ref_mps, AB3's steps30) are unconstrained, so any gain of R0 over them may be the restriction itself.
+  * Reference (new, CPU, $0): random_revin_on, E3's random search restricted to the RevIN-on configs of the ILI
+    table: leaguetst.search.replay.random_search through common.replay and run_method, search seeds 0 to 29
+    (E3's seeds, which contain R0's deployment seeds p, p + 10, p + 20), E3's budget of 100 full runs
+    (common.MAX_EPOCHS, 3,000 epochs), E3's observation-noise rule, the Oracle and the scoring on the full ILI
+    table: held-out AUC over budgets 1 to 100 in pooled seed-SD units (common.by_seed), regret against the full
+    table's best config. Script scripts/ablations/revin_on_reference.py, sha256 9dafdc364cd096f5e01a4714383fcf97c302e3fde1cc351a9ba1213101d23dbe; it writes
+    results/ablations/revin-on-random.json and results/ablations/revin-on-random/ILI_T24.jsonl, refuses a dirty
+    tree and refuses to run until this file carries its sha256. It has not been run on the real table (tests on
+    a synthetic table only: tests/test_revin_on_reference.py).
+  * What R0 is read for: R0 minus random_revin_on per policy (the policy's mean over its three searches minus
+    the reference's mean over the same three seeds, n = 10) and per search (n = 30; equal seeds share the
+    Oracle's draws), t intervals, no test. That difference, not R0 against the unconstrained references, is
+    what R0 says about the AB3 policies inside the RevIN-on half. R0 against ABL_P_ref_mps and AB3's steps30 is
+    still reported, labelled as including what the restriction buys.
+* Manipulation check and updates. Addendum 5's "a policy whose ETTh1 reward does not rise is read as did not
+  learn" has no statistic, and AB-L's calibration showed the reward slope is too liberal (it rises within an
+  episode for a model that does not learn). The ILI RevIN-off share cannot be the check either: it is the
+  outcome, and a share near the untrained model's reads the same whether the repair worked or the policies
+  never moved.
+  * Statistic, from fields both AB3's and the repaired training.jsonl log: per policy, the mean of the logged
+    per-token KL to the base model over its last 5 updates at or before step 30 (all of them if it made fewer;
+    none, and not moved, if it made no update). For distributions near the base model both KL directions equal
+    half the chi-squared divergence to second order, so one threshold serves the reverse k3 estimate (AB3, R1)
+    and the exact forward KL (R2) near it; values far above it are not compared across the two.
+  * Threshold, descriptive, fixed now: a policy has moved from the base model when that mean is at least 0.002
+    nats per token. Basis, read for this purpose from AB3's committed training.jsonl: at step 1, before any
+    update, the logged KL of AB3's ten policies is 1.1e-4 to 1.9e-4 (numerical noise between the two bfloat16
+    passes: the adapter starts at zero, so the policy is the base model), and the same statistic for AB3's ten 30-step policies, all of which
+    collapsed (98 percent RevIN-off at 30 steps, addendum 4), runs from 0.0076 to 0.038 (median 0.0105). 0.002
+    is ten times the largest step-1 value and about a quarter of AB3's smallest. An arm passes when at least 8
+    of its 10 policies have moved; a policy the on-policy check stopped counts as not moved. Reading: an arm
+    that fails is read as policies held near the base model (consistent with the stronger effective KL above),
+    and a lower RevIN-off share or an AUC nearer the untrained model's is not read as an effect of the repaired
+    estimator; an arm that passes still differs from AB3 in the KL weight as well as the estimator, so no
+    difference is attributed to the estimator alone. Each arm's median is shown beside AB3's.
+  * Updates: per policy, 30 minus the tied steps skipped minus the steps whose episode had no budget left
+    (they log no row in either script), with both counts, beside AB3's first 30 steps (28 or 29 updates per AB3
+    policy). R1 and R2 make fewer updates than AB3 when they skip tied steps; the check is computed on the
+    updates they made.
+* Analysis code, committed with this addendum and before any output of R0, R1 or R2 was read:
+  scripts/ablations/repair_analysis.py (sha256 36438cc1c7d7f604b3d611536beb9f9a2be9fe9e70d8357ed008632e5c3e7f8c) and repair_section() in scripts/ablations/report.py,
+  wired after the Mac section; tests/test_repair_analysis.py runs it on synthetic records only, with every
+  path to the pilot replaced by a trap. It was written in a separate worktree of cdcebdfe, which holds no file
+  of the pilot. Per arm: mean ILI held-out AUC with a 95 percent t interval over the 30 searches and over the
+  10 policies (the unit); addendum 4's RevIN-off share of ILI lookups (llm_tests.revin_off_share), pooled and
+  per policy; lookups and repeat and invalid rates (llm_tests.diagnostics); updates, tied skips and no-budget
+  steps per policy; mean |A|, the effective beta, the KL at the last update and over the last five, and the
+  manipulation check; the paired differences to AB3's steps30 (same training seed, deployment seed p; and the
+  policy's mean minus that search) and to ABL_P_ref_mps on the shared seeds (per policy and per search); for
+  R0, the same against random_revin_on. Descriptive only, no p value. It writes results/ablations/LLM-repair.json
+  only when every arm is complete (every policy trained or stopped by the on-policy check, every search
+  present), refuses a dirty tree, and the report section reads only that file, so a report generated while
+  the pilot runs shows nothing from it.
+* Conditions for any sentence entering the paper (the critic's): a critic reviews the outputs
+  (results/ablations/LLM-repair.json and the rendered section) before any sentence is drafted; the policy is
+  the unit, n = 10 per trained arm, and the 30-search intervals are secondary; the wording is limited to
+  "exploratory; motivates a registered A31 arm" (no A31 arm is registered yet), with no claim of a fix, of an
+  estimator's effect, or of evidence for RQ1 or RQ3; and nothing from the pilot is compared, in text, table or
+  figure, with the RTX arms (ABL_*_local) or with the baselines.
