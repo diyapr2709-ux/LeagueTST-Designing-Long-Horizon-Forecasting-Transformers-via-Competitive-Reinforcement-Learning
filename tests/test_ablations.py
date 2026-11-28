@@ -1032,3 +1032,83 @@ def test_baseline_sentences_lists_unadjusted_arms_per_arm():
                                          "n": 4, "worse": 1, "worse_grpo": 1, "worse_prompted": 0}
     text = report.baseline_sentences({})
     assert "On unadjusted intervals only: GRPO B below portfolio" in text and "portfolio (by prompted A)" in text
+
+
+def _fake_record(llm: dict) -> dict:
+    """A result of record (LLM-registered.json, AB6) whose families carry the same values as _fake_llm's, under the record's test names."""
+    import copy
+
+    fams = llm["registered"]["families"]
+    rename = {"anon vs ref_local": "anon vs ref", "repair vs ref_local": "repair vs ref", "steps trend": "step trend"}
+    rec_f = {fam: {"tests": {rename.get(k, k): copy.deepcopy(v) for k, v in fams[fam]["tests"].items()}} for fam in ("AB-P", "AB-G")}
+    return {"provenance": {"git_hash": "e" * 40}, "computed_at_utc": "2026-11-27T21:56:16+00:00", "final_mode": False,
+            "arms": {f"arm{i}": {} for i in range(15)}, "incomplete_arms": [], "families": {**rec_f, "not_run": [], "secondary_no_holm": {}}}
+
+
+def _fake_comparison() -> dict:
+    rows = [{"source": s, "test": "scale trend", "field": "rho", "kind": "exact", "ok": True, "record": 0.1, "rescore": 0.1} for s in ("llm_rtx", "verifier", "rtx_tests")]
+    rows.append({"source": "rtx_tests", "test": "anon vs ref", "status": "absent in re-score"})
+    return {"record": "results/ablations/LLM-registered.json", "fields_compared": 3, "disagreements": [], "p_tolerance_monte_carlo": 0.005, "rows": rows}
+
+
+def test_report_names_the_record_when_llm_registered_exists(monkeypatch):
+    """AB6 B1: with LLM-registered.json committed, the RTX section and the summary name it as the record and drop 'not yet computed'."""
+    report = _report()
+    llm = _fake_llm(True)
+    files = {"LLM-rtx": llm, "LLM-registered": _fake_record(llm), "LLM-registered_comparison": _fake_comparison()}
+    monkeypatch.setattr(report, "load", lambda name: files.get(name))
+    text = "\n".join(report.registered_llm())
+    assert "## AB-P and AB-G on Soumitra's RTX (AB2 and AB4): the result of record (LLM-registered.json, AB6)" in text
+    assert "Result of record: results/ablations/LLM-registered.json, written once by scripts/ablations/llm_registered.py" in text
+    assert "values quoted in this section are the record's" in text and "equal to the result of record" in text
+    assert "3 fields of the record against LLM-rtx.json (this computation), 1 fields" in text and "0 disagreements" in text
+    assert "not compared: anon vs ref (rtx_tests: absent in re-score)" in text and "AB6 (docs/prereg_ablations.md, 27 Nov" in text
+    for stale in ("not yet computed", "Not the result of record", "not of record", "pending", "for Diya to settle", "hers to correct"):
+        assert stale not in text, stale
+    glance = "\n".join(report.rtx_glance(llm["registered"]))
+    assert "equal to the result of record, LLM-registered.json" in glance and "3 fields against LLM-rtx.json" in glance and "0 disagreements" in glance
+    assert "not yet computed" not in glance and "not of record" not in glance
+    assert report.record_mismatches(llm["registered"], files["LLM-registered"]) == []
+
+
+def test_report_reports_a_record_discrepancy_instead_of_changing_a_value(monkeypatch):
+    report = _report()
+    llm = _fake_llm(True)
+    rec = _fake_record(llm)
+    rec["families"]["AB-P"]["tests"]["anon vs ref"]["diff"] = 0.2  # the fake computation says 0.1
+    files = {"LLM-rtx": llm, "LLM-registered": rec}
+    monkeypatch.setattr(report, "load", lambda name: files.get(name))
+    assert report.record_mismatches(llm["registered"], rec) == ["AB-P anon vs ref_local diff: 0.1 here, 0.2 in the record"]
+    text = "\n".join(report.registered_llm())
+    assert "differ from the record in 1 field: AB-P anon vs ref_local diff: 0.1 here, 0.2 in the record" in text and "the record stands" in text
+    assert "which differs from the result of record" in text and "No results/ablations/LLM-registered_comparison.json is committed" in text
+    assert "differs from the result of record, LLM-registered.json, in 1 field (RTX section" in "\n".join(report.rtx_glance(llm["registered"]))
+    rec["families"]["AB-P"]["tests"]["anon vs ref"]["diff"] = 0.1
+    rec["families"]["AB-P"]["tests"]["anon vs ref"]["p"] = 0.3 + 0.004  # Monte Carlo p within tolerance is not a mismatch
+    assert report.record_mismatches(llm["registered"], rec) == []
+    rec["families"]["AB-P"]["tests"]["anon vs ref"]["p"] = 0.31
+    assert report.record_mismatches(llm["registered"], rec) == ["AB-P anon vs ref_local p: 0.3 here, 0.31 in the record"]
+    del rec["families"]["AB-G"]["tests"]["step trend"]
+    assert "AB-G steps trend: absent from the record" in report.record_mismatches(llm["registered"], rec)
+
+
+def test_step_paragraph_labels_the_threshold_as_unregistered(monkeypatch):
+    """AB6 N1: the p <= 0.05 reading of 'shows a difference' stays Anirudh's and is marked as absent from the amendment's text."""
+    report = _report()
+    monkeypatch.setattr(report, "load", lambda name: None)
+    g = _fake_llm(True)["registered"]
+    g["families"]["AB-G"]["exploratory_policy_level"] = {"dose": {"mean_rho": 0.05, "p_sign_flip": 1.0, "policies": 10},
+                                                         "trained_vs_untrained": {"diff": 1.5, "low": 1.2, "high": 1.9, "p": 1e-5, "detectable_80": 0.4}}
+    text = "\n".join(report.step_paragraph(g))
+    assert "Anirudh's operationalisation, not the amendment's" in text and "names no threshold for (i)" in text and "docs/verdicts/AB6.md N1" in text
+    assert "AB6 addendum 1" not in text  # no record file: the fallback wording
+    assert "trained policies differ from the untrained model: worse by +1.50 SD [+1.20, +1.90]" in text
+    monkeypatch.setattr(report, "load", lambda name: {"families": {}} if name == "LLM-registered" else None)
+    assert "AB6 addendum 1 (27 Nov) records that 2ab2996 was committed after five of the six AB4 runs" in "\n".join(report.step_paragraph(g))
+
+
+def test_power_record_label_follows_the_record_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(power, "OUT", tmp_path)
+    assert power.record_label() == "not of record"
+    (tmp_path / "LLM-registered.json").write_text("{}")
+    assert power.record_label() == "of record: LLM-registered.json, AB6"

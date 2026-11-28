@@ -34,6 +34,88 @@ def load(name: str) -> dict | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
+# AB6 (docs/prereg_ablations.md, 27 Nov): results/ablations/LLM-registered.json, written once by scripts/ablations/llm_registered.py
+# under Diya's AB4 (2ab2996), is the result of record for the registered AB-P and AB-G families; its three-way comparison against
+# the re-scores is results/ablations/LLM-registered_comparison.json. Wording and provenance only (critic, docs/verdicts/AB6.md B1):
+# the values quoted in the RTX section still come from LLM-rtx.json, and record_mismatches says whether they equal the record's.
+RECORD_PATH = "results/ablations/LLM-registered.json"
+COMPARISON_PATH = "results/ablations/LLM-registered_comparison.json"
+RECORD_TESTS = {("AB-P", "anon vs ref_local"): "anon vs ref", ("AB-P", "repair vs ref_local"): "repair vs ref", ("AB-P", "scale trend"): "scale trend",
+                ("AB-G", "KL trend"): "KL trend", ("AB-G", "steps trend"): "step trend"}
+COMPARISON_SOURCES = {"llm_rtx": "LLM-rtx.json (this computation)", "verifier": "verify_rtx/ab4/recompute_ab4.json (the verifier's blind recomputation)",
+                      "rtx_tests": "rtx/RTX_tests.json (Soumitra's rtx_tests.py)"}
+MC_TOLERANCE = 0.005
+
+
+def record_of() -> tuple[dict | None, dict | None]:
+    """The result of record and its comparison file (AB6); (None, None) until LLM-registered.json is committed."""
+    return load("LLM-registered"), load("LLM-registered_comparison")
+
+
+def _differs(a, b, monte_carlo: bool, tol: float) -> bool:
+    if isinstance(a, (int, float)) and not isinstance(a, bool) and isinstance(b, (int, float)) and not isinstance(b, bool):
+        return abs(float(a) - float(b)) > (tol if monte_carlo else 1e-9)
+    return a != b
+
+
+def record_mismatches(g: dict, rec: dict, tol: float = MC_TOLERANCE) -> list[str]:
+    """Fields of the registered values quoted here (LLM-rtx.json) that differ from the record's: exact statistics to 1e-9, Monte Carlo p within tol."""
+    out = []
+    fams = rec.get("families") or {}
+
+    def check(label: str, mine: dict | None, theirs: dict | None, keys: tuple[str, ...], mc: tuple[str, ...] = ("p", "p_holm", "p_sign_flip")):
+        if theirs is None:
+            out.append(f"{label}: absent from the record")
+            return
+        for k in keys:
+            if k in (mine or {}) and k not in theirs:
+                out.append(f"{label} {k}: absent from the record")
+            elif k in (mine or {}) and _differs(mine[k], theirs[k], k in mc, tol):
+                out.append(f"{label} {k}: {mine[k]} here, {theirs[k]} in the record")
+
+    for fam in ("AB-P", "AB-G"):
+        for name, v in (g.get("families") or {}).get(fam, {}).get("tests", {}).items():
+            rname = RECORD_TESTS.get((fam, name), name)
+            check(f"{fam} {name}", v, fams.get(fam, {}).get("tests", {}).get(rname), ("diff", "low", "high", "rho", "n", "p", "p_holm", "reject"))
+    pl = (g.get("families") or {}).get("AB-G", {}).get("exploratory_policy_level")
+    if pl:
+        sec = (fams.get("secondary_no_holm") or {}).get("step trend") or {}
+        check("(i) trained vs untrained", pl.get("trained_vs_untrained"), sec.get("i_trained_vs_untrained"), ("diff", "low", "high", "n", "p"))
+        check("(ii) per-policy rho", pl.get("dose"), sec.get("ii_per_policy_rho"), ("mean_rho", "p_sign_flip", "policies", "rhos"))
+    return out
+
+
+def comparison_text(cmp: dict | None) -> str:
+    """The three-way comparison of the record against the re-scores, from LLM-registered_comparison.json."""
+    if not cmp:
+        return f"No {COMPARISON_PATH} is committed, so the record is not compared here with the re-scores."
+    rows = cmp.get("rows") or []
+    sources = sorted({r["source"] for r in rows if r.get("source")}, key=lambda s: list(COMPARISON_SOURCES).index(s) if s in COMPARISON_SOURCES else 9)
+    counts = {s: sum(1 for r in rows if r.get("source") == s and "status" not in r) for s in sources}
+    against = ", ".join(f"{COMPARISON_SOURCES.get(s, s)}, {counts[s]} fields" for s in sources)
+    absent = [f"{r['test']} ({r['source']}: {r['status']})" for r in rows if "status" in r]
+    n_dis = len(cmp.get("disagreements") or [])
+    return (f"Three-way comparison ({COMPARISON_PATH}): {cmp.get('fields_compared', sum(counts.values()))} fields of the record against {against}; "
+            f"{n_dis} disagreement{'' if n_dis == 1 else 's'} (exact fields to all stored digits, Monte Carlo p within {cmp.get('p_tolerance_monte_carlo', MC_TOLERANCE)})"
+            + (f"; not computed by a re-score, so not compared: {', '.join(absent)}" if absent else "") + ".")
+
+
+def record_text(g: dict, rec: dict, cmp: dict | None) -> str:
+    """The result of record (AB6): what it is, when it was written, and whether the values quoted here equal it."""
+    prov = rec.get("provenance") or {}
+    n_arms, incomplete = len(rec.get("arms") or {}), rec.get("incomplete_arms") or []
+    mism = record_mismatches(g, rec, float((cmp or {}).get("p_tolerance_monte_carlo", MC_TOLERANCE)))
+    agree = (f"The registered AB-P and AB-G values quoted in this section are the record's: every statistic of the five registered tests and of analyses (i) and (ii) "
+             f"equals the record to all stored digits (Monte Carlo p within {MC_TOLERANCE})." if not mism else
+             f"The registered values quoted in this section differ from the record in {len(mism)} field{'' if len(mism) == 1 else 's'}: " + "; ".join(mism)
+             + ". Where they differ the record stands and the difference is a finding to report, not to edit.")
+    return (f"Result of record: {RECORD_PATH}, written once by scripts/ablations/llm_registered.py, the computation of record named by Diya's AB4 (2ab2996), "
+            f"after AB6 (docs/prereg_ablations.md, 27 Nov) made the two AB4 registrations one for the four AB4 arms (run-time rules from Soumitra's 15db163, "
+            f"analysis from Diya's 2ab2996). Written at commit {str(prov.get('git_hash', '?'))[:7]}, {et(rec.get('computed_at_utc'))}"
+            f"{', in final mode' if rec.get('final_mode') else ', not in final mode'}, {n_arms - len(incomplete)} of {n_arms} arms complete"
+            + (f" (incomplete: {', '.join(incomplete)})" if incomplete else "") + f". {agree} {comparison_text(cmp)}")
+
+
 def ci(e: dict, digits: int = 2) -> str:
     return f"{e['mean']:.{digits}f} [{e['low']:.{digits}f}, {e['high']:.{digits}f}]"
 
@@ -350,7 +432,11 @@ def status_text(g: dict) -> str:
                 "only the pending tests, and the decisions of tests not rejected, are still open.")
     head = (f"Status: complete, {done} of {len(st)} tested ILI arms" if not missing else
             f"Status: closed by AB1's deadline, {done} of {len(st)} tested ILI arms; not run, counted as not rejected: {', '.join(missing)}")
-    return (head + f" (and {etth1} ETTh1 tables, descriptive); Anirudh's independent computation, not the result of record (below). "
+    rec, cmp = record_of()
+    standing = ("Anirudh's independent computation, not the result of record (below)" if not rec else
+                f"Anirudh's independent computation, equal to the result of record, {RECORD_PATH} (below)" if not record_mismatches(g, rec) else
+                f"Anirudh's independent computation, which differs from the result of record, {RECORD_PATH}, in some fields (below; the record stands)")
+    return (head + f" (and {etth1} ETTh1 tables, descriptive); {standing}. "
             f"AB5 calls it final because the pinned commit is the local tip of origin/soumitra-leg2 as this clone last fetched it "
             f"({et(g['source'].get('fetch_time'))}); that does not stop Soumitra from pushing before the deadline, and a new tip would reopen it.")
 
@@ -379,8 +465,14 @@ def llm_tests_edits(g: dict) -> str:
 
 
 def record_note(g: dict) -> str:
-    """Not of record: where LLM-registered.json is looked for, and the history of llm_tests.py on this branch (B2, B8)."""
+    """The result of record (AB6) when LLM-registered.json is committed; before that, where it was looked for. Then the history of llm_tests.py on this branch (B2, B8)."""
     rf = g.get("record_file") or {}
+    sha = g.get("llm_tests_sha256")
+    rec, cmp = record_of()
+    if rec:
+        return (record_text(g, rec, cmp) + " The tables below are this branch's independent computation of the same registered tests from the same run files "
+                "(scripts/ablations/llm_rtx.py, AB5); Soumitra's branch carries a third, scripts/ablations/rtx_tests.py (e6926d8). " + llm_tests_edits(g)
+                + (f" Its sha256 when this computation ran: {sha[:8]}." if sha else ""))
     at = rf.get("at") or {}
     exists = rf.get("working_tree") or any(v["exists"] for v in at.values())
     checked = [f"{name} at {str(v['commit'])[:7]} ({'present' if v['exists'] else 'absent'})" for name, v in at.items()]
@@ -388,7 +480,6 @@ def record_note(g: dict) -> str:
     found = (("That file exists; where it differs from these tables, it stands and the difference is a finding to report. " if exists else
               "That file is not yet computed, so the registered families are not yet computed of record. ")
              + "Places checked for it: " + "; ".join(checked) + ".")
-    sha = g.get("llm_tests_sha256")
     return ("Not the result of record. Diya's AB4 (2ab2996, origin/main) names scripts/ablations/llm_registered.py, run once by Soumitra, as the computation of the "
             f"registered AB-P and AB-G families, writing {rf.get('path', 'results/ablations/LLM-registered.json')}. {found} Soumitra's branch also carries its own "
             "scripts/ablations/rtx_tests.py (e6926d8). AB5 (510633d) was committed before Diya's AB4 but reached GitHub after it. The tables below are an independent "
@@ -398,12 +489,16 @@ def record_note(g: dict) -> str:
             + (f" Its sha256 when this computation ran: {sha[:8]}." if sha else ""))
 
 
-def governance_text() -> str:
+def governance_text(of_record: bool = False) -> str:
+    settled = ("AB6 (docs/prereg_ablations.md, 27 Nov, decided by a two-advocate arena with a judge) settles which one governs each element: for the four AB4 arms "
+               "the two texts are one registration, Soumitra's governing the run-time rules and Diya's the analysis; this report takes the arms, tests and deadline "
+               "from 15db163 and the reading rule from 2ab2996, as AB6 does." if of_record else
+               "Which one governs each element is for Diya to settle in a dated amendment; this report takes the arms, tests and deadline from 15db163 and the "
+               "reading rule from 2ab2996.")
     return ("Two amendments are both headed AB4, and the report names each by its commit. Soumitra's AB4 (15db163, origin/soumitra-leg2), in force when the "
             "queue started, registers the anon, repair and step arms, their local references, the tests and the 28 Nov 23:59 ET deadline (llm_rtx.py: REGISTERED_AT, "
             "DEADLINE), and runs the policy-level analyses as exploratory. Diya's AB4 (2ab2996, origin/main) names llm_registered.py as the computation of record, makes "
-            "analyses (i) to (iii) registered secondary, fixes the reading rule for the step result and an 18:00 ET deadline for the four AB4 items. Which one governs "
-            "each element is for Diya to settle in a dated amendment; this report takes the arms, tests and deadline from 15db163 and the reading rule from 2ab2996.")
+            "analyses (i) to (iii) registered secondary, fixes the reading rule for the step result and an 18:00 ET deadline for the four AB4 items. " + settled)
 
 
 def timeline_table(g: dict) -> list[str]:
@@ -439,8 +534,11 @@ def disclosure_text(g: dict) -> list[str]:
         before = [v["item"] for kind in ("prompted", "transfer") for v in g["status"][kind].values()
                   if v.get("amendment") == "AB4" and v.get("done_time") and when(v["done_time"]) < when(main_time)]
         if before:
+            correction = ("corrected by AB6 addendum 1 (27 Nov, docs/prereg_ablations.md): 2ab2996 postdates five of the six AB4 DONE lines, and analyses (i) to (iii) "
+                          "and the reading rule were registered after the runs and before their author read any value; they stay registered secondary with that caveat."
+                          if record_of()[0] else "hers to correct and is not edited here.")
             out.append(f"By the queue lines, {', '.join(before)} had finished on ILI before Diya's AB4 was committed, under the queue whose status file Soumitra's "
-                       "AB4 names (ab4_queue_status.txt); Diya's 'What existed' paragraph, which says no run of them exists in git, is hers to correct and is not edited here.")
+                       f"AB4 names (ab4_queue_status.txt); Diya's 'What existed' paragraph, which says no run of them exists in git, is {correction}")
     return [" ".join(out), ""] if out else []
 
 
@@ -584,13 +682,16 @@ def step_paragraph(g: dict) -> list[str]:
         return []
     u, dose = pl["trained_vs_untrained"], pl["dose"]
     steps = g["families"]["AB-G"]["tests"].get("steps trend")
+    addendum = (" AB6 addendum 1 (27 Nov) records that 2ab2996 was committed after five of the six AB4 runs had finished and before its author read any value; "
+                "they stay registered secondary with that caveat." if record_of()[0] else "")
     return [f"Policy-level step analyses, policy as unit, no Holm. They are registered secondary analyses in Diya's AB4 (2ab2996) and exploratory in Soumitra's AB4 "
-            f"(15db163), under which the arms ran. (ii) Dose: the per-policy Spearman correlation of AUC with 30, 60 and 120 steps averages {dose['mean_rho']:+.2f} over "
+            f"(15db163), under which the arms ran.{addendum} (ii) Dose: the per-policy Spearman correlation of AUC with 30, 60 and 120 steps averages {dose['mean_rho']:+.2f} over "
             f"{dose['policies']} policies, exact sign flip p {dose['p_sign_flip']:.3f}. (i) Trained at all: the ten policies' AUC averaged over their three steps levels, "
             f"against the 30 untrained searches, {u['diff']:+.2f} SD [{u['low']:+.2f}, {u['high']:+.2f}] ({WELCH}; permutation p {pfmt(u['p'])}; the test could detect "
             f"{u['detectable_80']:.2f} SD; positive is worse). Diya's reading rule: a dose-response only if (ii) has the registered trend's sign and p at most 0.05; "
             "otherwise, if (i) shows a difference, trained policies differ from the untrained model. 'Shows a difference' is read here as p at most 0.05, which is "
-            "Anirudh's operationalisation, not the amendment's. " + step_reading(steps, u, dose), ""]
+            "Anirudh's operationalisation, not the amendment's: the amendment's text fixes 0.05 for (ii) but names no threshold for (i), so that threshold is not "
+            "registered (critic, docs/verdicts/AB6.md N1). " + step_reading(steps, u, dose), ""]
 
 
 def step_reading(steps: dict | None, u: dict, dose: dict) -> str:
@@ -675,7 +776,9 @@ def hardware_table(g: dict) -> list[str]:
 def registered_llm() -> list[str]:
     """AB2 and AB4: the registered AB-P and AB-G families on Soumitra's RTX items (results/ablations/LLM-rtx.json)."""
     d = load("LLM-rtx")
-    lines = ["## AB-P and AB-G on Soumitra's RTX (AB2 and Soumitra's AB4): Anirudh's independent computation", ""]
+    of_record = record_of()[0] is not None
+    lines = ["## AB-P and AB-G on Soumitra's RTX (AB2 and AB4): " + ("the result of record (LLM-registered.json, AB6) and Anirudh's independent computation"
+                                                                     if of_record else "Anirudh's independent computation"), ""]
     if not d or "families" not in d.get("registered", {}):
         return lines + [MISSING, ""]
     g = d["registered"]
@@ -690,7 +793,7 @@ def registered_llm() -> list[str]:
               f"{RULE6} {SCOPE_SHORT} " + provenance_line(d), ""]
     lines += [verification_text(g), ""]
     lines += [record_note(g), ""]
-    lines += [governance_text(), ""]
+    lines += [governance_text(of_record), ""]
     lines += timeline_table(g) + disclosure_text(g)
     lines += rtx_checks_table(g)
     lines += [f"Teammate branch: local tip {str(src.get('tip'))[:12]} (committed {src.get('tip_time')}); this clone last fetched at {src.get('fetch_time')}.", ""]
@@ -1000,12 +1103,20 @@ def rtx_glance(g: dict) -> list[str]:
     power_rows = (load("ST-power") or {}).get("rows", [])
     detect = lambda fam, name: next((r["detectable_80"] for r in power_rows if r["comparison"].startswith(f"{fam} {name} on the RTX")), None)
     decision = lambda v: f"Holm p {pfmt(v['p_holm'])}, {'rejected' if v['reject'] else 'not rejected'}"
-    rf = g.get("record_file") or {}
-    of_record = rf.get("working_tree") or any(v["exists"] for v in (rf.get("at") or {}).values())
+    rec, cmp = record_of()
+    if rec:
+        mism = record_mismatches(g, rec)
+        n_dis = len((cmp or {}).get("disagreements") or [])
+        record = ((f"; equal to the result of record, LLM-registered.json (llm_registered.py under Diya's AB4, 2ab2996; the two AB4 registrations made one by AB6)"
+                   if not mism else f"; differs from the result of record, LLM-registered.json, in {len(mism)} field{'' if len(mism) == 1 else 's'} (RTX section; the record stands)")
+                  + (f". The record's three-way comparison (LLM-registered_comparison.json): {cmp['fields_compared']} fields against LLM-rtx.json, "
+                     f"verify_rtx/ab4/recompute_ab4.json and rtx/RTX_tests.json, {n_dis} disagreement{'' if n_dis == 1 else 's'}, Monte Carlo p within "
+                     f"{cmp.get('p_tolerance_monte_carlo', MC_TOLERANCE)}" if cmp else ""))
+    else:
+        record = "; not of record: the computation of record named by Diya's AB4 (2ab2996), LLM-registered.json, is not yet computed"
     head = ("* Registered LLM ablations on Soumitra's RTX (AB2; Soumitra's AB4, 15db163), Anirudh's independent computation, "
             + ("complete" if g["final"] and not any(fams[f]["missing"] for f in fams) else "final by AB1's deadline" if g["final"] else "provisional")
-            + "; not of record: " + ("LLM-registered.json exists and stands where it differs" if of_record else
-                                     "the computation of record named by Diya's AB4 (2ab2996), LLM-registered.json, is not yet computed")
+            + record
             + ". " + ("A verifier recomputed these values independently and they agree (docs/verdicts/ablations_rtx_reviews.md). " if verified(g) else "Not verified at this pin. ")
             + "Secondary tests, not claims under CLAUDE.md rule 6.")
     out = [head]
@@ -1364,7 +1475,7 @@ def history() -> list[str]:
 def main() -> int:
     lines = ["# Ablations, robustness and external validity", "",
              "Generated by scripts/ablations/report.py from results/ablations/*.json. Do not edit by hand. Registered in "
-             "docs/prereg_ablations.md (AB1, AB3 and AB5 on this branch; AB2 and Soumitra's AB4, 15db163, on origin/soumitra-leg2; Diya's AB4, 2ab2996, on main); every result here is secondary to the primary endpoints, "
+             "docs/prereg_ablations.md (AB1, AB3 and AB5 on this branch; AB2 and Soumitra's AB4, 15db163, on origin/soumitra-leg2; Diya's AB4, 2ab2996, and AB6, which makes the two AB4 texts one registration, on main); every result here is secondary to the primary endpoints, "
              "and none is a claim under CLAUDE.md rule 6. Regret is in pooled seed-SD units unless stated; lower is better. Intervals are 95% t intervals (Welch for differences), "
              f"unadjusted, beside Holm-adjusted p where a family is tested, unless a section names a bootstrap interval (AB-R, the robust checks). ILI regret is scored on seeds the search never saw; ETTh1 has one seed per config, so ETTh1 replays are {NO_CLAIM}. {SCOPE}", ""]
     lines += (glance() + noise_free() + external() + controller() + registered_llm() + programme_section() + vs_baselines() + figure_section() + failure_case() + llm() + learned()
