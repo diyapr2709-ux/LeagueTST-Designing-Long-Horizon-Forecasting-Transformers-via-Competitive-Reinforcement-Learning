@@ -940,7 +940,9 @@ def step_paragraph(g: dict) -> list[str]:
             f"{u['detectable_80']:.2f} SD; positive is worse). Diya's reading rule: a dose-response only if (ii) has the registered trend's sign and p at most 0.05; "
             "otherwise, if (i) shows a difference, trained policies differ from the untrained model. 'Shows a difference' is read here as p at most 0.05, which is "
             "Anirudh's operationalisation, not the amendment's: the amendment's text fixes 0.05 for (ii) but names no threshold for (i), so that threshold is not "
-            "registered (critic, docs/verdicts/AB6.md N1). " + step_reading(steps, u, dose), ""]
+            "registered (critic, docs/verdicts/AB6.md N1)."
+            + (" The reading is the same at any threshold of 0.0001 or more, since (i) has p below 0.0001. " if u["p"] < 0.0001 else " ")
+            + step_reading(steps, u, dose), ""]
 
 
 def step_reading(steps: dict | None, u: dict, dose: dict) -> str:
@@ -1303,6 +1305,11 @@ def repair_section() -> list[str]:
         else:
             reading.append(f"{name}: {t['moved']} of {mc['of']} policies moved at least {tau} nats per token from the base model, so the check passes; its policies still differ from "
                            f"AB3's in the weight of the KL term ({weight}) as well as in the estimator, so a difference is not attributed to the estimator alone.")
+            ab3_range = refs["AB3 steps30"]["training"].get("kl_window_range")
+            if t.get("kl_window_median") is not None and ab3_range and t["kl_window_median"] < ab3_range[0]:
+                reading.append(f"Its median KL over the last five updates ({t['kl_window_median']:.4f}) is below AB3's smallest ({ab3_range[0]:.4f}), so it is read as policies "
+                               "that moved less than every AB3 policy: a lower RevIN-off share or an AUC nearer the untrained model's is then as consistent with less "
+                               "movement as with a different direction of movement (critic's re-review of addendum 6, written before any output was read).")
     if arms["R1"]["training"] and arms["R2"]["training"]:
         reading.append("R2 against R1 changes the KL type while both carry the centered advantage's effective weight (training table), so it does not say what the forward KL "
                        "would do at AB3's weight.")
