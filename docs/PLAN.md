@@ -46,7 +46,7 @@ record, commit. No pushes to GitHub; the owner pushes.
           rivals, 10 seeds each (A5); Qwen with anonymised field names (A4).
 - [ ] E5  Referee audits on the table: Kendall tau and top-2 regret on
           architect proposals against random configs.
-- [ ] Pick reseeds (27 Nov): every method's picks at the 25 and 50 budget
+- [x] Pick reseeds (27 Nov): every method's picks at the 25 and 50 budget
           points on 2 fresh seeds (A3).
 - [ ] E6  Final training at 4 horizons per dataset, 10 seeds per arm (A8):
           each dataset's winner, PatchTST/42 re-run on L4, the table's best
@@ -307,3 +307,13 @@ The report writes no test number beside a search method's name.
 * Analysis unchanged: picks.py analyze as registered (A3), K4 as PLAN states.
   A comparison that depends on batch-2 configs is labelled "mixed backend" in
   the report with the bridge offset beside it.
+
+* K4 outcome, 27 Nov evening (logged per the kill-check rule): with batch 2 in
+  the ledger, league GRPO does not beat prompted Qwen or RE on median
+  fresh-seed MSE on either table (results/picks/ILI_T24_analysis.json,
+  results/picks/ETTh1_T336_analysis.json; the report prints the values through
+  scripts/report.py). Of the fallback, "report RQ1 honestly" is applied now;
+  "Qwen as the mutation step in RE" needs an LLM backend that Modal credit no
+  longer covers, so it waits on Soumitra's RTX (asked, docs/MESSAGES_2026-11-27.md)
+  or the owner's dated decision; a fallback not run for budget is recorded, not
+  a failed fallback.

@@ -2,6 +2,27 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-11-27, evening
+
+* Pick batch 2 complete on the owner's Mac GPU (A32; scripts/run_local.py,
+  the Modal worker and recipe, device mps): 21 ILI and 23 ETTh1 incumbents at
+  seeds 4001 and 4002, 88 runs, all exit 0 (results/logs/pick_batch2_mps_status.txt),
+  appended to the ledger and committed with records, per-window errors and
+  checkpoints. Backend bridge (scripts/mps_bridge.py, results/picks/mps_bridge.json):
+  20 batch-1 configs per table retrained on MPS; the mean MPS-minus-Modal
+  difference is a small fraction of a seed SD on ILI and indistinguishable
+  from zero on ETTh1; values in the file.
+* K4 fails on both tables (PLAN, dated note under A32): the GRPO incumbents sit
+  above prompted Qwen and RE on median fresh-seed MSE. RQ1 is reported as
+  negative; the Qwen-in-RE fallback waits on a backend.
+* Arena 2 (docs/verdicts/arena2_2026-11-27.md): A31 (K7 fallback in replay.py,
+  E3 claims no in-table win; test preregistration on table_best vs PatchTST/42,
+  spec built, prereg/final_v1.json left for the owner's review and commit),
+  Modal launch held (superseded by the Mac run), Anirudh edits report.py.
+  The owner committed the PICK checkpoints herself (b615e356).
+* Gates: E4, PICK, AB4, AB4_registration pass all six; E3 REVISE (verifier
+  re-score pending); AB6 REVISE on wording in docs/ablations.md (Anirudh).
+
 ## 2026-11-27
 
 * Both teammate branches merged into main (60632b8 soumitra-leg2, 60c0d19
