@@ -854,3 +854,62 @@ its author had seen no value. The registered secondary step analyses (i) to
 (iii) and the reading rule of 2ab29963 were thus registered after the runs and
 before any value was read by their author; they stay labelled as registered
 secondary analyses with this caveat. Nothing else in AB4, AB5 or AB6 changes.
+
+## Amendment AB7, part 1 (S1): equivalence bounds for registered nulls (2026-11-28, Anirudh, before results/ablations/TOST.json exists)
+
+Status: secondary and post hoc. Proposed by the strategy scout (docs/strategy_scout_2026-11-27.md, section 3, row S1)
+after every registered result had been seen. It adds no new runs, no new endpoint and no new claim; it re-reads the
+registered nulls ("not rejected") against a fixed margin so that each carries a bound. Nothing here is, or can
+become, an RQ1 claim or a claim under CLAUDE.md rule 6 (Welch t intervals, no paired block-bootstrap interval, no gate).
+
+What a result means. A row is "bounded" when the method's mean is shown to lie within one pooled seed SD of its
+comparator's mean at that budget. It does not mean the two perform the same; it means the difference, if any, is
+inside the noise floor as A18 measures it. A row that is not bounded is not evidence of a difference: it says the data
+cannot place the difference inside the margin, and the row's "margin needed" says how much wider the margin would
+have to be.
+
+Comparisons (fixed; the S1 list, nothing added or removed after the file exists).
+(a) Picks against random search on the fresh seeds 4001 and 4002: every method that has a committed `vs_random` test in
+    results/picks/ILI_T24_analysis.json and results/picks/ETTh1_T336_analysis.json, at budgets 25, 50 and 100, both
+    tables, on the same seed-level fresh-seed validation MSE that scripts/picks.py analyze gathered (the incumbents of the
+    E3 and E4 runs under results/search/, scored by the PICK rows of results/ledger.jsonl); the per-cell n is checked
+    against the committed analysis file and the script stops on any mismatch. 36 rows per table, 72 in all.
+(b) ILI held-out AUC over budgets 1 to 100, pooled seed-SD units, from common.by_seed exactly as every other analysis
+    reads it: E4 league (grpo_league_from_ETTh1) against none (grpo_none_from_ETTh1), against the portfolio
+    (portfolio_from_ETTh1) and against warm-started TPE (tpe_warm_from_ETTh1), all from results/search/E4/ILI_T24/*_runs.jsonl;
+    and E3 prompted Qwen (qwen_prompted) against random, from results/search/E3/ILI_T24/cpu_runs.jsonl and
+    qwen_prompted_runs.jsonl. 4 rows.
+
+Margins (fixed in this commit, before any TOST value is computed; never tuned).
+* Picks: one pooled seed SD of best validation MSE per table, the A18 anchor, exactly as leaguetst.search.replay
+  Table.seed_sd computes it from the E1 ledger rows (the unit every regret in docs/ablations.md uses). Its published
+  roundings are ILI 0.0098 and ETTh1 0.0132 (docs/ablations.md AB-N and ST robust; docs/STATE.md). The script
+  carries these roundings as constants (PICK_MARGIN_EXPECTED) and refuses to run when the computed anchor does not round
+  to them, so the margin cannot drift between this registration and the computation. The margin used is the exact
+  Table.seed_sd value and is written into the output.
+* AUC: one pooled seed SD. AUC is already in pooled-SD units, so the margin is 1.0 (AUC_MARGIN_SD).
+
+Statistic. Two one-sided Welch t tests on the difference of means (TOST): H0_lower, diff <= -margin; H0_upper,
+diff >= +margin; each at alpha 0.05; the TOST p is the larger of the two one-sided p values and the row is bounded
+when p <= 0.05, which is the 90% Welch interval lying inside (-margin, +margin). Deterministic; no permutation. Per row
+the file records: n, means, SDs, the difference, the 90% Welch interval, the margin, the two one-sided p values, the
+TOST p, the decision, and "margin needed" (|difference| plus the 90% half-width, the smallest margin at which the row
+would be bounded) with its ratio to the margin. For the picks the difference and the margin needed are also given in
+SD units.
+
+Holm. Over all rows of group (a) (72 rows, both tables together) and, separately, over all rows of group (b) (4 rows),
+on the TOST p values; reported beside the unadjusted decision as a conservative reading, not as the primary one.
+
+Output. results/ablations/TOST.json, written by scripts/ablations/tost.py through common.write_json, with
+common.provenance (git hash, script sha256, package versions, input digests: results/ledger.jsonl, the two picks
+analysis files, the E3 and E4 run files named above) and a status field reading: "post hoc (S1 of
+docs/strategy_scout_2026-11-27.md); margins anchored to the A18 pooled seed SD; registered by amendment AB7 before this
+file was computed". scripts/ablations/report.py renders it in a section after the ST power section (tost_section);
+until the file exists that section says it has not been computed. Unit tests: tests/test_tost.py (synthetic values and
+a toy table only; no real data was read while writing the script).
+
+Order of events. This amendment is committed first; the script runs once afterwards, on that commit, and its output is
+committed with it. The script refuses to write when scripts/ or leaguetst/ has uncommitted changes.
+
+Script of record: scripts/ablations/tost.py, sha256 6817bd189aca1e4658a308cb6f1461e923b67723fd247151f2bba1a05ad1b662 at the commit of this amendment. Any later change to the
+script, the margins or the comparison list is a new dated addendum, both outputs kept.
