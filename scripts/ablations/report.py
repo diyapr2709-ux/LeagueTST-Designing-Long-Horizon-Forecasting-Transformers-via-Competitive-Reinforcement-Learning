@@ -182,6 +182,32 @@ def external() -> list[str]:
     return lines
 
 
+def ab7_section() -> list[str]:
+    """AB7 part 2 (S2, S3, S4): the CPU replay arms of results/ablations/AB7-arms.json, when present."""
+    d = load("AB7-arms")
+    lines = ["## AB7, part 2 (S2, S3, S4): CPU replay arms on ILI (secondary)", ""]
+    if not d:
+        return lines + ["Not computed.", ""]
+    p = d["parameters"]
+    lines += [f"Secondary arms added on 28 Nov after the main results were seen; none is an RQ1 claim. Same table, oracle, budget ({d['budget_epochs']} epochs) and "
+              f"{d['seeds']} seeds as E3; random and TPE re-run here as the references. AUC and the pick at budget {BUDGETS[-1]} are scored on the table seeds a run never "
+              f"saw (the third seed after a reseed). Prior for S3: {d['prior']['method']} on ETTh1, {d['prior']['configs_counted']} looked-up configs from {d['prior']['file']} "
+              f"(sha256 {d['prior']['sha256'][:12]}), beta {p['beta']:g}. First config for S4: {p['first_config']}. {SCOPE_SHORT} " + provenance_line(d), ""]
+    lines += table(["arm", "definition", "AUC (t 95%)", f"pick @{BUDGETS[-1]} (t 95%)", "second seeds bought"],
+                   [[a, d["definitions"].get(a, ""), ci(x["auc"]), ci(x["pick_100"]), f"{x['reseeds']['mean']:.1f}"]
+                    for a, x in sorted(d["arms"].items(), key=lambda kv: kv[1]["auc"]["mean"])])
+    lines += [f"Registered comparisons (Holm over {d['holm_family']}):", ""] + family(d["tests"]["registered"], d["holm_family"])
+    lines += ["Controls (S4), unadjusted:", ""]
+    lines += table(["control", "seeds", f"difference (SD units; {WELCH})", "p", "detectable at 80%"],
+                   [[name, f"{t['n'][0]} / {t['n'][1]}", f"{t['diff']:+.3f} [{t['low']:+.3f}, {t['high']:+.3f}]", f"{t['p']:.4f}", f"{t['detectable_80']:.2f}"]
+                    for name, t in d["tests"]["controls"].items()])
+    if d.get("e3_check"):
+        lines += ["Reference check against E3's committed runs (same methods and seeds, largest AUC difference): "
+                  + "; ".join(f"{m} {v['max_abs_auc_difference']:.2e} over {v['seeds_shared']} seeds" if v["max_abs_auc_difference"] is not None else f"{m} no shared seeds"
+                              for m, v in d["e3_check"].items()) + ".", ""]
+    return lines
+
+
 def noise_free() -> list[str]:
     d = load("AB-Q")
     lines = ["## AB-Q: noise-free lookups (descriptive, CPU)", ""]
@@ -1510,7 +1536,7 @@ def main() -> int:
              "docs/prereg_ablations.md (AB1, AB3 and AB5 on this branch; AB2 and Soumitra's AB4, 15db163, on origin/soumitra-leg2; Diya's AB4, 2ab2996, and AB6, which makes the two AB4 texts one registration, on main); every result here is secondary to the primary endpoints, "
              "and none is a claim under CLAUDE.md rule 6. Regret is in pooled seed-SD units unless stated; lower is better. Intervals are 95% t intervals (Welch for differences), "
              f"unadjusted, beside Holm-adjusted p where a family is tested, unless a section names a bootstrap interval (AB-R, the robust checks). ILI regret is scored on seeds the search never saw; ETTh1 has one seed per config, so ETTh1 replays are {NO_CLAIM}. {SCOPE}", ""]
-    lines += (glance() + noise_free() + external() + controller() + registered_llm() + programme_section() + vs_baselines() + figure_section() + failure_case() + llm() + learned()
+    lines += (glance() + noise_free() + external() + ab7_section() + controller() + registered_llm() + programme_section() + vs_baselines() + figure_section() + failure_case() + llm() + learned()
               + one_seed() + referee() + rq3() + robustness() + power() + tost_section() + compute_section() + history())
     TARGET.write_text("\n".join(lines).rstrip() + "\n")
     print(f"wrote {TARGET.relative_to(ROOT)} ({len(lines)} lines)")

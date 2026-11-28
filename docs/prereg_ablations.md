@@ -913,3 +913,77 @@ committed with it. The script refuses to write when scripts/ or leaguetst/ has u
 
 Script of record: scripts/ablations/tost.py, sha256 6817bd189aca1e4658a308cb6f1461e923b67723fd247151f2bba1a05ad1b662 at the commit of this amendment. Any later change to the
 script, the margins or the comparison list is a new dated addendum, both outputs kept.
+
+## Amendment AB7, part 2 (S2, S3, S4): CPU replay arms (2026-11-28, Anirudh, before any run)
+
+Source: docs/strategy_scout_2026-11-27.md, section 3 rows S2, S3, S4, and section 2 (piBO, arXiv 2204.11051;
+Rodrigues and Egele as cited from the 26 Nov reports). Script of record: scripts/ablations/ab7_arms.py,
+sha256 686e9334acbbc70e093cf152ca8540185751dfc0fdf995d45cc7ad96fe0a6b37 (the committed digest; the run refuses a dirty tree, as llm_vs_baselines.py does).
+Tests: tests/test_ab7_arms.py, on a synthetic full-size table only. Output: results/ablations/AB7-arms.json
+(per-arm per-seed AUC and pick values, comparisons, mean with t interval per arm, provenance with the sha256
+of the prior file and of E3's committed ILI runs) and the run records results/ablations/AB7-arms/ILI_T24.jsonl.
+Nothing is written under results/search/. The report renders the file through report.ab7_section().
+
+Common frame. Every arm is a method with the signature of E3's CPU methods, replayed by common.replay through
+leaguetst.search.replay.Oracle on the E1 ILI_T24 table (3 seeds per config), budget 3,000 epochs (100 full
+runs of 30), the charging rule of A6 (every distinct lookup charged once; a run stops when the next charge
+would pass the budget), seeds range(30) as E3 and AB-X. random and tpe are re-run in this file as the
+references so every comparison shares the oracle's common random numbers; the file also records, as a check,
+the largest per-seed AUC difference between these re-runs and E3's committed cpu_runs.jsonl (expected 0).
+ETTh1 is not run: it has one seed per config, so the reseed arm is undefined and every endpoint is in-sample.
+
+Endpoints. (1) ILI held-out AUC: mean regret of the incumbent over budgets 1 to 100 in pooled seed-SD units,
+E3's endpoint (common.by_seed), with one change that matters only for the reseed arm: the incumbent is scored
+on the table seeds the run never saw (the drawn seed and, after a reseed, the second seed are both left out,
+so a reseeded pick is scored on the third seed). For every other arm this equals common.by_seed exactly
+(tested). (2) The pick at budget 100: the same held-out regret at 3,000 epochs. Both lower is better.
+
+Arms and parameters (fixed here; none may be tuned after a run).
+
+* reseed (S2, "reseed the incumbent"): random search for k = 40 distinct configs; then a second table seed
+  for the top m = 10 by observed value, each charged 30 epochs regardless of early stopping (a conservative
+  charge); the incumbent is thereafter the best 2-seed mean. The remaining budget is spent as random search
+  on new configs, each trained once, and a new config whose single-seed value beats the incumbent's 2-seed
+  mean is reseeded at once (same charge); configs with one seed never become the incumbent after the first
+  reseed. The second seed is fixed by (run seed, config id) and is never the seed the run drew. Before the
+  first reseed the arm is identical to random (same permutation, same incumbents).
+* prior_random (S3a) and prior_tpe (S3b), piBO style. Prior: the per-field marginals of the configs the
+  untrained Qwen 1.5B looked up on ETTh1 in E3, read from the committed
+  results/search/E3/ETTh1_T336/qwen_prompted_runs.jsonl (method qwen_prompted, 10 runs; the charges column,
+  one count per charged config; raw proposals are not stored, so repeats and invalid proposals are not
+  counted), Laplace-smoothed with alpha = 1 over the ILI space's domains; the file's sha256 is recorded in the
+  output. Weight of a config: prod_fields prior(field)^(beta/n), beta = N/10 = 10 with N = 100 configs, and
+  n the 1-based index of the evaluation about to be made (piBO's schedule; n = 1 for the first draw).
+  prior_random draws each unseen config with that weight (uniform over the feasible set otherwise).
+  prior_tpe: the 10 start-up configs are drawn as prior_random draws them; afterwards optuna's multivariate
+  TPE proposes as in E3's tpe() (same repair of an infeasible or repeated proposal to the nearest unseen
+  config, raw proposal discarded), with its candidate acquisition l(x)/g(x) multiplied by the same factor
+  (PriorTPESampler, a subclass overriding _compute_acquisition_func; the prior re-ranks the 24 candidates TPE
+  draws from l(x), as piBO re-weights EI over its candidates). No leaguetst/ code is changed; the TPE loop is
+  copied from leaguetst.search.replay.tpe. Nothing calls an LLM.
+* first_random and first_tpe (S4 i, Rodrigues' common first configuration): the first evaluated config of
+  every run is p16s8l3h8d16f2r2n1i (patch 16, stride 8, 3 layers, 8 heads, d_model 16, ff_ratio 2, dropout
+  0.2, RevIN on): the field-wise median of the space (element len//2 of each sorted domain: patch 16, stride
+  half, 3 layers, 8 heads, d_model 32, ff 2, dropout 0.2, RevIN on) is infeasible at ILI_T24, and the unique
+  nearest feasible config by fields changed moves d_model to 16. Implemented as portfolio([first]) and
+  tpe(warm_start=[first]) from leaguetst.search.replay; the script asserts the rule still yields this id.
+* epoch1_top10 (S4 ii, Egele's one epoch then top-K): rounds of K = 100 random configs screened at epoch 1
+  (charged 1 epoch each, 1/30 of a run) and the best 10 by the epoch-1 value trained in full, repeated until
+  the budget is spent: screened_search(k=1, group=100, promote=10, use_referee=False). The table stores
+  per-epoch validation curves, so the epoch-1 value is read directly (E2's chosen k on ILI is 1).
+
+Registered comparisons, one Holm family of 5 (common.compare: seed-level permutation p, Welch t interval,
+smallest detectable difference at 80% power; common.apply_holm):
+1. reseed vs random, ILI held-out AUC; 2. reseed vs random, pick at budget 100;
+3. prior_random vs random, AUC; 4. prior_tpe vs random, AUC; 5. prior_tpe vs tpe, AUC.
+Controls, reported with unadjusted p and intervals, not in the family and not tested as hypotheses:
+first_random vs random, first_tpe vs tpe, epoch1_top10 vs random, all AUC.
+
+Reading rule. A rejection in the family is reported as a secondary, post hoc finding about the replay table
+(the K7 scope of docs/ablations.md applies). These arms were designed after the failure analysis of the main
+results and can never become an RQ1 claim or change G4; a null is reported with its detectable difference.
+Every value in the report comes from AB7-arms.json through scripts/ablations/report.py.
+
+Expected cost: CPU only, no GPU, no Modal, no LLM call. On a synthetic table of the same size the eight arms
+take about 0.8 s per seed together (TPE-based arms 0.2 s each, the rest under 0.02 s), so 30 seeds run in
+under a minute of compute, and a few minutes of wall time with table loading.
