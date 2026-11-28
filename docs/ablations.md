@@ -660,7 +660,7 @@ ETTh1 (in-sample, no claim) with the robust seed SD: 0.00855 against the pooled 
 
 ## ST: what each comparison could detect (descriptive)
 
-Smallest true difference that the test would find with 80% power, with the observed per-arm SDs and the registered Holm size. An observed difference well below the detectable one is not evidence of no effect. The detectable column uses the normal approximation that AB3 registered; it is optimistic for small arms. With Student t quantiles at the Welch degrees of freedom (next column, descriptive) the detectable differences are 4% to 25% larger, and 11% to 19% larger for E4's 10-policy rows. The trends' detectable rho is a Fisher-z approximation, optimistic with tied levels. Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/power.py at 1c90bed2afab (script sha256 2b878a0153f9).
+Smallest true difference that the test would find with 80% power, with the observed per-arm SDs and the registered Holm size. An observed difference well below the detectable one is not evidence of no effect. The detectable column uses the normal approximation that AB3 registered; it is optimistic for small arms. With Student t quantiles at the Welch degrees of freedom (next column, descriptive) the detectable differences are 4% to 25% larger, and 11% to 19% larger for E4's 10-policy rows. The trends' detectable rho is a Fisher-z approximation, optimistic with tied levels. Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/power.py at 3d179b77aa06 (script sha256 8fedaefcb911).
 
 E3 against random (ILI, SD units):
 
@@ -781,8 +781,8 @@ E4, AB-C, AB-X, AB-P, AB-L:
 | AB-X, ILI AUC: smac vs random | 30 / 30 | -0.24 | 0.40 |  | 3 | 0.053 |
 | AB-P on the Mac (exploratory), ILI AUC: anon vs ref | 30 / 30 | +0.31 | 0.51 |  | 3 | 0.058 |
 | AB-P on the Mac (exploratory), ILI AUC: repair vs ref | 30 / 30 | -0.33 | 0.48 |  | 3 | 0.027 |
-| AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; not of record), ILI AUC: anon vs ref_local | 30 / 30 | +0.36 | 0.42 |  | 3 | 0.007 |
-| AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; not of record), ILI AUC: repair vs ref_local | 30 / 30 | +0.03 | 0.49 |  | 3 | 0.861 |
+| AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6), ILI AUC: anon vs ref_local | 30 / 30 | +0.36 | 0.42 |  | 3 | 0.007 |
+| AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6), ILI AUC: repair vs ref_local | 30 / 30 | +0.03 | 0.49 |  | 3 | 0.861 |
 | AB-L: league slopes vs zero, ILI source | 10 | +0.08 | 0.25 |  | 2 | 0.400 |
 | AB-L: league slopes vs zero, ETTh1 source | 10 | +0.20 | 0.20 |  | 2 | 0.016 |
 
@@ -806,16 +806,21 @@ Trends (rank correlation):
 | AB-G step trend, 10 per level | 40 |  | 0.47 |  | 2 |  |
 | AB-G KL trend (10 + 10 + 10 runs) | 30 |  | 0.53 |  | 2 |  |
 | AB-P scale trend (30 + 30 + 30 runs) | 90 |  | 0.33 |  | 3 |  |
-| AB-P scale trend on the RTX (registered in AB2, statistic fixed in AB5; not of record) | 90 | +0.43 | 0.33 |  | 3 | < 0.001 |
-| AB-G KL trend on the RTX (registered in AB2; not of record) | 30 | -0.17 | 0.53 |  | 2 | 0.374 |
-| AB-G steps trend on the RTX (registered in Soumitra's AB4, 15db163; not of record) | 60 | +0.76 | 0.39 |  | 2 | < 0.001 |
+| AB-P scale trend on the RTX (registered in AB2, statistic fixed in AB5; of record: LLM-registered.json, AB6) | 90 | +0.43 | 0.33 |  | 3 | < 0.001 |
+| AB-G KL trend on the RTX (registered in AB2; of record: LLM-registered.json, AB6) | 30 | -0.17 | 0.53 |  | 2 | 0.374 |
+| AB-G steps trend on the RTX (registered in Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6) | 60 | +0.76 | 0.39 |  | 2 | < 0.001 |
 
 E5 (interval half width):
 
 | comparison | n | observed difference | detectable at 80% (normal, registered) | with t quantiles (descriptive) | Holm size | p |
 |---|---|---|---|---|---|---|
-| E5 ILI: qwen_prompted, tau against matched sets | 10 | +0.01 | half width 0.039 |  | 1 |  |
-| E5 ETTh1: qwen_prompted, tau against matched sets | 10 | +0.02 | half width 0.029 |  | 1 |  |
+| E5 ILI: grpo_league_from_ETTh1, tau against matched sets | 10 | +0.07 | half width 0.069 |  | 3 |  |
+| E5 ILI: grpo_none_from_ETTh1, tau against matched sets | 10 | +0.12 | half width 0.053 |  | 3 |  |
+| E5 ILI: qwen_prompted, tau against matched sets | 10 | +0.01 | half width 0.050 |  | 3 |  |
+| E5 ETTh1: grpo_league_from_ILI, tau against matched sets | 10 | -0.05 | half width 0.057 |  | 4 |  |
+| E5 ETTh1: grpo_none_from_ILI, tau against matched sets | 10 | -0.05 | half width 0.062 |  | 4 |  |
+| E5 ETTh1: grpo_uniform_from_ILI, tau against matched sets | 5 | -0.04 | half width 0.047 |  | 4 |  |
+| E5 ETTh1: qwen_prompted, tau against matched sets | 10 | +0.02 | half width 0.040 |  | 4 |  |
 
 E6 planning (validation MSE):
 
