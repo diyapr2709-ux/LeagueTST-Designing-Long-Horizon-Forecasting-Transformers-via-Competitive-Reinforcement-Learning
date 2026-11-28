@@ -103,6 +103,41 @@ Share of proposals replaced by the repair rule: dehb 71%, dehb_vector 42%, hyper
 
 Choices a SMAC or DEHB user would question: SMAC starts from 10 random configs (its default is a Sobol design), refits after every trial (default 8), and maximises EI over all unevaluated configs; every field is an unordered categorical (the numeric fields are ordinal); SMAC sees a deterministic objective, the one seed value the search run draws, which is the same noise E3's methods see. Hyperband and DEHB screen at one epoch, whose ranking agrees with the final value only weakly (E2: tau at k = 1 is in AB-R). SMAC and Hyperband never repair; DEHB does.
 
+## AB7, part 2 (S2, S3, S4): CPU replay arms on ILI (secondary)
+
+Secondary arms added on 28 Nov after the main results were seen; none is an RQ1 claim. Same table, oracle, budget (3000 epochs) and 30 seeds as E3; random and TPE re-run here as the references. AUC and the pick at budget 100 are scored on the table seeds a run never saw (the third seed after a reseed). Prior for S3: qwen_prompted on ETTh1, 1039 looked-up configs from results/search/E3/ETTh1_T336/qwen_prompted_runs.jsonl (sha256 04aa248107a0), beta 10. First config for S4: p16s8l3h8d16f2r2n1i. Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/ab7_arms.py at 5d4c2a8dabde (script sha256 686e9334acbb).
+
+| arm | definition | AUC (t 95%) | pick @100 (t 95%) | second seeds bought |
+|---|---|---|---|---|
+| tpe | reference: E3's TPE (optuna, multivariate, 10 start-up configs), re-run here | 1.14 [1.02, 1.25] | 1.00 [0.83, 1.18] | 0.0 |
+| first_tpe | S4 i: TPE whose first evaluated config is p16s8l3h8d16f2r2n1i | 1.28 [1.11, 1.45] | 1.27 [0.97, 1.57] | 0.0 |
+| reseed | S2: random for 40 configs, a second seed for the top 10 (30 epochs each), then reseed every new config that beats the incumbent's 2-seed mean; pick by 2-seed mean | 1.38 [1.13, 1.63] | 1.21 [0.88, 1.55] | 12.0 |
+| first_random | S4 i: random search whose first evaluated config is p16s8l3h8d16f2r2n1i | 1.46 [1.26, 1.65] | 1.25 [1.04, 1.46] | 0.0 |
+| random | reference: E3's random search, re-run here | 1.52 [1.31, 1.72] | 1.24 [1.03, 1.45] | 0.0 |
+| prior_tpe | S3b: TPE whose start-up draws and candidate acquisition are weighted by the same decaying prior | 1.59 [1.40, 1.78] | 1.20 [0.88, 1.52] | 0.0 |
+| epoch1_top10 | S4 ii: rounds of 100 random configs at epoch 1, the best 10 trained in full | 1.64 [1.42, 1.86] | 1.22 [0.98, 1.46] | 0.0 |
+| prior_random | S3a: random with weights prior^(beta/n), beta 10, prior = untrained Qwen's ETTh1 field marginals | 1.77 [1.58, 1.96] | 1.53 [1.24, 1.83] | 0.0 |
+
+Registered comparisons (Holm over 5):
+
+| test | seeds | difference (SD units; Welch t 95%, unadjusted) | p | p, Holm | rejected | detectable at 80% |
+|---|---|---|---|---|---|---|
+| prior_random vs random AUC | 30 / 30 | +0.251 [-0.022, +0.524] | 0.0710 | 0.2839 | no | 0.47 |
+| prior_tpe vs random AUC | 30 / 30 | +0.077 [-0.196, +0.349] | 0.5757 | 1.0000 | no | 0.46 |
+| prior_tpe vs tpe AUC | 30 / 30 | +0.455 [+0.237, +0.674] | 0.0001 | 0.0004 | yes | 0.37 |
+| reseed vs random AUC | 30 / 30 | -0.136 [-0.455, +0.182] | 0.3927 | 1.0000 | no | 0.54 |
+| reseed vs random pick @100 | 30 / 30 | -0.024 [-0.415, +0.368] | 0.9043 | 1.0000 | no | 0.67 |
+
+Controls (S4), unadjusted:
+
+| control | seeds | difference (SD units; Welch t 95%, unadjusted) | p | detectable at 80% |
+|---|---|---|---|---|
+| epoch1_top10 vs random AUC | 30 / 30 | +0.129 [-0.164, +0.422] | 0.3827 | 0.41 |
+| first_random vs random AUC | 30 / 30 | -0.060 [-0.338, +0.219] | 0.6751 | 0.39 |
+| first_tpe vs tpe AUC | 30 / 30 | +0.144 [-0.055, +0.343] | 0.1522 | 0.28 |
+
+Reference check against E3's committed runs (same methods and seeds, largest AUC difference): random 0.00e+00 over 30 seeds; tpe 0.00e+00 over 30 seeds.
+
 ## AB-C: factorized-controller ablations (tested, CPU)
 
 League rivals, 100 search seeds per arm; held-out AUC regret on ILI in pooled seed-SD units; lower is better. Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/controller.py at d632c418e401 (script sha256 eabd7e237483).
