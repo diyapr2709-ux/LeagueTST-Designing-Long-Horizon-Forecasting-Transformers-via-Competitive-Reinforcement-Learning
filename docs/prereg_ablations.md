@@ -987,3 +987,125 @@ Every value in the report comes from AB7-arms.json through scripts/ablations/rep
 Expected cost: CPU only, no GPU, no Modal, no LLM call. On a synthetic table of the same size the eight arms
 take about 0.8 s per seed together (TPE-based arms 0.2 s each, the rest under 0.02 s), so 30 seeds run in
 under a minute of compute, and a few minutes of wall time with table loading.
+
+### AB3 addendum 5 (2026-11-28, exploratory, after the AB4 and E4 results were seen)
+
+Written after the AB3 Mac results (addenda 3 and 4), the AB4 RTX results and
+the E4 results were all seen, and after the lit-scout's report
+(docs/strategy_scout_2026-11-27.md, section 2 and row S6). Everything here is
+exploratory and changes no registered test, family size or endpoint. Per S6 it
+is registered as a new hypothesis, not a rescue: the AB3 and E4 step-trend
+results stand as reported, and nothing below revises them. The arms are never
+pooled with the RTX arms (ABL_*_local) or with any registered item.
+
+* What existed. AB3 trained ten GRPO league policies (training seeds 100 to
+  109) on the ETTh1 table with scripts/ablations/llm_mps.py and deployed each
+  once on ILI (deployment seeds 0 to 9) at 30, 60 and 120 steps, under
+  results/ablations/mps/ABL_G_steps_mps/ILI_T24/ (three run files of ten
+  records and training.jsonl of ten records). The LoRA adapters of every
+  policy at every checkpoint were saved under
+  results/runs/ABL_G_steps_mps/adapters/ (30 directories, gitignored, present
+  on the Mac that trained them). The untrained reference ABL_P_ref_mps has 30
+  ILI searches (seeds 0 to 29). Addendum 4's descriptive block showed the
+  trained policies' ILI lookups almost all RevIN-off (96 to 100 percent by
+  level against about 55 percent untrained; the critic's report gives 98
+  percent pooled), the preference that wins on ETTh1 and loses on ILI, and the
+  policies worse than the untrained model on ILI (the trained-at-all
+  comparison of addendum 3). The scout's section 2 names the GRPO ingredients
+  the literature diagnoses in this: within-group std normalisation of a
+  near-tied reward (Dr. GRPO, 2503.20783), updates on all-tied groups (DAPO,
+  2503.14476), the mode-seeking reverse KL (DPH-RL, 2509.07430; EvoTune,
+  2504.05108) and an absolute instead of incumbent-relative reward (CALM,
+  2505.12285). AB3's update has all of them.
+* Hypothesis (new, exploratory). Removing the std normalisation and the
+  all-tied updates, and optionally replacing the reverse KL by the forward KL,
+  changes what a policy trained on ETTh1 does on ILI: a lower RevIN-off share
+  of its ILI lookups and an ILI AUC closer to the untrained model's. A null
+  (same collapse, same AUC) is a valid result and says the collapse is not
+  these estimator choices.
+* Code. scripts/ablations/llm_mps_repaired.py imports the model work (load,
+  generate, sequence_logp for the rival scores), the search episode, the
+  records (environment, append, base_job) and every frozen rule from
+  llm_mps.py, and carries its own copy of train() with one flag per repair,
+  each defaulting to the AB3 behaviour, so with no flags the update is
+  llm_mps.py's exactly (tests/test_llm_mps_repaired.py checks the default
+  advantage, KL and reward formulas against llm_mps.py's). Differences from
+  llm_mps.py, all of them: (1) the advantage ``own - everyone.mean()`` without
+  the std division when ``--advantage centered``; (2) a step whose eight own
+  rewards are all equal after the wasted fill (``np.ptp(own) == 0``; the four
+  rival rewards do not enter the test) makes no update and is logged as
+  skipped when ``--skip-tied``; (3) the KL term is the exact token-level
+  forward KL over the trie's allowed tokens, ``sum_a p_ref(a) (log p_ref(a) -
+  log pi(a))``, instead of the k3 reverse estimator on the sampled token when
+  ``--kl forward``, computed by a new function (sequence_logp_full) that
+  returns the masked log-softmax for policy and reference, with -inf guarded;
+  (4) ``--reward incumbent`` (not used by the arms below) applies the CALM form
+  ``1 + delta`` if the proposal beats the incumbent and ``0.5 delta``
+  otherwise, with ``delta`` the reward minus the incumbent's reward (``-log
+  min(history.values())`` taken before the history update), to own and rival
+  rewards before the wasted fill; (5) ``--revin-on-deploy`` builds the
+  deployment trie from the RevIN-on configs only, with the full space in the
+  prompt and the full table in the Oracle (a decoding constraint, not a prompt
+  change); (6) ``--steps`` sets the training length (checkpoints at 30, 60 and
+  120 up to it) and ``--searches N`` deploys each policy N times with seeds p,
+  p + 10, p + 20; (7) the method name carries the flags
+  (grpo_league_from_ETTh1_steps30_centered_tied_mps and so on; the default set
+  is tagged ab3) so no run collides with AB3's, and every run and training
+  record carries the git hash, the flag set and the label exploratory. Model,
+  revision, prompt, trie construction, episode rules, recipe, group size 8,
+  four league rivals, LoRA r 16, lr 1e-4, beta 0.04, the 0.05 on-policy check
+  (a stopped policy is reported and not retrained) and the output layout are
+  AB3's; the records are read by scripts/ablations/llm_tests.py's runs_of.
+* Arms, each on the same Mac with the same code as its reference, item
+  ABL_G_repair_mps, ETTh1 source, ILI target, 10 policies (training seeds 100
+  to 109), 30 steps, 3 searches per policy (deployment seeds p, p + 10,
+  p + 20; 30 searches per arm):
+  * R1 = centered advantage + skip-tied (Dr. GRPO + DAPO dynamic sampling):
+    method grpo_league_from_ETTh1_steps30_centered_tied_mps.
+  * R2 = R1 + forward KL (DPH-RL, EvoTune):
+    method grpo_league_from_ETTh1_steps30_centered_tied_fkl_mps.
+  * R0 (deploy-only, no training) = the saved AB3 adapters at 30 steps
+    deployed on ILI with the RevIN-on decoding trie, 3 searches per policy:
+    method grpo_league_ab3adapters_from_ETTh1_steps30_revin_mps. It tests the
+    decoding constraint on the policies that already collapsed; each record
+    carries the adapter's sha256. It is the one arm whose policies are AB3's.
+* References, same Mac, same code: the untrained prompted reference
+  ABL_P_ref_mps on ILI (seeds 0 to 29, which contain every deployment seed
+  above) and AB3's grpo_league_from_ETTh1_steps30_mps (seeds 0 to 9, the same
+  policies at the same step with one search each). R1 and R2 differ from the
+  AB3 arm in the flags only, and by the two extra searches per policy.
+* Analysis: descriptive only, no test, no p value, no claim. Per arm: mean ILI
+  AUC with a 95 percent interval over the 30 searches (and the policy-level
+  mean over 10 policies, since a policy's three searches are dependent), the
+  RevIN-off share of lookups as addendum 4 defines it, lookups and repeat,
+  invalid and skipped-step rates, and the paired difference to the AB3 arm and
+  to the reference on the shared deployment seeds. Units stay as in addendum
+  3: policies for anything trained, search seeds for the reference. Written by
+  the committed analysis code into the exploratory block of the report, never
+  into a registered table, and never pooled with the RTX arms.
+* Budget and outputs: about 4.5 Mac-hours by AB3's measured rate (training.jsonl
+  and the run files of ABL_G_steps_mps: about 305 s for the first 30 steps of a
+  policy, about 88 s per ILI search): R1 and R2 about 1 h 45 min each (10 x (305 s
+  + 3 x 88 s) plus loading), R0 about 50 min (30 searches). One job at a time
+  (peak memory about 29 GB), in the order R0, R1, R2, from one queue started on the
+  commit of this addendum. Every run writes under results/ablations/mps/ABL_G_repair_mps/ILI_T24/
+  and adapters under results/runs/ABL_G_repair_mps/adapters/. Nothing is
+  written under results/search/ or to the ledger.
+* Step size. The centered advantage is in reward units (-log validation MSE), so
+  its magnitude differs from the std-normalised advantage's (about 1): R1 and R2
+  change the effective step size as well as the estimator, and a smaller collapse
+  could be smaller learning. training.jsonl records advantage_abs_mean and the
+  ETTh1 reward per step for every policy; the report gives them beside each arm's
+  ILI result, and a policy whose ETTh1 reward does not rise is read as "did not
+  learn", not as "did not collapse".
+* What this cannot show: with one source table and one target the arms cannot
+  separate a repaired estimator from luck of ten training seeds; a difference
+  here motivates a registered arm (prereg_E4 A31 form, GPU, Holm) and is not
+  itself evidence for RQ1 or RQ3.
+
+Launch (Mac, LLM venv, from the repo root; each relaunch keeps finished
+policies and searches):
+
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --item ABL_G_repair_mps
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --kl forward --item ABL_G_repair_mps
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py deploy-only --source ETTh1 --target ILI --policies 10 --level 30 --searches 3 --revin-on-deploy --item ABL_G_repair_mps
