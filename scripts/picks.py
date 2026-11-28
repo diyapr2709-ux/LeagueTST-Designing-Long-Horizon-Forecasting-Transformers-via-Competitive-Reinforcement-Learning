@@ -34,6 +34,8 @@ from leaguetst.search.replay import FULL_RUN_EPOCHS, Table, load_runs, no_incumb
 
 BUDGETS = (25, 50, 100)
 FRESH_SEEDS = (4001, 4002)
+# Methods of the K4 fallback (A33): summarised, but tested only in their own family against RE.
+FALLBACK_METHODS = {"qwen_re"}
 OUT = ROOT / "results" / "picks"
 
 
@@ -128,12 +130,22 @@ def main() -> int:
         boots = arr[rng.integers(0, len(arr), (4000, len(arr)))].mean(axis=1)
         summary[method][str(b)] = {"n": len(arr), "mean": float(arr.mean()), "median": float(np.median(arr)),
                                    "low": float(np.quantile(boots, 0.025)), "high": float(np.quantile(boots, 0.975))}
-        if method != "random" and ("random", b) in values and len(arr) >= 2:
+        if method not in FALLBACK_METHODS and method != "random" and ("random", b) in values and len(arr) >= 2:
             p_values[f"{method} vs random @{b}"] = permutation_test(arr, np.array(values[("random", b)]))["p"]
     rejected = holm(p_values) if p_values else {}
+    # K4 fallback (A33): its own family, so the registered vs-random family above is unchanged.
+    fallback_p = {}
+    for method in sorted(FALLBACK_METHODS):
+        for b in BUDGETS:
+            if (method, b) in values and ("re", b) in values:
+                fallback_p[f"{method} vs re @{b}"] = permutation_test(np.array(values[(method, b)]),
+                                                                      np.array(values[("re", b)]))["p"]
+    fallback_rejected = holm(fallback_p) if fallback_p else {}
     result = {"dataset": args.dataset, "horizon": args.horizon, "fresh_seeds": FRESH_SEEDS, "methods": summary,
               "left_out": {f"{m} @{b}": n for (m, b), n in sorted(incomplete.items())},
               "vs_random": {k: {"p": p, "significant_after_holm": rejected[k]} for k, p in p_values.items()}}
+    if fallback_p:
+        result["k4_fallback_vs_re"] = {k: {"p": p, "significant_after_holm": fallback_rejected[k]} for k, p in fallback_p.items()}
     (OUT / f"{args.dataset}_T{args.horizon}_analysis.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     for method, by_b in sorted(summary.items(), key=lambda kv: kv[1].get("50", {}).get("mean", 9)):
         print(f"{method:28s} " + "  ".join(f"@{b}: {v['mean']:.4f} [{v['low']:.4f}, {v['high']:.4f}] med {v['median']:.4f}"

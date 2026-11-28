@@ -317,3 +317,54 @@ The report writes no test number beside a search method's name.
   longer covers, so it waits on Soumitra's RTX (asked, docs/MESSAGES_2026-11-27.md)
   or the owner's dated decision; a fallback not run for budget is recorded, not
   a failed fallback.
+
+## Amendment A33, 28 Nov, before any K4-fallback seed is run
+
+* Backend decision: on 28 Nov the owner asked for the remaining work to run
+  locally without Modal. The K4 fallback "run Qwen as the mutation step in RE"
+  runs on the owner's Mac (Apple M4, torch MPS), with Qwen/Qwen2.5-1.5B-Instruct
+  at the pinned revision of leaguetst/architect/runner.py. No hosted model and
+  no API: a different model would not be the registered architect.
+* Method qwen_re (leaguetst/architect/qwen_re.py, scripts/qwen_re.py): RE as in
+  E3 (aging evolution, population 20, tournament 5, the same oracle, budget of
+  100 full-run equivalents, observation noise and the same random generator per search seed, so search
+  seed s starts from RE's seed-s initial population; later tournament draws
+  diverge once the model chooses a child, so the seed pairing below shares only
+  the initial population and the oracle's seed draws). Only the child changes: the base
+  model, given the prompted baseline's prompt built from the current population
+  plus the parent, writes the child under constrained decoding restricted to the
+  feasible configs that differ from the parent in one field and are not
+  evaluated yet; plain sampling at temperature 1 (A20). With no such config,
+  RE's own mutation is used and counted. No training, no adapter.
+* Seeds: search seeds 0 to 9 on each table (as prompted Qwen), item folder
+  results/search/K4F/. Before this amendment one smoke run was made on ILI
+  (seed 999, budget 25, into the session scratchpad, not in results/): it
+  checked that decoding yields valid one-field children and measured time. No
+  value from it is used.
+* Picks: the distinct incumbents at budgets 25, 50 and 100 are listed by
+  picks.py collect (batch 3) and trained on the Mac under item PICK at seeds
+  4001 and 4002 with scripts/run_local.py, as A32; the A32 bridge applies.
+* Registered test (the fallback's question: does the model help RE's
+  mutation step): qwen_re against re on fresh-seed MSE of the picks at budgets
+  25, 50 and 100, permutation test as in picks.py, Holm over these 3, in a
+  family of its own (picks.py FALLBACK_METHODS), so the registered vs-random
+  family is unchanged (checked: both analysis files are byte-identical after the
+  change). A win needs a Holm rejection with qwen_re lower. Beside it,
+  descriptive: medians against re, qwen_prompted and the GRPO arms (the K4
+  reading), a bootstrap interval of the mean difference over search seeds,
+  paired on seeds 0 to 9 with re's same seeds, and the in-table summary of
+  replay.py --item K4F. The report labels every qwen_re number "mixed
+  backend: search on MPS".
+  No claim until the verifier independently re-scores the K4F runs files and
+  the PICK ledger rows: incumbents, fresh-seed values, p-values and Holm. The
+  interval is a paired bootstrap over search seeds 0 to 9, with the search seed
+  as the resampled block. A non-rejection is reported as "no difference shown"
+  with the interval, not as evidence of no effect.
+* The fallback is "run qwen_re and report it". No Holm rejection is a negative
+  RQ1 result, reported as such. It is not a failed fallback, and BLOCKED.md is
+  not written. The fallback fails only if no table completes 10 seeds by the
+  deadline.
+* A model answer that is not one of the allowed children is not used; RE's
+  own mutation replaces it and it is counted as a fallback (critic, 28 Nov).
+* If the Mac cannot finish both tables by 30 Nov 12:00 ET, the table that
+  finished is reported and the other is recorded as not run for time.
