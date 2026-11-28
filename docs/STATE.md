@@ -2,6 +2,19 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-11-28
+
+* E3 claims: family 3 completed (prompted Qwen against TPE added, as
+  docs/prereg_E4.md registers), docs/claims/E3.json regenerated with 22
+  comparisons and no win (A31). Correction to the 23 Nov entry: TPE's ILI
+  AUC "0.91 SD" is in the retired median-SD unit; the pooled-SD value is the
+  tpe auc_sd in results/search/E3/ILI_T24/summary.json (critic E3 N3).
+  Verifier re-score of all 22 E3 comparisons recorded, PASS
+  (results/verify/E3/report.md); critic re-review ACCEPT (docs/verdicts/E3.md).
+* scripts/report.py now also renders the recorded comparisons
+  (docs/claims/), the pick reseeds and E5; docs/REPORT_DRAFT.md regenerated.
+* The owner committed the test preregistration (f0eb4b7, prereg/final_v1.json).
+
 ## 2026-11-27, evening
 
 * Pick batch 2 complete on the owner's Mac GPU (A32; scripts/run_local.py,

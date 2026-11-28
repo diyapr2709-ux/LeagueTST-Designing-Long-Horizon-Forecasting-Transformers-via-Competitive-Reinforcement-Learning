@@ -15,10 +15,10 @@ analysis scripts derive from it. Do not edit by hand.
 | E1 | ILI | 24 | 2023 | 2368 | 0.1951 | 0.2368 | 21.0 | 11.6 | 4.09 |
 | E3b | ETTh1 | 336 | 3001 | 64 | 1.0610 | 1.1032 | 28.4 | 22.2 | 1.21 |
 | E3b | ILI | 24 | 3001 | 64 | 0.2090 | 0.2305 | 19.5 | 9.7 | 0.12 |
-| PICK | ETTh1 | 336 | 4001 | 280 | 1.0655 | 1.0921 | 29.3 | 24.1 | 6.22 |
-| PICK | ETTh1 | 336 | 4002 | 280 | 1.0573 | 1.0973 | 28.1 | 21.9 | 5.88 |
-| PICK | ILI | 24 | 4001 | 197 | 0.2029 | 0.2268 | 23.2 | 14.3 | 0.42 |
-| PICK | ILI | 24 | 4002 | 197 | 0.1955 | 0.2230 | 24.4 | 15.1 | 0.55 |
+| PICK | ETTh1 | 336 | 4001 | 303 | 1.0655 | 1.0930 | 29.3 | 24.1 | 7.04 |
+| PICK | ETTh1 | 336 | 4002 | 303 | 1.0573 | 1.0984 | 28.1 | 21.8 | 6.65 |
+| PICK | ILI | 24 | 4001 | 218 | 0.2029 | 0.2277 | 22.9 | 13.9 | 0.47 |
+| PICK | ILI | 24 | 4002 | 218 | 0.1955 | 0.2240 | 24.1 | 14.8 | 0.61 |
 
 ## Seed spread of table entries
 
@@ -102,6 +102,8 @@ Regret of the incumbent, scored on the seeds the search never saw, in pooled see
 | pg_league_charged | 30 | 2.32 [1.95, 2.72] | 1.77 [1.48, 2.08] | 1.58 [1.31, 1.88] | 1.64 [1.35, 1.92] | 1.77 |
 | qwen_prompted | 10 | 2.89 [1.96, 3.79] | 2.07 [1.49, 2.82] | 1.57 [1.07, 2.08] | 1.45 [0.97, 1.99] | 1.81 |
 
+K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; RQ1 is stated for the table only and tested on the pick reseeds.
+
 ## E4 ETTh1_T336
 
 2368 configs, 74 architectures, pooled seed SD 0.0132; 50 configs lie within one SD of the best multi-seed mean.
@@ -128,6 +130,104 @@ Regret of the incumbent, scored on the seeds the search never saw, in pooled see
 | grpo_league_from_ETTh1 | 10 | 3.63 [2.99, 4.12] | 3.21 [2.67, 3.66] | 3.01 [2.42, 3.60] | 3.02 [2.30, 3.72] | 3.14 |
 | grpo_none_from_ETTh1 | 10 | 3.65 [3.31, 3.97] | 3.19 [2.79, 3.62] | 3.41 [3.09, 3.77] | 2.93 [2.33, 3.52] | 3.23 |
 | portfolio_from_ETTh1 | 30 | 3.88 [3.66, 4.10] | 2.65 [2.36, 2.97] | 3.29 [2.90, 3.69] | 3.67 [3.30, 4.02] | 3.28 |
+
+## Recorded comparisons: E3
+
+| comparison | family | seeds a / b | p | claimed win | note |
+|---|---|---|---|---|---|
+| ILI T24 re vs random @25 | E3 vs random | 30 / 30 | 0.7605 | no | K7 fallback: table only |
+| ILI T24 re vs random @50 | E3 vs random | 30 / 30 | 0.8021 | no | K7 fallback: table only |
+| ILI T24 tpe vs random @25 | E3 vs random | 30 / 30 | 0.1019 | no | K7 fallback: table only |
+| ILI T24 tpe vs random @50 | E3 vs random | 30 / 30 | 0.0011 | no | K7 fallback: table only |
+| ILI T24 asha vs random @25 | E3 vs random | 30 / 30 | 0.8038 | no | K7 fallback: table only |
+| ILI T24 asha vs random @50 | E3 vs random | 30 / 30 | 0.3801 | no | K7 fallback: table only |
+| ILI T24 epochk vs random @25 | E3 vs random | 30 / 30 | 0.2646 | no | K7 fallback: table only |
+| ILI T24 epochk vs random @50 | E3 vs random | 30 / 30 | 0.8711 | no | K7 fallback: table only |
+| ILI T24 referee vs random @25 | E3 vs random | 30 / 30 | 0.5347 | no | K7 fallback: table only |
+| ILI T24 referee vs random @50 | E3 vs random | 30 / 30 | 0.0352 | no | K7 fallback: table only |
+| ILI T24 pg vs random @25 | E3 vs random | 30 / 30 | 0.0333 | no | K7 fallback: table only |
+| ILI T24 pg vs random @50 | E3 vs random | 30 / 30 | 0.2864 | no | K7 fallback: table only |
+| ILI T24 pg_league vs random @25 | E3 vs random | 30 / 30 | 0.1054 | no | K7 fallback: table only |
+| ILI T24 pg_league vs random @50 | E3 vs random | 30 / 30 | 0.7618 | no | K7 fallback: table only |
+| ILI T24 pg_uniform_rivals vs random @25 | E3 vs random | 30 / 30 | 0.0231 | no | K7 fallback: table only |
+| ILI T24 pg_uniform_rivals vs random @50 | E3 vs random | 30 / 30 | 0.4583 | no | K7 fallback: table only |
+| ILI T24 pg_league_charged vs random @25 | E3 vs random | 30 / 30 | 0.0860 | no | K7 fallback: table only |
+| ILI T24 pg_league_charged vs random @50 | E3 vs random | 30 / 30 | 0.3718 | no | K7 fallback: table only |
+| ILI T24 qwen_prompted vs random @25 | E3 vs random | 10 / 30 | 0.0487 | no | K7 fallback: table only |
+| ILI T24 qwen_prompted vs random @50 | E3 vs random | 10 / 30 | 0.5356 | no | K7 fallback: table only |
+| ILI T24 qwen_prompted vs tpe @25 | E3 vs random | 10 / 30 | 0.0015 | no | K7 fallback: table only |
+| ILI T24 qwen_prompted vs tpe @50 | E3 vs random | 10 / 30 | 0.0084 | no | K7 fallback: table only |
+
+## Recorded comparisons: E4
+
+| comparison | family | seeds a / b | p | claimed win | note |
+|---|---|---|---|---|---|
+| ILI T24 grpo_league_from_ETTh1 vs portfolio_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.6421 | no |  |
+| ILI T24 grpo_league_from_ETTh1 vs tpe_warm_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.0000 | no |  |
+| ILI T24 grpo_league_from_ETTh1 vs grpo_none_from_ETTh1 AUC | E4 family 2 league | 10 / 10 | 0.8025 | no |  |
+
+## Pick reseeds: ETTh1 T=336 (fresh seeds 4001, 4002)
+
+Validation MSE of each method's incumbent on fresh seeds: median, then mean with its 95% interval.
+
+| method | @25 | @50 | @100 |
+|---|---|---|---|
+| tpe | 1.0914; 1.0904 [1.0868, 1.0939] (n 30) | 1.0862; 1.0875 [1.0823, 1.0930] (n 30) | 1.0769; 1.0830 [1.0786, 1.0880] (n 30) |
+| pg_league | 1.0777; 1.0827 [1.0788, 1.0869] (n 30) | 1.0878; 1.0888 [1.0848, 1.0930] (n 30) | 1.0800; 1.0850 [1.0808, 1.0895] (n 30) |
+| pg_uniform_rivals | 1.0778; 1.0833 [1.0792, 1.0877] (n 30) | 1.0780; 1.0859 [1.0812, 1.0908] (n 30) | 1.0825; 1.0872 [1.0824, 1.0925] (n 30) |
+| qwen_prompted | 1.0842; 1.0856 [1.0796, 1.0918] (n 10) | 1.0842; 1.0846 [1.0792, 1.0906] (n 10) | 1.0836; 1.0875 [1.0802, 1.0962] (n 10) |
+| epochk | 1.0868; 1.0913 [1.0848, 1.0980] (n 30) | 1.0933; 1.0924 [1.0871, 1.0978] (n 30) | 1.0839; 1.0876 [1.0829, 1.0925] (n 30) |
+| random | 1.0873; 1.0894 [1.0852, 1.0937] (n 30) | 1.0864; 1.0898 [1.0840, 1.0957] (n 30) | 1.0864; 1.0872 [1.0825, 1.0923] (n 30) |
+| re | 1.0876; 1.0897 [1.0847, 1.0950] (n 30) | 1.0908; 1.0892 [1.0846, 1.0940] (n 30) | 1.0868; 1.0887 [1.0843, 1.0936] (n 30) |
+| pg_league_charged | 1.0868; 1.0883 [1.0835, 1.0932] (n 30) | 1.0813; 1.0858 [1.0815, 1.0903] (n 30) | 1.0868; 1.0864 [1.0828, 1.0901] (n 30) |
+| referee | 1.0846; 1.0901 [1.0837, 1.0969] (n 30) | 1.0927; 1.0921 [1.0869, 1.0972] (n 30) | 1.0873; 1.0876 [1.0834, 1.0921] (n 30) |
+| pg | 1.0798; 1.0849 [1.0805, 1.0895] (n 30) | 1.0815; 1.0869 [1.0814, 1.0927] (n 30) | 1.0875; 1.0870 [1.0824, 1.0918] (n 30) |
+| asha | 1.0874; 1.0882 [1.0837, 1.0925] (n 30) | 1.0833; 1.0860 [1.0821, 1.0899] (n 30) | 1.0897; 1.0879 [1.0840, 1.0919] (n 30) |
+| tpe_warm_from_ILI | 1.0940; 1.0924 [1.0881, 1.0968] (n 30) | 1.0851; 1.0883 [1.0833, 1.0936] (n 30) | 1.0925; 1.0925 [1.0876, 1.0975] (n 30) |
+| portfolio_from_ILI | 1.1679; 1.1684 [1.1671, 1.1698] (n 30) | 1.1665; 1.1674 [1.1659, 1.1690] (n 30) | 1.1123; 1.1184 [1.1133, 1.1242] (n 30) |
+| grpo_league_from_ILI | 1.0941; 1.1128 [1.0918, 1.1350] (n 10) | 1.0941; 1.1105 [1.0900, 1.1343] (n 10) | n/a |
+| grpo_none_from_ILI | 1.1612; 1.1343 [1.1101, 1.1573] (n 10) | 1.1062; 1.1178 [1.0942, 1.1423] (n 10) | n/a |
+| grpo_uniform_from_ILI | 1.1056; 1.1104 [1.0861, 1.1377] (n 5) | 1.0816; 1.0884 [1.0757, 1.1073] (n 5) | n/a |
+
+Comparisons against random search: 42, rejected after Holm: grpo_none_from_ILI vs random @25, portfolio_from_ILI vs random @100, portfolio_from_ILI vs random @25, portfolio_from_ILI vs random @50.
+
+## Pick reseeds: ILI T=24 (fresh seeds 4001, 4002)
+
+Validation MSE of each method's incumbent on fresh seeds: median, then mean with its 95% interval.
+
+| method | @25 | @50 | @100 |
+|---|---|---|---|
+| pg_league | 0.2243; 0.2236 [0.2196, 0.2276] (n 30) | 0.2184; 0.2192 [0.2164, 0.2224] (n 30) | 0.2187; 0.2194 [0.2175, 0.2213] (n 30) |
+| pg_league_charged | 0.2227; 0.2231 [0.2201, 0.2262] (n 30) | 0.2186; 0.2216 [0.2184, 0.2251] (n 30) | 0.2193; 0.2212 [0.2183, 0.2245] (n 30) |
+| pg_uniform_rivals | 0.2237; 0.2251 [0.2223, 0.2281] (n 30) | 0.2201; 0.2210 [0.2187, 0.2233] (n 30) | 0.2195; 0.2218 [0.2187, 0.2250] (n 30) |
+| re | 0.2203; 0.2227 [0.2194, 0.2262] (n 30) | 0.2209; 0.2222 [0.2190, 0.2257] (n 30) | 0.2195; 0.2207 [0.2182, 0.2233] (n 30) |
+| tpe_warm_from_ETTh1 | 0.2216; 0.2248 [0.2215, 0.2287] (n 30) | 0.2197; 0.2218 [0.2192, 0.2246] (n 30) | 0.2195; 0.2208 [0.2182, 0.2234] (n 30) |
+| epochk | 0.2192; 0.2209 [0.2178, 0.2243] (n 30) | 0.2177; 0.2190 [0.2159, 0.2222] (n 30) | 0.2201; 0.2207 [0.2180, 0.2236] (n 30) |
+| random | 0.2215; 0.2218 [0.2189, 0.2248] (n 30) | 0.2221; 0.2230 [0.2196, 0.2264] (n 30) | 0.2221; 0.2226 [0.2201, 0.2254] (n 30) |
+| pg | 0.2230; 0.2231 [0.2204, 0.2261] (n 30) | 0.2185; 0.2200 [0.2170, 0.2231] (n 30) | 0.2222; 0.2216 [0.2195, 0.2237] (n 30) |
+| asha | 0.2206; 0.2206 [0.2174, 0.2242] (n 30) | 0.2225; 0.2213 [0.2185, 0.2241] (n 30) | 0.2227; 0.2214 [0.2186, 0.2240] (n 30) |
+| referee | 0.2192; 0.2199 [0.2170, 0.2229] (n 30) | 0.2219; 0.2209 [0.2186, 0.2232] (n 30) | 0.2235; 0.2219 [0.2194, 0.2245] (n 30) |
+| tpe | 0.2175; 0.2180 [0.2158, 0.2205] (n 30) | 0.2195; 0.2204 [0.2175, 0.2233] (n 30) | 0.2247; 0.2247 [0.2225, 0.2271] (n 30) |
+| qwen_prompted | 0.2261; 0.2269 [0.2208, 0.2331] (n 10) | 0.2204; 0.2212 [0.2163, 0.2263] (n 10) | 0.2265; 0.2246 [0.2181, 0.2312] (n 10) |
+| portfolio_from_ETTh1 | 0.2454; 0.2477 [0.2450, 0.2511] (n 30) | 0.2454; 0.2469 [0.2453, 0.2491] (n 30) | 0.2461; 0.2462 [0.2455, 0.2469] (n 30) |
+| grpo_league_from_ETTh1 | 0.2399; 0.2376 [0.2333, 0.2416] (n 10) | 0.2369; 0.2378 [0.2329, 0.2428] (n 10) | n/a |
+| grpo_none_from_ETTh1 | 0.2377; 0.2390 [0.2327, 0.2449] (n 10) | 0.2374; 0.2382 [0.2330, 0.2432] (n 10) | n/a |
+
+Comparisons against random search: 40, rejected after Holm: grpo_league_from_ETTh1 vs random @25, grpo_league_from_ETTh1 vs random @50, grpo_none_from_ETTh1 vs random @25, grpo_none_from_ETTh1 vs random @50, portfolio_from_ETTh1 vs random @100, portfolio_from_ETTh1 vs random @25, portfolio_from_ETTh1 vs random @50.
+
+## E5: does the referee's ranking hold on the architect's proposals
+
+Kendall tau (referee vs true table mean) on proposals, and the difference against matched random configs with its interval; non-inferior uses the registered margin.
+
+| setting | method | runs | tau on proposals | diff vs matched [interval] | non-inferior |
+|---|---|---|---|---|---|
+| ETTh1 T=336 | grpo_league_from_ILI | 10 | 0.670 | -0.046 [-0.103, +0.011] | no |
+| ETTh1 T=336 | grpo_none_from_ILI | 10 | 0.635 | -0.053 [-0.115, +0.008] | no |
+| ETTh1 T=336 | grpo_uniform_from_ILI | 5 | 0.720 | -0.041 [-0.088, +0.006] | no |
+| ETTh1 T=336 | qwen_prompted | 10 | 0.733 | +0.020 [-0.021, +0.060] | yes |
+| ILI T=24 | grpo_league_from_ETTh1 | 10 | 0.507 | +0.072 [+0.003, +0.141] | yes |
+| ILI T=24 | grpo_none_from_ETTh1 | 10 | 0.520 | +0.115 [+0.063, +0.168] | yes |
+| ILI T=24 | qwen_prompted | 10 | 0.549 | +0.009 [-0.041, +0.059] | yes |
 
 ## E8: where the variance is
 
