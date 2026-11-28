@@ -1224,3 +1224,107 @@ exploratory and changes no registered test, family size or endpoint; it adds one
   "exploratory; motivates a registered A31 arm" (no A31 arm is registered yet), with no claim of a fix, of an
   estimator's effect, or of evidence for RQ1 or RQ3; and nothing from the pilot is compared, in text, table or
   figure, with the RTX arms (ABL_*_local) or with the baselines.
+
+### AB7 addendum 1 (2026-11-28, after the critic's review of AB7; after TOST.json and AB7-arms.json were computed)
+
+Status: disclosure only. Written after results/ablations/TOST.json (8a9b2b71) and
+results/ablations/AB7-arms.json (f1a5b588) had been computed and read, and after a
+critic had reviewed both. It changes no test, margin, comparison, Holm family,
+endpoint, script or value: scripts/ablations/tost.py and scripts/ablations/ab7_arms.py,
+their sha256 digests in AB7 parts 1 and 2, and both output files stay as committed.
+What changes is the wording of the report and two labelled exploratory additions to it
+(scripts/ablations/report.py). The values quoted below are as report.py renders them in
+docs/ablations.md (sections "ST: equivalence bounds" and "AB7, part 2"); where the two
+differ, the report and the results files govern.
+
+1. How the margin's multiple was chosen (part 1). The anchor of every TOST margin, the
+   A18 pooled seed SD (Table.seed_sd), is external to the data being tested. The
+   multiple, one SD, is not: the strategy scout chose it after the registered
+   differences and their detectable effects had been seen
+   (docs/strategy_scout_2026-11-27.md, row S1, which gives as its reason that one SD is
+   "reachable given detectable effects of 0.0068 to 0.0103 on ILI"). Part 1's wording
+   ("fixed in this commit, before any TOST value is computed; never tuned") is true of
+   the commit; the report's earlier "not chosen from these data" and tost.py's
+   docstring ("external to the data being tested") claim more than that for the
+   multiple. The report now says so.
+
+2. The margins are wide (part 1). The 1.0 SD AUC margin is wider than the whole spread
+   of E3's ILI held-out AUC across methods (TPE 1.14 to prompted Qwen 1.81), and it
+   contains the one E3 comparison that claims a win after Holm (ILI TPE vs random at
+   budget 50, about -0.47 SD of held-out regret, docs/claims/E3.json; TPE's AUC gap
+   over random is about -0.38 SD), which would itself count as bounded at this margin.
+   The pick margin, one pooled seed SD, is about 80% of random search's own held-out
+   pick regret at budget 100 on ILI (1.24 SD in E3). A bounded row therefore rules out
+   only a difference larger than one seed SD; it is not evidence of no effect. The
+   report now leads its TOST section with the margin needed per row (TOST.json
+   margin_ratio) instead of the bounded counts.
+
+3. Holm is the reading for any named row (part 1). Unadjusted, 65 of 72 pick rows are
+   bounded; each is a statement about that row alone. After Holm over the 72 rows, 38
+   are bounded, and that is the count to use for any sentence that names a row or a set
+   of rows. The report gives the counts per table and budget (for example ETTh1 at
+   budget 50: 2 of 12 bounded after Holm) and states that no prompted-Qwen pick row is
+   bounded after Holm. Bounded does not mean no gain: four bounded rows have a 90%
+   interval that excludes zero in the method's favour (ILI pg_league at 100 and TPE at
+   25; ETTh1 pg_league at 25 and pg_uniform_rivals at 25), and the report lists them
+   with their Holm decisions.
+
+4. Repeated picks share one fresh value (part 1). A pick's fresh value is one number
+   per config (the mean of its runs on fresh seeds 4001 and 4002; tost.py
+   pick_values, scripts/picks.py fresh_values), so search seeds that pick the same
+   config contribute the same value, the n values of a cell are not independent, and
+   the Welch standard error is too small: every pick interval and TOST p is optimistic
+   by an amount not estimated. The report shows the distinct configs per cell, read
+   from the committed run traces that picks.py scores (as few as 11 distinct configs
+   among TPE's 30 ILI picks at budget 100).
+
+5. Order of events (part 1). The amendment (c59f7689) and the commit that added
+   TOST.json (8a9b2b71) are 23 s apart by commit time, and TOST.json records the
+   amendment's commit as its git hash. That no TOST value was computed or seen before
+   the amendment was committed rests on the author's attestation and on tost.py's
+   dirty-tree guard (it refuses to run while scripts/ or leaguetst/ has uncommitted
+   changes), not on an independent timestamp. Part 2 ran from its amendment's commit
+   (5d4c2a8d) and was committed about 24 minutes later (f1a5b588), on the same footing.
+
+6. The S3 prior's source (part 2). Part 2 calls the prior "the per-field marginals of
+   the configs the untrained Qwen 1.5B looked up on ETTh1 in E3", and AB7-arms.json's
+   definition of prior_random says "untrained Qwen's ETTh1 field marginals". The
+   prior counts the lookups (the charges column) of the 10 prompted Qwen searches on
+   ETTh1 in E3, and those searches had ETTh1's feedback in their context: it is what
+   they looked up while searching ETTh1, not the untrained model's knowledge alone.
+   860 of its 1,039 lookups (83%) have RevIN off, against 50% of random search's ILI
+   lookups (uniform over the feasible set) and 55% of prompted Qwen's own ILI lookups
+   (results/ablations/LLM.json). Reading of the one rejection in the family, prior_tpe
+   vs TPE (+0.46 SD [+0.24, +0.67], Holm p 0.0004), stated as the reading rule asks,
+   as a secondary, post hoc finding about the replay table: it reads as negative
+   transfer of ETTh1's winning preference (ETTh1's best config has RevIN off; ILI's
+   best RevIN-off config has regret 1.03 SD), like the cross-table portfolios'
+   rejections and the GRPO arms' RevIN collapse, not as a harm of the language
+   model's knowledge; it is in-table held-out AUC, against a TPE whose in-table
+   advantage over random does not replicate on the fresh-seed picks; and it shows that
+   a piBO-style prior decaying at beta = N/10 did not wash out against TPE within
+   N = 100 configs. No arm isolates the cause. The report renders the RevIN-off shares
+   from the files, describes the prior by its source and states every null with its
+   detectable difference.
+
+7. Unpaired tests under shared random numbers (part 2). The registered tests
+   (common.compare: seed-level permutation p, Welch interval) treat two arms as
+   independent samples, although every arm runs the same search seeds through the same
+   oracle (per-seed correlation of AUC about 0.68 for reseed against random and 0.98
+   for first_random against random). Unpaired by registration, they are conservative
+   under these shared random numbers. The report adds paired differences with t 95%
+   intervals and the per-seed correlation, computed from AB7-arms.json's seed-sorted
+   per-seed lists after checking that the run records hold the same seeds for every
+   arm; the column is post hoc and exploratory, has no Holm, and changes no decision
+   (for example, first_random vs random is -0.06 [-0.095, -0.024] paired, an
+   unadjusted control).
+
+8. The reseed arm's scoring (part 2). Its AUC is diluted: before its first reseed, after
+   40 configs, the arm is random search with the same permutation and incumbents, so
+   over the early budgets its AUC equals random's. Its pick is scored on one held-out
+   table seed (the third), random's on two. Its second seeds, about 12 per run, cost
+   about 12% of the 3,000-epoch budget. AB7-arms.json's "summary" block scores every
+   arm E3's way (common.summarise leaves out only the drawn seed), which for the reseed
+   arm counts the second seed a run saw (reseed AUC 1.264 there, 1.379 in "arms"). The
+   registered values are the file's "arms" and "tests"; report.py never reads
+   "summary", and the report says so.

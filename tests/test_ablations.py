@@ -1112,3 +1112,250 @@ def test_power_record_label_follows_the_record_file(monkeypatch, tmp_path):
     assert power.record_label() == "not of record"
     (tmp_path / "LLM-registered.json").write_text("{}")
     assert power.record_label() == "of record: LLM-registered.json, AB6"
+
+
+# AB7 addendum 1 (critic's AB7 review, 28 Nov): the report's disclosure and reading helpers, on synthetic inputs only
+
+def _tost_row(comparison: str, group: str, diff: float, half: float, margin: float, holm: bool, n=(30, 30), **extra) -> dict:
+    needed = abs(diff) + half
+    return {"comparison": comparison, "group": group, "n": list(n), "diff": diff, "low": diff - half, "high": diff + half, "margin": margin,
+            "margin_sd": 1.0, "margin_needed": needed, "margin_ratio": needed / margin, "equivalent": needed < margin, "equivalent_holm": holm,
+            "p": 0.01, "p_holm": 0.03, **extra}
+
+
+def test_step_reading_states_the_threshold_range():
+    report = _report()
+    tiny = report.step_reading({"rho": 0.3}, {"p": 1e-5, "diff": 1.5, "low": 1.2, "high": 1.9}, {"mean_rho": 0.0, "p_sign_flip": 1.0})
+    assert "same for any threshold of 0.0001 or more, since (i) has permutation p < 0.0001" in tiny
+    some = report.step_reading({"rho": 0.3}, {"p": 0.01234, "diff": 1.5, "low": 1.2, "high": 1.9}, {"mean_rho": 0.0, "p_sign_flip": 1.0})
+    assert "any threshold of 0.0124 or more" in some  # rounded up, so (i)'s p is at or below the stated threshold
+
+
+def test_welch_level_and_welch90_match_tost():
+    import tost
+
+    report = _report()
+    a, b = [0.20, 0.22, 0.25, 0.21, 0.19, 0.24], [0.23, 0.26, 0.22, 0.27, 0.25, 0.28, 0.24]
+    w, t = report.welch90(a, b), tost.tost(a, b, margin=1.0)
+    assert w["low"] == pytest.approx(t["low"]) and w["high"] == pytest.approx(t["high"]) and w["needed"] == pytest.approx(t["margin_needed"])
+    s = lambda x: {"n": len(x), "mean": float(np.mean(x)), "sd": float(np.std(x, ddof=1))}
+    assert report.welch(s(a), s(b))["high"] - report.welch(s(a), s(b))["diff"] > w["high"] - w["diff"]  # 95% is wider than 90%
+
+
+def test_tost_parts_margin_needed_and_counts():
+    report = _report()
+    rows = [_tost_row("ILI picks: tpe vs random @25", "a", -0.004, 0.003, 0.01, False, dataset="ILI", method="tpe", budget=25),
+            _tost_row("ILI picks: portfolio_x vs random @25", "a", 0.03, 0.002, 0.01, False),
+            _tost_row("ETTh1 picks: qwen_prompted vs random @100", "a", 0.001, 0.008, 0.01, False, n=(10, 30)),
+            _tost_row("ETTh1 picks: re vs random @100", "a", 0.0, 0.004, 0.01, True),
+            _tost_row("E4 ILI AUC: league vs none", "b", -0.1, 0.6, 1.0, True)]
+    assert report.tost_parts(rows[0]) == ("ILI", "tpe", 25) and report.tost_parts(rows[2]) == ("ETTh1", "qwen_prompted", 100)
+    lead = report.margin_needed_text(rows)
+    assert "fresh-seed picks 0.40 to 3.20 (0.40 to 0.90 without the 1 cross-table portfolio rows)" in lead and "ILI held-out AUC 0.70 to 0.70" in lead
+    counts = report.tost_counts_text(rows, 0.05)
+    assert "Unadjusted, 3 of 4 pick rows are bounded" in counts and "After Holm over the 4 rows of the group, 1 are bounded" in counts
+    assert "ILI @25 1 / 0 of 2; ETTh1 @100 2 / 1 of 2" in counts
+    assert "No prompted-Qwen pick row is bounded after Holm (1 of 1 unadjusted; 10 prompted searches against 30 random ones)" in counts
+    assert "ILI AUC (Holm over its 1 rows): 1 bounded unadjusted, 1 after Holm" in counts
+
+
+def test_tost_gain_text_lists_bounded_rows_that_exclude_zero():
+    report = _report()
+    rows = [_tost_row("ILI picks: a vs random @25", "a", -0.004, 0.003, 0.01, False), _tost_row("ILI picks: b vs random @25", "a", -0.001, 0.003, 0.01, True),
+            _tost_row("ILI picks: c vs random @50", "a", 0.005, 0.003, 0.01, True), _tost_row("ILI picks: d vs random @50", "a", -0.02, 0.003, 0.01, False)]
+    text = report.tost_gain_text(rows)
+    assert text.startswith("Bounded does not mean no gain. 1 bounded rows")
+    assert "ILI picks: a vs random @25 -0.0040 [-0.0070, -0.0010] (bounded after Holm: no)" in text and "b vs random" not in text
+    assert "d vs random" not in text  # excludes zero but is not bounded
+    assert "1 bounded rows exclude zero against the method: ILI picks: c vs random @50" in text
+    assert "No bounded row's 90% interval excludes zero" in report.tost_gain_text(rows[1:2])
+
+
+def test_distinct_picks_reads_incumbents_and_checks_n():
+    report = _report()
+    trace = lambda *cids: [[30 * (i + 1), c] for i, c in enumerate(cids)]
+    runs = ([{"method": "tpe", "trace": trace("x", "y")}, {"method": "tpe", "trace": trace("x", "z")}, {"method": "tpe", "trace": trace("w")}]
+            + [{"method": "random", "trace": trace(c)} for c in ("r1", "r2", "r1")])
+    assert report.incumbent_at(trace("x", "y"), 30) == "x" and report.incumbent_at(trace("x", "y"), 60) == "y" and report.incumbent_at(trace("x"), 10) is None
+    rows = [_tost_row("ILI picks: tpe vs random @1", "a", 0.0, 0.001, 0.01, True, n=(3, 3), dataset="ILI", method="tpe", budget=1, baseline="random"),
+            _tost_row("ILI picks: tpe vs random @2", "a", 0.0, 0.001, 0.01, True, n=(3, 3), dataset="ILI", method="tpe", budget=2, baseline="random"),
+            _tost_row("ILI picks: tpe vs random @9", "a", 0.0, 0.001, 0.01, True, n=(4, 3), dataset="ILI", method="tpe", budget=9, baseline="random"),
+            _tost_row("ILI picks: re vs random @1", "a", 0.0, 0.001, 0.01, True, n=(3, 3))]  # no dataset field: not counted
+    out = report.distinct_picks(rows, runs_of=lambda ds: runs)
+    assert out["ILI picks: tpe vs random @1"] == (2, 2) and out["ILI picks: tpe vs random @2"] == (3, 2)
+    assert out["ILI picks: tpe vs random @9"] is None and "ILI picks: re vs random @1" not in out
+    text = report.repeated_picks_text(rows, out)
+    assert "Repeated picks share one value" in text and "the Welch standard error is too small" in text
+    assert "67% to 100% of the picks on the method side" in text and "fewest: ILI tpe @1, 2 of 3" in text and "67% to 67% for random" in text
+    assert "not shown" in report.repeated_picks_text(rows, {})
+
+
+def test_tost_width_text_uses_the_spread_the_e3_win_and_random_pick_regret(tmp_path):
+    report = _report()
+    rng = np.random.default_rng(3)
+    claims = {"claims": [{"name": "ILI T24 tpe vs random @50", "claims_win": True, "a_values": list(1.0 + 0.3 * rng.standard_normal(30)),
+                          "b_values": list(1.5 + 0.3 * rng.standard_normal(30)), "source": {"method": "tpe", "baseline": "random"}},
+                         {"name": "other", "claims_win": False, "a_values": [1.0], "b_values": [1.0]}]}
+    (tmp_path / "E3.json").write_text(__import__("json").dumps(claims))
+    wins = report.claims_wins(tmp_path / "E3.json")
+    assert [c["name"] for c in wins] == ["ILI T24 tpe vs random @50"] and report.claims_wins(tmp_path / "absent.json") == []
+    robust = {"tables": {"ILI_T24": {"summary": {"tpe": {"auc": {"mean": 1.1}, "100": {"mean": 1.0}}, "random": {"auc": {"mean": 1.5}, "100": {"mean": 1.25}},
+                                                 "qwen_prompted": {"auc": {"mean": 1.8}, "100": {"mean": 1.4}}}}}}
+    rows = [_tost_row("ILI picks: tpe vs random @25", "a", 0.0, 0.004, 0.01, True), _tost_row("E3 ILI AUC: q vs random", "b", 0.3, 0.3, 1.0, True)]
+    text = report.tost_width_text(rows, robust, wins)
+    assert text.startswith("The margin is wide. The 1.0 SD AUC margin is wider than the whole spread of E3's 3 ILI methods' held-out AUC (1.10, tpe, to 1.80, qwen_prompted: 0.70 SD")
+    assert "the one E3 comparison that claims a win after Holm" in text and "would itself count as bounded" in text and "tpe's AUC gap over random is -0.40 SD" in text
+    assert "is 80% of random search's own held-out pick regret at budget 100 on ILI (1.25 SD in E3)" in text
+    assert report.tost_width_text(rows, None, wins) is None
+
+
+def test_tost_order_text_and_scout_quote(tmp_path):
+    report = _report()
+    answers = {("log", "--format=%H", "-S## Amendment AB7, part 1", "--", "docs/prereg_ablations.md"): "a" * 40,
+               ("log", "--diff-filter=A", "--format=%H", "--", "results/ablations/TOST.json"): "b" * 40,
+               ("show", "-s", "--format=%cI", "a" * 40): "2026-11-28T12:24:11-05:00", ("show", "-s", "--format=%cI", "b" * 40): "2026-11-28T12:24:34-05:00"}
+    text = report.tost_order_text({"provenance": {"git_hash": "a" * 40}}, git=lambda *args: answers.get(args))
+    assert "is the commit that added the AB7 part 1 amendment" in text and "follows it by 23 s of commit time" in text
+    assert "rests on the author's attestation and that guard" in text
+    other = report.tost_order_text({"provenance": {"git_hash": "c" * 40}}, git=lambda *args: answers.get(args) or ("2026-11-28T12:20:00-05:00" if args[0] == "show" else None))
+    assert "is not the commit that added the AB7 part 1 amendment (aaaaaaa)" in other
+    bare = report.tost_order_text({"provenance": {"git_hash": "c" * 40}}, git=lambda *args: None)
+    assert bare.startswith("Order of events. tost.py refuses") and "attestation" in bare
+    (tmp_path / "scout.md").write_text("| S0 | x |\n| S1 | TOST: turns it into a bound, reachable given detectable effects of 0.1 to 0.2 on ILI; what X requires | AB7 |\n")
+    assert report.scout_quote(path=tmp_path / "scout.md") == "reachable given detectable effects of 0.1 to 0.2 on ILI"
+    assert report.scout_quote(path=tmp_path / "absent.md") is None
+
+
+def test_open_questions_follow_the_ab7_files():
+    report = _report()
+    before, after = report.open_questions(False, False), report.open_questions(True, True)
+    assert "no equivalence test exists yet" in before and "common first configuration;" in before and "one-epoch-then-top-K baselines" in before
+    assert "no equivalence test exists yet" not in after and "the TOST section bounds" in after and "AB7 part 2's unadjusted controls on the ILI replay table only" in after
+
+
+def _ab7_file() -> dict:
+    rng = np.random.default_rng(5)
+    base = list(1.5 + 0.5 * rng.standard_normal(30))
+    arms = {}
+    for name, shift, noise in (("random", 0.0, 0.0), ("tpe", -0.3, 0.3), ("reseed", -0.1, 0.4), ("prior_tpe", 0.2, 0.5), ("first_random", -0.05, 0.02)):
+        auc = [v + shift + noise * e for v, e in zip(base, rng.standard_normal(30))]
+        arms[name] = {"auc": {"mean": float(np.mean(auc)), "low": 0.0, "high": 2.0}, "pick_100": {"mean": 1.2, "low": 1.0, "high": 1.4},
+                      "auc_by_seed": auc, "pick_100_by_seed": list(1.2 + 0.4 * rng.standard_normal(30)),
+                      "reseeds": {"mean": 12.0 if name == "reseed" else 0.0}}
+    t = lambda diff, reject: {"n": [30, 30], "diff": diff, "low": diff - 0.3, "high": diff + 0.3, "p": 0.5, "p_holm": 0.0004 if reject else 1.0,
+                              "reject": reject, "detectable_80": 0.5}
+    return {"arms": arms, "budget_epochs": 3000, "seeds": 30, "dataset": "ILI_T24", "holm_family": 3,
+            "parameters": {"beta": 10.0, "first_config": "p16x", "k_reseed": 40, "reseed_epochs": 30},
+            "prior": {"method": "qwen_prompted", "runs": 10, "configs_counted": 100, "configs_outside_space": 0, "file": "toy.jsonl", "sha256": "0" * 64},
+            "definitions": {a: ("S3a: prior = untrained Qwen's ETTh1 field marginals" if a == "prior_random" else f"def {a}") for a in arms},
+            "tests": {"registered": {"reseed vs random AUC": t(-0.1, False), "reseed vs random pick @100": t(-0.02, False), "prior_tpe vs tpe AUC": t(0.46, True)},
+                      "controls": {"first_random vs random AUC": t(-0.06, False)}},
+            "summary": {"reseed": {"auc": {"mean": 0.1}}},
+            "provenance": {"script": "scripts/ablations/ab7_arms.py", "git_hash": "a" * 40, "script_sha256": "b" * 64}}
+
+
+def test_ab7_helpers_on_synthetic_values(tmp_path):
+    report = _report()
+    assert report.ab7_comparison("reseed vs random pick @100") == ("reseed", "random", "pick_100_by_seed")
+    assert report.ab7_comparison("prior_tpe vs tpe AUC") == ("prior_tpe", "tpe", "auc_by_seed")
+    a, b = [1.0, 2.0, 3.0, 4.0], [0.9, 2.1, 2.8, 3.7]
+    pt = report.paired_t(a, b)
+    d = np.subtract(a, b)
+    from scipy.stats import t as student_t
+    assert pt["mean"] == pytest.approx(d.mean()) and pt["high"] - pt["mean"] == pytest.approx(student_t.ppf(0.975, 3) * d.std(ddof=1) / 2)
+    assert pt["r"] == pytest.approx(np.corrcoef(a, b)[0, 1]) and report.paired_t(a, b[:3]) is None
+    f = _ab7_file()
+    seeds = {arm: list(range(30)) for arm in f["arms"]}
+    assert report.seeds_align(f, seeds) and not report.seeds_align(f, {**seeds, "tpe": list(range(1, 31))}) and not report.seeds_align(f, None)
+    assert not report.seeds_align(f, {k: v for k, v in seeds.items() if k != "tpe"})
+    (tmp_path / "runs.jsonl").write_text("\n".join(__import__("json").dumps({"method": m, "seed": s}) for s in (2, 0, 1) for m in ("x", "y")) + "\n")
+    assert report.ab7_run_seeds(tmp_path / "runs.jsonl") == {"x": [0, 1, 2], "y": [0, 1, 2]} and report.ab7_run_seeds(tmp_path / "none.jsonl") is None
+    null = report.ab7_reading("reseed vs random pick @100", {"diff": -0.02, "low": -0.42, "high": 0.37, "detectable_80": 0.67, "p_holm": 1.0, "reject": False})
+    assert null == ("reseed does not detectably change the pick at budget 100 against random (-0.02 SD [-0.42, +0.37]; detectable 0.67; Holm p 1.0000, not rejected), "
+                    "which leaves a gain of up to about 0.4 SD and a loss of up to about 0.4 SD open.")
+    rej = report.ab7_reading("prior_tpe vs tpe AUC", {"diff": 0.455, "low": 0.237, "high": 0.674, "detectable_80": 0.37, "p_holm": 0.0004, "reject": True})
+    assert rej.startswith("prior_tpe is worse than tpe on ILI held-out AUC by +0.46 SD [+0.24, +0.67] (Holm p 0.0004, rejected)") and "post hoc" in rej
+    one_sided = report.ab7_reading("prior_random vs random AUC", {"diff": 0.25, "low": -0.02, "high": 0.52, "detectable_80": 0.47, "p_holm": 0.28, "reject": False})
+    assert "a loss of up to about 0.5 SD open (and a gain of at most 0.02 SD)" in one_sided
+    assert "untrained Qwen" not in report.ab7_definition("prior_random", f) and "10 prompted-Qwen searches (qwen_prompted)" in report.ab7_definition("prior_random", f)
+    assert report.ab7_definition("tpe", f) == "def tpe"
+
+
+def test_prior_revin_counts_the_charges_of_the_recorded_file(tmp_path, monkeypatch):
+    import hashlib
+    import json as _json
+
+    report = _report()
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    runs = [{"method": "qwen_prompted", "charges": [["p16s8n0i", 1, 30, "full", 30], ["p16s8n1i", 1, 30, "full", 30], ["p8s8n0i", 1, 30, "full", 30]]},
+            {"method": "other", "charges": [["p16s8n1i", 1, 30, "full", 30]]}]
+    data = "\n".join(_json.dumps(r) for r in runs) + "\n"
+    (tmp_path / "prior.jsonl").write_text(data)
+    prior = {"file": "prior.jsonl", "method": "qwen_prompted", "configs_counted": 3, "configs_outside_space": 0, "sha256": hashlib.sha256(data.encode()).hexdigest(), "runs": 1}
+    src = report.prior_revin(prior)
+    assert src == {"lookups": 3, "off": 2, "share": pytest.approx(2 / 3)}
+    assert report.prior_revin({**prior, "sha256": "0" * 64}) is None and report.prior_revin({**prior, "configs_counted": 4}) is None
+    assert report.prior_revin({**prior, "file": "absent.jsonl"}) is None
+    rv = {"committed_ILI": {"random (E3)": {"share_off": 0.5}, "qwen_prompted (E3)": {"share_off": 0.55}},
+          "best_regret_by_revin": {"ETTh1_T336": {"revin_off": 0.0, "revin_on": 6.5}, "ILI_T24": {"revin_off": 1.03, "revin_on": 0.0}}}
+    f = _ab7_file()
+    text = report.prior_paragraph(f, src, rv)
+    assert "had ETTh1's feedback in their context" in text and "not the untrained model's knowledge alone" in text
+    assert "2 of those 3 lookups (67%) have RevIN off" in text and "against 50% of random search's lookups on ILI (uniform over the feasible set) and 55%" in text
+    assert "not shown" in report.prior_paragraph(f, None, rv)
+    monkeypatch.setattr(report, "picks_analysis", lambda name: {"vs_random": {"tpe vs random @25": {"significant_after_holm": False},
+                                                                               "tpe vs random @100": {"significant_after_holm": False}}, "methods": {}} if name == "ILI_T24" else None)
+    reading = "\n".join(report.prior_reading(f, src, rv))
+    assert "Scope of the prior_tpe vs tpe AUC rejection (post hoc reading)" in reading and "significant after Holm at none of budgets 25, 100" in reading
+    assert "negative transfer of that preference" in reading and "ETTh1's best config has RevIN off" in reading and "regret 1.03 SD" in reading
+    assert "beta = N/10 (10) did not wash out against tpe within N = 100 configs" in reading
+    f["tests"]["registered"]["prior_tpe vs tpe AUC"]["reject"] = False
+    assert report.prior_reading(f, src, rv) == []
+
+
+def test_portfolio_losses_reads_the_pick_analyses(monkeypatch):
+    report = _report()
+    files = {"ILI_T24": {"vs_random": {"portfolio_x vs random @25": {"significant_after_holm": True}, "tpe vs random @25": {"significant_after_holm": True}},
+                         "methods": {"portfolio_x": {"25": {"mean": 0.3}}, "random": {"25": {"mean": 0.2}}, "tpe": {"25": {"mean": 0.1}}}},
+             "ETTh1_T336": {"vs_random": {"portfolio_y vs random @50": {"significant_after_holm": False}},
+                            "methods": {"portfolio_y": {"50": {"mean": 1.2}}, "random": {"50": {"mean": 1.1}}}}}
+    monkeypatch.setattr(report, "picks_analysis", files.get)
+    assert report.portfolio_losses() == " (Holm-rejected as worse than random on 1 of their 2 fresh-seed pick rows, results/picks/*_analysis.json)"
+    monkeypatch.setattr(report, "picks_analysis", lambda name: None)
+    assert report.portfolio_losses() == ""
+
+
+def test_ab7_section_never_reads_the_summary_block(monkeypatch):
+    """Critic's AB7 review, item 3e: the 'summary' block scores the reseed arm E3's way, so the section must not depend on it."""
+    report = _report()
+    f = _ab7_file()
+    monkeypatch.setattr(report, "ab7_run_seeds", lambda path: {arm: list(range(30)) for arm in f["arms"]})
+    monkeypatch.setattr(report, "prior_revin", lambda prior: {"lookups": 100, "off": 83, "share": 0.83})
+    monkeypatch.setattr(report, "picks_analysis", lambda name: None)
+    monkeypatch.setattr(report, "load", lambda name: __import__("copy").deepcopy(f) if name == "AB7-arms" else None)
+    text = "\n".join(report.ab7_section())
+    g = __import__("copy").deepcopy(f)
+    g["summary"] = {"reseed": {"auc": {"mean": 99.0}}, "random": "garbage"}
+    monkeypatch.setattr(report, "load", lambda name: g if name == "AB7-arms" else None)
+    assert "\n".join(report.ab7_section()) == text
+    del g["summary"]
+    assert "\n".join(report.ab7_section()) == text
+    assert "untrained Qwen's ETTh1 field marginals" not in text and "this report never reads that block" in text
+    assert "Unpaired by registration, conservative under shared random numbers" in text and "post hoc, exploratory" in text
+    pt = report.paired_t(f["arms"]["first_random"]["auc_by_seed"], f["arms"]["random"]["auc_by_seed"])
+    assert f"{pt['mean']:+.3f} [{pt['low']:+.3f}, {pt['high']:+.3f}] | {pt['r']:+.2f}" in text
+    assert "* prior_tpe is worse than tpe on ILI held-out AUC" in text and "* reseed does not detectably change the pick at budget 100" in text
+    assert "until its first 40 configs" in text and "one held-out table seed (the third), random's on two" in text and "cost 360 epochs, 12% of the 3000-epoch budget" in text
+    assert "83 of those 100 lookups (83%) have RevIN off" in text
+    monkeypatch.setattr(report, "ab7_run_seeds", lambda path: None)
+    assert "The paired column is not shown" in "\n".join(report.ab7_section())
+
+
+def test_prior_reading_names_negative_transfer_only_when_the_prior_follows_etth1s_winner(monkeypatch):
+    report = _report()
+    monkeypatch.setattr(report, "picks_analysis", lambda name: None)
+    f = _ab7_file()
+    rv = {"best_regret_by_revin": {"ETTh1_T336": {"revin_off": 0.0, "revin_on": 6.5}, "ILI_T24": {"revin_off": 1.03, "revin_on": 0.0}}}
+    assert "negative transfer" in "\n".join(report.prior_reading(f, {"share": 0.83}, rv))
+    assert "negative transfer" not in "\n".join(report.prior_reading(f, {"share": 0.30}, rv))
+    assert "did not wash out" in "\n".join(report.prior_reading(f, {"share": 0.30}, rv))
