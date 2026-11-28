@@ -980,6 +980,38 @@ def t_quantile_note(d: dict) -> str:
             + ". The trends' detectable rho is a Fisher-z approximation, optimistic with tied levels.")
 
 
+def tost_section() -> list[str]:
+    """AB7 part 1 (S1): equivalence bounds for the registered nulls (results/ablations/TOST.json), post hoc and secondary."""
+    d = load("TOST")
+    lines = ["## ST: equivalence bounds for the registered nulls (TOST; post hoc, AB7 part 1)", ""]
+    if not d:
+        return lines + ["Not computed: results/ablations/TOST.json is absent (scripts/ablations/tost.py, registered in amendment AB7 part 1).", ""]
+    m = d["margins"]
+    lines += [f"Status: {d['status']}. Each row asks one question: is the method's mean within a fixed margin of its comparator's? "
+              f"Two one-sided Welch t tests at alpha {d['alpha']} (TOST; p is the larger of the two), shown as the 90% Welch interval. "
+              "A row is bounded when that interval lies inside (-margin, +margin), which means only: the method is within one pooled seed SD "
+              "of its comparator at that budget. It does not mean the two perform the same, and a row that is not bounded is not evidence of a "
+              "difference; it says the data cannot place the difference inside the margin. Margins were fixed before computation and anchored to "
+              f"the A18 pooled seed SD, not chosen from these data: {m.get('ILI picks (validation MSE)', float('nan')):.4f} MSE for the ILI picks, "
+              f"{m.get('ETTh1 picks (validation MSE)', float('nan')):.4f} MSE for the ETTh1 picks, {m.get('ILI AUC (pooled seed-SD units)', 1.0):.1f} SD for AUC. "
+              "Holm over all rows of each group is a conservative reading. 'Margin needed' is the smallest margin at which the row would be bounded "
+              "(|difference| plus the 90% half-width); its ratio to the margin says how far the null is from a bound. Secondary and post hoc; not a claim "
+              f"under CLAUDE.md rule 6 and never an RQ1 claim. ETTh1 pick rows are on fresh seeds 4001 and 4002, not the in-sample replay; AUC rows are ILI held-out. {SCOPE_SHORT} " + provenance_line(d), ""]
+    header = ["comparison", "n", "difference (90% Welch)", "margin", "TOST p", "bounded", "Holm p", "bounded after Holm", "margin needed (ratio)"]
+    for group, title in (("a", "Picks on fresh seeds against random (validation MSE; margin one pooled seed SD)"),
+                         ("b", "ILI held-out AUC (pooled seed-SD units; margin 1.0 SD)")):
+        rows = [r for r in d["rows"] if r["group"] == group]
+        if not rows:
+            continue
+        digits = 4 if group == "a" else 2
+        body = [[r["comparison"], " / ".join(str(x) for x in r["n"]), f"{r['diff']:+.{digits}f} [{r['low']:+.{digits}f}, {r['high']:+.{digits}f}]",
+                 f"{r['margin']:.{digits}f}", p3(r["p"]), "yes" if r["equivalent"] else "no", p3(r["p_holm"]), "yes" if r["equivalent_holm"] else "no",
+                 f"{r['margin_needed']:.{digits}f} ({r['margin_ratio']:.2f})"] for r in rows]
+        bounded, after = sum(r["equivalent"] for r in rows), sum(r["equivalent_holm"] for r in rows)
+        lines += [f"{title}: {bounded} of {len(rows)} rows bounded at alpha {d['alpha']}, {after} after Holm.", ""] + table(header, body)
+    return lines
+
+
 def robustness() -> list[str]:
     d = load("ST-robust")
     lines = ["## ST: robust checks (descriptive)", ""]
@@ -1479,7 +1511,7 @@ def main() -> int:
              "and none is a claim under CLAUDE.md rule 6. Regret is in pooled seed-SD units unless stated; lower is better. Intervals are 95% t intervals (Welch for differences), "
              f"unadjusted, beside Holm-adjusted p where a family is tested, unless a section names a bootstrap interval (AB-R, the robust checks). ILI regret is scored on seeds the search never saw; ETTh1 has one seed per config, so ETTh1 replays are {NO_CLAIM}. {SCOPE}", ""]
     lines += (glance() + noise_free() + external() + controller() + registered_llm() + programme_section() + vs_baselines() + figure_section() + failure_case() + llm() + learned()
-              + one_seed() + referee() + rq3() + robustness() + power() + compute_section() + history())
+              + one_seed() + referee() + rq3() + robustness() + power() + tost_section() + compute_section() + history())
     TARGET.write_text("\n".join(lines).rstrip() + "\n")
     print(f"wrote {TARGET.relative_to(ROOT)} ({len(lines)} lines)")
     return 0
