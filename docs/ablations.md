@@ -831,6 +831,96 @@ E6 planning (validation MSE):
 | E6 ETTh1, validation: table_best vs table_best_revin_on | 10 / 10 | -0.0860 | 0.0065 | 0.0072 | 2 |  |
 | E6 ILI, validation: patchtst42 vs table_best | 10 / 10 | +0.0192 | 0.0060 | 0.0065 | 2 |  |
 
+## ST: equivalence bounds for the registered nulls (TOST; post hoc, AB7 part 1)
+
+Status: post hoc (S1 of docs/strategy_scout_2026-11-27.md); margins anchored to the A18 pooled seed SD; registered by amendment AB7 before this file was computed. Each row asks one question: is the method's mean within a fixed margin of its comparator's? Two one-sided Welch t tests at alpha 0.05 (TOST; p is the larger of the two), shown as the 90% Welch interval. A row is bounded when that interval lies inside (-margin, +margin), which means only: the method is within one pooled seed SD of its comparator at that budget. It does not mean the two perform the same, and a row that is not bounded is not evidence of a difference; it says the data cannot place the difference inside the margin. Margins were fixed before computation and anchored to the A18 pooled seed SD, not chosen from these data: 0.0098 MSE for the ILI picks, 0.0132 MSE for the ETTh1 picks, 1.0 SD for AUC. Holm over all rows of each group is a conservative reading. 'Margin needed' is the smallest margin at which the row would be bounded (|difference| plus the 90% half-width); its ratio to the margin says how far the null is from a bound. Secondary and post hoc; not a claim under CLAUDE.md rule 6 and never an RQ1 claim. ETTh1 pick rows are on fresh seeds 4001 and 4002, not the in-sample replay; AUC rows are ILI held-out. Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/tost.py at c59f76895b11 (script sha256 6817bd189aca).
+
+Picks on fresh seeds against random (validation MSE; margin one pooled seed SD): 65 of 72 rows bounded at alpha 0.05, 38 after Holm.
+
+| comparison | n | difference (90% Welch) | margin | TOST p | bounded | Holm p | bounded after Holm | margin needed (ratio) |
+|---|---|---|---|---|---|---|---|---|
+| ILI picks: asha vs random @100 | 30 / 30 | -0.0013 [-0.0046, +0.0020] | 0.0098 | < 0.001 | yes | 0.002 | yes | 0.0046 (0.47) |
+| ILI picks: asha vs random @25 | 30 / 30 | -0.0012 [-0.0052, +0.0028] | 0.0098 | < 0.001 | yes | 0.016 | yes | 0.0052 (0.53) |
+| ILI picks: asha vs random @50 | 30 / 30 | -0.0017 [-0.0056, +0.0022] | 0.0098 | < 0.001 | yes | 0.021 | yes | 0.0056 (0.57) |
+| ILI picks: epochk vs random @100 | 30 / 30 | -0.0019 [-0.0053, +0.0014] | 0.0098 | < 0.001 | yes | 0.008 | yes | 0.0053 (0.54) |
+| ILI picks: epochk vs random @25 | 30 / 30 | -0.0010 [-0.0048, +0.0029] | 0.0098 | < 0.001 | yes | 0.010 | yes | 0.0048 (0.49) |
+| ILI picks: epochk vs random @50 | 30 / 30 | -0.0040 [-0.0081, +0.0000] | 0.0098 | 0.010 | yes | 0.173 | no | 0.0081 (0.82) |
+| ILI picks: pg vs random @100 | 30 / 30 | -0.0011 [-0.0040, +0.0019] | 0.0098 | < 0.001 | yes | < 0.001 | yes | 0.0040 (0.41) |
+| ILI picks: pg vs random @25 | 30 / 30 | +0.0013 [-0.0023, +0.0049] | 0.0098 | < 0.001 | yes | 0.007 | yes | 0.0049 (0.50) |
+| ILI picks: pg vs random @50 | 30 / 30 | -0.0030 [-0.0070, +0.0010] | 0.0098 | 0.003 | yes | 0.089 | no | 0.0070 (0.71) |
+| ILI picks: pg_league vs random @100 | 30 / 30 | -0.0033 [-0.0061, -0.0004] | 0.0098 | < 0.001 | yes | 0.009 | yes | 0.0061 (0.62) |
+| ILI picks: pg_league vs random @25 | 30 / 30 | +0.0018 [-0.0025, +0.0060] | 0.0098 | 0.001 | yes | 0.047 | yes | 0.0060 (0.62) |
+| ILI picks: pg_league vs random @50 | 30 / 30 | -0.0037 [-0.0077, +0.0002] | 0.0098 | 0.007 | yes | 0.139 | no | 0.0077 (0.79) |
+| ILI picks: pg_league_charged vs random @100 | 30 / 30 | -0.0015 [-0.0049, +0.0020] | 0.0098 | < 0.001 | yes | 0.006 | yes | 0.0049 (0.50) |
+| ILI picks: pg_league_charged vs random @25 | 30 / 30 | +0.0013 [-0.0025, +0.0050] | 0.0098 | < 0.001 | yes | 0.010 | yes | 0.0050 (0.52) |
+| ILI picks: pg_league_charged vs random @50 | 30 / 30 | -0.0014 [-0.0056, +0.0028] | 0.0098 | < 0.001 | yes | 0.028 | yes | 0.0056 (0.57) |
+| ILI picks: pg_uniform_rivals vs random @100 | 30 / 30 | -0.0009 [-0.0044, +0.0027] | 0.0098 | < 0.001 | yes | 0.003 | yes | 0.0044 (0.45) |
+| ILI picks: pg_uniform_rivals vs random @25 | 30 / 30 | +0.0033 [-0.0003, +0.0070] | 0.0098 | 0.002 | yes | 0.066 | no | 0.0070 (0.71) |
+| ILI picks: pg_uniform_rivals vs random @50 | 30 / 30 | -0.0020 [-0.0056, +0.0016] | 0.0098 | < 0.001 | yes | 0.017 | yes | 0.0056 (0.58) |
+| ILI picks: portfolio_from_ETTh1 vs random @100 | 30 / 30 | +0.0236 [+0.0212, +0.0260] | 0.0098 | 1.000 | no | 1.000 | no | 0.0260 (2.65) |
+| ILI picks: portfolio_from_ETTh1 vs random @25 | 30 / 30 | +0.0259 [+0.0222, +0.0295] | 0.0098 | 1.000 | no | 1.000 | no | 0.0295 (3.02) |
+| ILI picks: portfolio_from_ETTh1 vs random @50 | 30 / 30 | +0.0239 [+0.0204, +0.0273] | 0.0098 | 1.000 | no | 1.000 | no | 0.0273 (2.79) |
+| ILI picks: qwen_prompted vs random @100 | 10 / 30 | +0.0019 [-0.0049, +0.0088] | 0.0098 | 0.032 | yes | 0.290 | no | 0.0088 (0.90) |
+| ILI picks: qwen_prompted vs random @25 | 10 / 30 | +0.0051 [-0.0014, +0.0116] | 0.0098 | 0.113 | no | 0.789 | no | 0.0116 (1.19) |
+| ILI picks: qwen_prompted vs random @50 | 10 / 30 | -0.0018 [-0.0075, +0.0038] | 0.0098 | 0.012 | yes | 0.173 | no | 0.0075 (0.76) |
+| ILI picks: re vs random @100 | 30 / 30 | -0.0020 [-0.0051, +0.0012] | 0.0098 | < 0.001 | yes | 0.004 | yes | 0.0051 (0.53) |
+| ILI picks: re vs random @25 | 30 / 30 | +0.0008 [-0.0031, +0.0047] | 0.0098 | < 0.001 | yes | 0.010 | yes | 0.0047 (0.48) |
+| ILI picks: re vs random @50 | 30 / 30 | -0.0008 [-0.0050, +0.0034] | 0.0098 | < 0.001 | yes | 0.016 | yes | 0.0050 (0.51) |
+| ILI picks: referee vs random @100 | 30 / 30 | -0.0007 [-0.0039, +0.0025] | 0.0098 | < 0.001 | yes | < 0.001 | yes | 0.0039 (0.40) |
+| ILI picks: referee vs random @25 | 30 / 30 | -0.0019 [-0.0056, +0.0018] | 0.0098 | < 0.001 | yes | 0.016 | yes | 0.0056 (0.57) |
+| ILI picks: referee vs random @50 | 30 / 30 | -0.0021 [-0.0057, +0.0016] | 0.0098 | < 0.001 | yes | 0.017 | yes | 0.0057 (0.58) |
+| ILI picks: tpe vs random @100 | 30 / 30 | +0.0020 [-0.0010, +0.0050] | 0.0098 | < 0.001 | yes | 0.002 | yes | 0.0050 (0.52) |
+| ILI picks: tpe vs random @25 | 30 / 30 | -0.0038 [-0.0071, -0.0005] | 0.0098 | 0.002 | yes | 0.061 | no | 0.0071 (0.73) |
+| ILI picks: tpe vs random @50 | 30 / 30 | -0.0026 [-0.0066, +0.0013] | 0.0098 | 0.002 | yes | 0.061 | no | 0.0066 (0.67) |
+| ILI picks: tpe_warm_from_ETTh1 vs random @100 | 30 / 30 | -0.0019 [-0.0051, +0.0013] | 0.0098 | < 0.001 | yes | 0.004 | yes | 0.0051 (0.52) |
+| ILI picks: tpe_warm_from_ETTh1 vs random @25 | 30 / 30 | +0.0030 [-0.0011, +0.0071] | 0.0098 | 0.004 | yes | 0.105 | no | 0.0071 (0.72) |
+| ILI picks: tpe_warm_from_ETTh1 vs random @50 | 30 / 30 | -0.0012 [-0.0050, +0.0027] | 0.0098 | < 0.001 | yes | 0.011 | yes | 0.0050 (0.51) |
+| ETTh1 picks: asha vs random @100 | 30 / 30 | +0.0007 [-0.0048, +0.0061] | 0.0132 | < 0.001 | yes | 0.010 | yes | 0.0061 (0.47) |
+| ETTh1 picks: asha vs random @25 | 30 / 30 | -0.0013 [-0.0066, +0.0040] | 0.0132 | < 0.001 | yes | 0.010 | yes | 0.0066 (0.50) |
+| ETTh1 picks: asha vs random @50 | 30 / 30 | -0.0038 [-0.0099, +0.0024] | 0.0132 | 0.006 | yes | 0.136 | no | 0.0099 (0.75) |
+| ETTh1 picks: epochk vs random @100 | 30 / 30 | +0.0004 [-0.0055, +0.0063] | 0.0132 | < 0.001 | yes | 0.016 | yes | 0.0063 (0.48) |
+| ETTh1 picks: epochk vs random @25 | 30 / 30 | +0.0018 [-0.0050, +0.0087] | 0.0132 | 0.004 | yes | 0.105 | no | 0.0087 (0.66) |
+| ETTh1 picks: epochk vs random @50 | 30 / 30 | +0.0026 [-0.0042, +0.0094] | 0.0132 | 0.006 | yes | 0.131 | no | 0.0094 (0.71) |
+| ETTh1 picks: pg vs random @100 | 30 / 30 | -0.0002 [-0.0060, +0.0057] | 0.0132 | < 0.001 | yes | 0.011 | yes | 0.0060 (0.46) |
+| ETTh1 picks: pg vs random @25 | 30 / 30 | -0.0045 [-0.0100, +0.0009] | 0.0132 | 0.005 | yes | 0.116 | no | 0.0100 (0.75) |
+| ETTh1 picks: pg vs random @50 | 30 / 30 | -0.0029 [-0.0099, +0.0040] | 0.0132 | 0.008 | yes | 0.155 | no | 0.0099 (0.75) |
+| ETTh1 picks: pg_league vs random @100 | 30 / 30 | -0.0022 [-0.0078, +0.0034] | 0.0132 | < 0.001 | yes | 0.035 | yes | 0.0078 (0.59) |
+| ETTh1 picks: pg_league vs random @25 | 30 / 30 | -0.0067 [-0.0119, -0.0015] | 0.0132 | 0.021 | yes | 0.206 | no | 0.0119 (0.90) |
+| ETTh1 picks: pg_league vs random @50 | 30 / 30 | -0.0010 [-0.0071, +0.0051] | 0.0132 | < 0.001 | yes | 0.028 | yes | 0.0071 (0.54) |
+| ETTh1 picks: pg_league_charged vs random @100 | 30 / 30 | -0.0008 [-0.0060, +0.0045] | 0.0132 | < 0.001 | yes | 0.007 | yes | 0.0060 (0.45) |
+| ETTh1 picks: pg_league_charged vs random @25 | 30 / 30 | -0.0012 [-0.0067, +0.0044] | 0.0132 | < 0.001 | yes | 0.016 | yes | 0.0067 (0.51) |
+| ETTh1 picks: pg_league_charged vs random @50 | 30 / 30 | -0.0040 [-0.0103, +0.0022] | 0.0132 | 0.009 | yes | 0.156 | no | 0.0103 (0.78) |
+| ETTh1 picks: pg_uniform_rivals vs random @100 | 30 / 30 | -0.0000 [-0.0061, +0.0061] | 0.0132 | < 0.001 | yes | 0.016 | yes | 0.0061 (0.46) |
+| ETTh1 picks: pg_uniform_rivals vs random @25 | 30 / 30 | -0.0061 [-0.0113, -0.0010] | 0.0132 | 0.013 | yes | 0.173 | no | 0.0113 (0.86) |
+| ETTh1 picks: pg_uniform_rivals vs random @50 | 30 / 30 | -0.0039 [-0.0104, +0.0026] | 0.0132 | 0.010 | yes | 0.173 | no | 0.0104 (0.79) |
+| ETTh1 picks: portfolio_from_ILI vs random @100 | 30 / 30 | +0.0312 [+0.0248, +0.0377] | 0.0132 | 1.000 | no | 1.000 | no | 0.0377 (2.85) |
+| ETTh1 picks: portfolio_from_ILI vs random @25 | 30 / 30 | +0.0790 [+0.0751, +0.0829] | 0.0132 | 1.000 | no | 1.000 | no | 0.0829 (6.28) |
+| ETTh1 picks: portfolio_from_ILI vs random @50 | 30 / 30 | +0.0776 [+0.0724, +0.0829] | 0.0132 | 1.000 | no | 1.000 | no | 0.0829 (6.28) |
+| ETTh1 picks: qwen_prompted vs random @100 | 10 / 30 | +0.0003 [-0.0085, +0.0090] | 0.0132 | 0.010 | yes | 0.173 | no | 0.0090 (0.69) |
+| ETTh1 picks: qwen_prompted vs random @25 | 10 / 30 | -0.0039 [-0.0107, +0.0029] | 0.0132 | 0.014 | yes | 0.173 | no | 0.0107 (0.81) |
+| ETTh1 picks: qwen_prompted vs random @50 | 10 / 30 | -0.0052 [-0.0125, +0.0022] | 0.0132 | 0.037 | yes | 0.296 | no | 0.0125 (0.95) |
+| ETTh1 picks: re vs random @100 | 30 / 30 | +0.0015 [-0.0042, +0.0073] | 0.0132 | < 0.001 | yes | 0.027 | yes | 0.0073 (0.55) |
+| ETTh1 picks: re vs random @25 | 30 / 30 | +0.0003 [-0.0055, +0.0061] | 0.0132 | < 0.001 | yes | 0.012 | yes | 0.0061 (0.46) |
+| ETTh1 picks: re vs random @50 | 30 / 30 | -0.0006 [-0.0070, +0.0059] | 0.0132 | < 0.001 | yes | 0.035 | yes | 0.0070 (0.53) |
+| ETTh1 picks: referee vs random @100 | 30 / 30 | +0.0004 [-0.0052, +0.0060] | 0.0132 | < 0.001 | yes | 0.010 | yes | 0.0060 (0.46) |
+| ETTh1 picks: referee vs random @25 | 30 / 30 | +0.0007 [-0.0061, +0.0074] | 0.0132 | 0.002 | yes | 0.052 | no | 0.0074 (0.56) |
+| ETTh1 picks: referee vs random @50 | 30 / 30 | +0.0023 [-0.0044, +0.0090] | 0.0132 | 0.004 | yes | 0.110 | no | 0.0090 (0.68) |
+| ETTh1 picks: tpe vs random @100 | 30 / 30 | -0.0042 [-0.0101, +0.0016] | 0.0132 | 0.007 | yes | 0.139 | no | 0.0101 (0.77) |
+| ETTh1 picks: tpe vs random @25 | 30 / 30 | +0.0010 [-0.0038, +0.0057] | 0.0132 | < 0.001 | yes | 0.002 | yes | 0.0057 (0.43) |
+| ETTh1 picks: tpe vs random @50 | 30 / 30 | -0.0023 [-0.0091, +0.0045] | 0.0132 | 0.005 | yes | 0.116 | no | 0.0091 (0.69) |
+| ETTh1 picks: tpe_warm_from_ILI vs random @100 | 30 / 30 | +0.0053 [-0.0008, +0.0113] | 0.0132 | 0.016 | yes | 0.180 | no | 0.0113 (0.86) |
+| ETTh1 picks: tpe_warm_from_ILI vs random @25 | 30 / 30 | +0.0030 [-0.0023, +0.0083] | 0.0132 | 0.001 | yes | 0.041 | yes | 0.0083 (0.63) |
+| ETTh1 picks: tpe_warm_from_ILI vs random @50 | 30 / 30 | -0.0015 [-0.0082, +0.0052] | 0.0132 | 0.002 | yes | 0.074 | no | 0.0082 (0.62) |
+
+ILI held-out AUC (pooled seed-SD units; margin 1.0 SD): 3 of 4 rows bounded at alpha 0.05, 3 after Holm.
+
+| comparison | n | difference (90% Welch) | margin | TOST p | bounded | Holm p | bounded after Holm | margin needed (ratio) |
+|---|---|---|---|---|---|---|---|---|
+| E4 ILI AUC: league vs none | 10 / 10 | -0.09 [-0.72, +0.53] | 1.00 | 0.011 | yes | 0.025 | yes | 0.72 (0.72) |
+| E4 ILI AUC: league vs portfolio | 10 / 30 | -0.14 [-0.70, +0.42] | 1.00 | 0.008 | yes | 0.025 | yes | 0.70 (0.70) |
+| E4 ILI AUC: league vs warm TPE | 10 / 30 | +1.50 [+0.97, +2.03] | 1.00 | 0.939 | no | 0.939 | no | 2.03 (2.03) |
+| E3 ILI AUC: prompted Qwen vs random | 10 / 30 | +0.29 [-0.05, +0.64] | 1.00 | 0.001 | yes | 0.005 | yes | 0.64 (0.64) |
+
 ## Compute (descriptive)
 
 Sums of what the committed records hold, added after every result was seen. Target epochs are the epochs a search was charged on the target table (the equal budget of A6); source epochs are those charged while training a policy on the source table; seconds are the wall time each record holds for one search or one training run, so model loading and anything outside a record are left out (the RTX queue wall clock below includes them). Equal target epochs are not equal compute: the GRPO arms also trained on the source table, and the E4 portfolio and warm-started TPE read the source table. Source: scripts/ablations/compute.py at 1c90bed2afab (script sha256 319ef0ba7690).
