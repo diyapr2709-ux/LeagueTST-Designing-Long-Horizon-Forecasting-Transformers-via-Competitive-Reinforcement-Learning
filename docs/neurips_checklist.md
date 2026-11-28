@@ -50,6 +50,13 @@ supports it. "Open" marks what the authors must still do or decide.
     repaired GRPO on the Mac as a new hypothesis, not a rescue (R0, R1, R2;
     scripts/ablations/llm_mps_repaired.py), descriptive only and never pooled
     with the RTX arms; running, results pending;
+  * AB3 addendum 6 (c3e326f0, 28 Nov, exploratory, while R0 ran and before any
+    pilot output was read): applies the critic's review of addendum 5 (the
+    effective KL weight replaces the step-size caveat; R0 is an oracle
+    diagnostic read against random search over the RevIN-on configs,
+    results/ablations/revin-on-random.json; a manipulation check on the KL to
+    the base model; the analysis code, scripts/ablations/repair_analysis.py,
+    committed before any output was read);
   * AB7 (28 Nov, secondary and post hoc, proposed by the strategy scout after
     every registered result had been seen; never an RQ1 claim): part 1
     (c59f7689), TOST equivalence bounds for the registered nulls
@@ -57,7 +64,7 @@ supports it. "Open" marks what the authors must still do or decide.
     on the ILI table (results/ablations/AB7-arms.json), both rendered in
     docs/ablations.md (ST equivalence and AB7, part 2 sections); AB7 addendum 1
     (disclosure only, after both files were computed and a critic had reviewed
-    them; draft in docs/verdicts/AB7_addendum1_draft.md until appended) records
+    them; appended at the end of docs/prereg_ablations.md) records
     that the margin's multiple was chosen after the registered differences were
     seen, how wide the margins are, that the S3 prior comes from prompted ETTh1
     searches with ETTh1 feedback, and the unpaired tests under shared random
