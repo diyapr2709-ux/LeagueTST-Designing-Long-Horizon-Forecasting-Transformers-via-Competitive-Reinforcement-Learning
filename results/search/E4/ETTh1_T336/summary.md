@@ -11,4 +11,4 @@ Regret of the incumbent in pooled seed-SD units, scored on the seeds the search 
 | grpo_none_from_ILI | 10 | 5.23 [3.51, 6.89] | 4.78 [3.03, 6.49] | 3.75 [2.15, 5.40] | 2.73 [1.54, 4.29] | 4.04 |
 | portfolio_from_ILI | 30 | 7.40 [7.32, 7.48] | 7.35 [7.23, 7.48] | 7.21 [7.12, 7.31] | 3.91 [3.58, 4.30] | 5.94 |
 
-No claims from this table: incumbents are scored in-sample; see the pick reseeds.
+No in-table claims from this table (in-sample, A18); the ETTh1-target E4 tests are scored on fresh-seed picks at budgets 25 and 50 (A25) in docs/claims/E4.json.
