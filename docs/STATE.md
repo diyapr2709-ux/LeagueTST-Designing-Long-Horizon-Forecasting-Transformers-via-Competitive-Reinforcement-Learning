@@ -14,6 +14,12 @@ Updated by every loop iteration. Newest first.
 * scripts/report.py now also renders the recorded comparisons
   (docs/claims/), the pick reseeds and E5; docs/REPORT_DRAFT.md regenerated.
 * The owner committed the test preregistration (f0eb4b7, prereg/final_v1.json).
+* K4 fallback registered (A33, 8dc9b83; critic REVISE then ACCEPT,
+  docs/verdicts/K4F.md) and launched on the Mac GPU: qwen_re, RE with
+  Qwen2.5-1.5B-Instruct (pinned revision, run locally, no API) choosing each
+  child among the unseen one-field neighbours, search seeds 0 to 9 on both
+  tables (results/logs/k4f_*.log). Next: picks.py collect (batch 3), MPS
+  reseeds at 4001 and 4002, picks.py analyze (family qwen_re vs re), verifier.
 
 ## 2026-11-27, evening
 
