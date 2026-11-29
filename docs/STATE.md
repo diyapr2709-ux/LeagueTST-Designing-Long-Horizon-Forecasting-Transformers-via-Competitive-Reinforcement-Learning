@@ -16,6 +16,12 @@ Updated by every loop iteration. Newest first.
 * K4F: ETTh1 batch 3 done (2 new picks, 4 ledger rows, committed 1a9ee9b),
   registered analysis written, verifier re-score running. ILI search on seed 9.
 * scripts/revin_twin_test.py: A23's secondary test, from the saved test runs only.
+* Test evaluation: the owner runs it herself (asked on 29 Nov; rule 1 stays
+  intact) with scripts/owner_test_run.sh, which also does K0 (AES-256 vault,
+  her password; the plain full CSVs leave data/). report.py's test section and
+  the RevIN-twin test were written before the run. No test row has been read:
+  results/test_access.log does not exist yet. LICENSE (MIT) added; the README
+  names the team.
 * E4 recorded (A25, A30, A26/A29): verifier re-score PASS three times
   (results/verify/E4/report.md), critic REVISE (rule 6 interval; unequal
   spreads) then ACCEPT (docs/verdicts/E4.md). Under the interpretation fixed in

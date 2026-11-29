@@ -326,3 +326,7 @@ Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at 
 | ILI | 48 | table_best | 10 | 0.1861 | 0.0080 | 0.2087 | 0.1882 |
 | ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 | 0.2861 | 0.2274 |
 | ILI | 60 | table_best | 10 | 0.2080 | 0.0069 | 0.2377 | 0.2083 |
+
+## Test evaluation (prereg/final_v1.json)
+
+Not run yet: the owner runs it once (scripts/owner_test_run.sh).
