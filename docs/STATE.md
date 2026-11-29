@@ -20,6 +20,11 @@ Updated by every loop iteration. Newest first.
   child among the unseen one-field neighbours, search seeds 0 to 9 on both
   tables (results/logs/k4f_*.log). Next: picks.py collect (batch 3), MPS
   reseeds at 4001 and 4002, picks.py analyze (family qwen_re vs re), verifier.
+* K4F search: ETTh1 finished 10 seeds (one fallback to RE's mutation, seed 9);
+  ILI at 7 of 10. A progress verifier passed the 12 seeds finished by 21:30
+  (budget, charges, first 20 charges equal RE's, one-field children, counts).
+  A33 addendum 1 (picks.py collect --methods, separate bootstrap streams, the
+  paired interval) committed before batch 3; ETTh1 batch 3 started.
 
 ## 2026-11-27, evening
 

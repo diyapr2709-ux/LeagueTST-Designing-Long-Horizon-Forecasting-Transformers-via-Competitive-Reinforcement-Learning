@@ -368,3 +368,27 @@ The report writes no test number beside a search method's name.
   own mutation replaces it and it is counted as a fallback (critic, 28 Nov).
 * If the Mac cannot finish both tables by 30 Nov 12:00 ET, the table that
   finished is reported and the other is recorded as not run for time.
+
+### A33 addendum 1, 28 Nov, before batch 3 (no qwen_re pick trained or analysed yet)
+
+* ETTh1's search finished its 10 seeds while ILI's still runs; ETTh1's batch 3
+  starts now on the same Mac GPU beside the ILI search (backend and recipe as
+  A32 and A33; running side by side changes speed only).
+* Batch 3 lists only qwen_re's picks (picks.py collect --methods qwen_re).
+  Without the filter, collect would also list other methods' budget-100 picks
+  that batch 2 left out (batch 2 used budgets 25 and 50), and training them
+  would change the registered vs-random family, which A33 keeps unchanged.
+* Before training, a blind check (config ids only, no value) tests whether any
+  batch-3 config is also a pick of another method in a left-out cell. If one
+  is, that table's analysis is held and decided by a dated note before any
+  value is read.
+* picks.py analyze draws the fallback methods' bootstrap from a separate seeded
+  stream (33) and the paired interval from stream 34: the shared stream is
+  consumed in sorted cell order, so qwen_re cells drawn from it would shift the
+  intervals of the methods sorted after it. With the K4F runs hidden, both
+  analysis files are byte-identical to the committed ones;
+  tests/test_picks_fallback.py checks that adding qwen_re changes no other
+  method's output.
+* A33's paired interval is implemented in picks.py analyze (key
+  k4_fallback_paired_vs_re): qwen_re minus re per search seed 0 to 9 on the
+  picks' fresh-seed MSE, bootstrap over seeds, 4000 resamples, 95% percentile.
