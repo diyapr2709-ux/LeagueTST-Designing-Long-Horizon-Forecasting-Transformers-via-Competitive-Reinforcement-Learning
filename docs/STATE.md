@@ -2,6 +2,21 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-11-29
+
+* Overall verifier (docs/verdicts/verifier_overall_2026-11-28.md): VERDICT PASS,
+  nothing blocks the owner's 30 Nov test evaluation (run it on AC power). Its
+  session items are being worked: E4's A25 tests, report.py labels, the
+  RevIN-twin code, PLAN ticks (K5, E1, E3b, E2, E3 ticked), E3 wording note.
+* E4 claims recomputed as registered (note in docs/prereg_E4.md, 29 Nov):
+  families of six (A25, A30), the ETTh1-target tests on fresh-seed picks, the
+  not-run ILI league-vs-uniform test at p 1, and K7 per claim. Values are in
+  docs/claims/E4.json; verifier re-score and critic re-review requested before
+  any sentence uses them.
+* K4F: ETTh1 batch 3 done (2 new picks, 4 ledger rows, committed 1a9ee9b),
+  registered analysis written, verifier re-score running. ILI search on seed 9.
+* scripts/revin_twin_test.py: A23's secondary test, from the saved test runs only.
+
 ## 2026-11-28
 
 * E3 claims: family 3 completed (prompted Qwen against TPE added, as
