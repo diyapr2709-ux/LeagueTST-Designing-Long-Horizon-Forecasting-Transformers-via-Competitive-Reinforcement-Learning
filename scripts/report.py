@@ -63,17 +63,29 @@ def seed_section(rows: list[dict]) -> list[str]:
 
 
 def arms_section(rows: list[dict]) -> list[str]:
-    groups: dict[tuple, list[float]] = defaultdict(list)
+    groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in rows:
         if row["item"] == "E6":
-            groups[(row["dataset"], int(row["horizon"]), row["config_id"])].append(row["best_val_mse"])
+            groups[(row["dataset"], int(row["horizon"]), row["config_id"])].append(row)
     if not groups:
         return []
+    # A23: every E6 arm reports its epoch-30 validation MSE beside its final value, because selection used
+    # 30 epochs (patience 10) and E6 trains 100. Both readings of "epoch-30" are given: the value at epoch 30
+    # and the best value in epochs 1 to 30.
     lines = ["", "## E6: final training, validation MSE by arm (test split not opened)", "",
-             "| dataset | T | arm | seeds | val MSE mean | SD |", "|---|---|---|---|---|---|"]
-    for (dataset, horizon, arm), values in sorted(groups.items()):
+             "Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best "
+             "value in epochs 1 to 30 (A23), means over seeds.", "",
+             "| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |",
+             "|---|---|---|---|---|---|---|---|"]
+    for (dataset, horizon, arm), group in sorted(groups.items()):
+        values = [r["best_val_mse"] for r in group]
         sd = stdev(values) if len(values) > 1 else 0.0
-        lines.append(f"| {dataset} | {horizon} | {arm} | {len(values)} | {mean(values):.4f} | {sd:.4f} |")
+        curves = [r.get("val_curve") or [] for r in group]
+        at30 = [c[29] for c in curves if len(c) >= 30]
+        best30 = [min(c[:30]) for c in curves if c]
+        cell30 = f"{mean(at30):.4f}" if len(at30) == len(group) else "n/a"
+        cellb30 = f"{mean(best30):.4f}" if len(best30) == len(group) else "n/a"
+        lines.append(f"| {dataset} | {horizon} | {arm} | {len(values)} | {mean(values):.4f} | {sd:.4f} | {cell30} | {cellb30} |")
     return lines
 
 
@@ -169,6 +181,21 @@ def picks_section() -> list[str]:
         rejected = [name for name, v in sorted(a["vs_random"].items()) if v["significant_after_holm"]]
         lines += ["", f"Comparisons against random search: {len(a['vs_random'])}, rejected after Holm: "
                       f"{', '.join(rejected) if rejected else 'none'}."]
+        fallback = a.get("k4_fallback_vs_re", {})
+        if fallback:
+            held = [name for name, v in sorted(fallback.items()) if v["significant_after_holm"]]
+            lines += ["", "K4 fallback (A33), qwen_re against re, its own family (Holm over "
+                          f"{len(fallback)}): " + ", ".join(f"{k} p {v['p']:.4f}" for k, v in sorted(fallback.items()))
+                      + f"; rejected after Holm: {', '.join(held) if held else 'none'}."]
+            for name, v in sorted(a.get("k4_fallback_paired_vs_re", {}).items()):
+                lines.append(f"- {name}, paired by search seed ({len(v['seeds'])} seeds): {v['mean_diff']:+.4f} "
+                             f"[{v['low']:+.4f}, {v['high']:+.4f}]")
+        bridge = (load(ROOT / "results" / "picks" / "mps_bridge.json") or {}).get(a["dataset"])
+        if bridge:
+            lines += ["", f"Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran on the Mac "
+                          f"(MPS). Bridge, MPS minus Modal on {bridge['pairs']} retrained pairs: "
+                          f"{bridge['mean_diff']:+.5f} [{bridge['low']:+.5f}, {bridge['high']:+.5f}] validation MSE, "
+                          f"{bridge['mean_diff_sd_units']:+.3f} seed SD (results/picks/mps_bridge.json)."]
     return lines
 
 
