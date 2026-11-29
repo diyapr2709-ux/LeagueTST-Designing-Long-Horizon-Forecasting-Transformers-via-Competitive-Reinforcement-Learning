@@ -34,6 +34,7 @@ sys.path.insert(0, str(ROOT))
 
 from leaguetst.eval.stats import holm, permutation_test  # noqa: E402
 from leaguetst.search.fresh import fresh_claim_values, is_fresh_metric  # noqa: E402
+from leaguetst.sensitivity import worst_case_test  # noqa: E402
 from leaguetst.ledger import read_rows  # noqa: E402
 from leaguetst.search.replay import (  # noqa: E402
     FULL_RUN_EPOCHS, METHODS, Space, Table, claim_values, load_runs, no_incumbent_value, portfolio, regret_from_trace,
@@ -118,6 +119,82 @@ def assign_wins(claims: list[dict]) -> None:
             if not is_fresh_metric(source.get("metric")) and not k7_passes(source["dataset"], int(source["horizon"])):
                 claim["k7_fallback"] = True
                 claim["claims_win"] = False
+
+
+# A29: E4 runs counted as retried. Commit 22111daa named the J1 runs killed when Modal disabled the workspace;
+# its reconciliation (678c4390) leaves batch 12, grpo_league_ILI_seed109 and grpo_none_ILI_seed108, i.e.
+# deployment seeds 9 and 8 on ETTh1 (the same list as scripts/independent/e4_analysis.py).
+RETRIED = {"grpo_league_from_ILI": (9,), "grpo_none_from_ILI": (8,)}
+
+
+def add_worst_case(claims: list[dict]) -> None:
+    """A26 and A29, beside each E4 test (never instead of it).
+
+    Every failed or retried seed of the arm under test takes the worst value observed in either arm, and
+    the comparator's the best (leaguetst.sensitivity); a seed missing below an arm's highest seed counts as
+    failed. Holm runs within each family on these p-values, a not-run test entering at p 1.
+    """
+    e4 = [c for c in claims if c["family"].startswith("E4 ")]
+    for claim in e4:
+        if claim.get("not_run"):
+            claim["worst_case"] = {"p": 1.0}
+            continue
+        source = claim["source"]
+        runs = load_runs(ROOT / source["runs_dir"])
+
+        def arm(method: str, values: list[float]) -> dict:
+            seeds = sorted(int(r["seed"]) for r in runs if r["method"] == method)
+            if len(seeds) != len(values):
+                raise ValueError(f"{claim['name']}: {method} has {len(seeds)} runs for {len(values)} values")
+            by_seed = dict(zip(seeds, values))
+            failed = set(RETRIED.get(method, ())) | {s for s in range(max(seeds) + 1) if s not in by_seed}
+            return {s: (None if s in failed else by_seed.get(s)) for s in range(max(seeds) + 1)}
+
+        test, comparator = arm(source["method"], claim["a_values"]), arm(source["baseline"], claim["b_values"])
+        result = worst_case_test(test, comparator)
+        claim["worst_case"] = {"failed_or_retried": {"test": [s for s, v in test.items() if v is None],
+                                                     "comparator": [s for s, v in comparator.items() if v is None]},
+                               "diff": result["worst_case"]["diff"], "p": result["worst_case"]["p"]}
+    for family in sorted({c["family"] for c in e4}):
+        members = [c for c in e4 if c["family"] == family]
+        rejected = holm({c["name"]: c["worst_case"]["p"] for c in members})
+        for claim in members:
+            wc = claim["worst_case"]
+            wc["rejected_after_holm"] = bool(rejected[claim["name"]])
+            wc["win"] = bool(not claim.get("not_run") and not claim.get("k7_fallback") and rejected[claim["name"]]
+                             and wc["diff"] < 0)
+
+
+def by_seed(runs: list[dict], method: str, values: list[float]) -> dict[int, float]:
+    """Claim values keyed by search seed (claims list them in seed order)."""
+    seeds = sorted(int(r["seed"]) for r in runs if r["method"] == method)
+    if len(seeds) != len(values):
+        raise ValueError(f"{method}: {len(seeds)} runs for {len(values)} values")
+    return dict(zip(seeds, values))
+
+
+def add_paired_interval(claims: list[dict], resamples: int = 4000, rng_seed: int = 0) -> None:
+    """Rule 6, beside each computed E4 test (critic's E4 review, 29 Nov); descriptive, the registered p stays primary.
+
+    paired_interval: the mean of a minus b over the search seeds both arms ran, paired by seed (the same
+    oracle seed draws; the seed is the resampled block, as A33), 95% percentile bootstrap. welch_p: Welch's
+    unequal-variance t test on all values, because the arms' spreads differ (10 against 30 seeds).
+    """
+    from scipy.stats import ttest_ind
+
+    for claim in claims:
+        if not claim["family"].startswith("E4 ") or claim.get("not_run"):
+            continue
+        source = claim["source"]
+        runs = load_runs(ROOT / source["runs_dir"])
+        a, b = by_seed(runs, source["method"], claim["a_values"]), by_seed(runs, source["baseline"], claim["b_values"])
+        seeds = sorted(set(a) & set(b))
+        diff = np.array([a[s] - b[s] for s in seeds])
+        rng = np.random.default_rng(rng_seed)
+        boots = diff[rng.integers(0, len(diff), (resamples, len(diff)))].mean(axis=1)
+        claim["paired_interval"] = {"seeds": seeds, "mean_diff": float(diff.mean()), "low": float(np.quantile(boots, 0.025)),
+                                    "high": float(np.quantile(boots, 0.975)), "resamples": resamples, "rng_seed": rng_seed}
+        claim["welch_p"] = float(ttest_ind(claim["a_values"], claim["b_values"], equal_var=False).pvalue)
 
 
 def run_cpu_methods(table: Table, space: Space, methods: list[str], seeds: int, out_dir: Path, k: int,
@@ -264,6 +341,8 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
         existing = json.loads(claims_path.read_text())["claims"] if claims_path.exists() else []
         merged = [c for c in existing if not c["name"].startswith(f"{dataset} T{horizon} ")] + claims
         assign_wins(merged)
+        add_worst_case(merged)
+        add_paired_interval(merged)
         claims_path.parent.mkdir(parents=True, exist_ok=True)
         claims_path.write_text(json.dumps({"claims": merged}, indent=1) + "\n")
     return "\n".join(lines)

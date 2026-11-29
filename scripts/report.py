@@ -142,6 +142,8 @@ def replay_sections() -> list[str]:
     lines = []
     for path in sorted((ROOT / "results" / "search").glob("*/*/summary.md")):
         lines += ["", f"## {path.parent.parent.name} {path.parent.name}", ""]
+        if path.parent.parent.name == "K4F":
+            lines += ["K4 fallback (A33), in-table and descriptive; mixed backend: search on MPS.", ""]
         lines += path.read_text().splitlines()[2:]
     return lines
 
@@ -177,18 +179,19 @@ def picks_section() -> list[str]:
             for b in budgets:
                 e = a["methods"][method].get(b)
                 cells.append(f"{e['median']:.4f}; {e['mean']:.4f} [{e['low']:.4f}, {e['high']:.4f}] (n {e['n']})" if e else "n/a")
-            lines.append(f"| {method} | " + " | ".join(cells) + " |")
+            label = f"{method} (mixed backend: search on MPS)" if method == "qwen_re" else method
+            lines.append(f"| {label} | " + " | ".join(cells) + " |")
         rejected = [name for name, v in sorted(a["vs_random"].items()) if v["significant_after_holm"]]
         lines += ["", f"Comparisons against random search: {len(a['vs_random'])}, rejected after Holm: "
                       f"{', '.join(rejected) if rejected else 'none'}."]
         fallback = a.get("k4_fallback_vs_re", {})
         if fallback:
             held = [name for name, v in sorted(fallback.items()) if v["significant_after_holm"]]
-            lines += ["", "K4 fallback (A33), qwen_re against re, its own family (Holm over "
+            lines += ["", "K4 fallback (A33; mixed backend: search on MPS), qwen_re against re, its own family (Holm over "
                           f"{len(fallback)}): " + ", ".join(f"{k} p {v['p']:.4f}" for k, v in sorted(fallback.items()))
                       + f"; rejected after Holm: {', '.join(held) if held else 'none'}."]
             for name, v in sorted(a.get("k4_fallback_paired_vs_re", {}).items()):
-                lines.append(f"- {name}, paired by search seed ({len(v['seeds'])} seeds): {v['mean_diff']:+.4f} "
+                lines.append(f"- {name} (mixed backend: search on MPS), paired by search seed ({len(v['seeds'])} seeds): {v['mean_diff']:+.4f} "
                              f"[{v['low']:+.4f}, {v['high']:+.4f}]")
         bridge = (load(ROOT / "results" / "picks" / "mps_bridge.json") or {}).get(a["dataset"])
         if bridge:
@@ -218,17 +221,80 @@ def e5_section() -> list[str]:
     return lines
 
 
+def bridge_lines(datasets: tuple[str, ...]) -> list[str]:
+    """The A32 bridge (MPS minus Modal on retrained batch-1 configs) with the configs it covers."""
+    bridge = load(ROOT / "results" / "picks" / "mps_bridge.json") or {}
+    lines = []
+    for dataset in datasets:
+        b = bridge.get(dataset)
+        if not b:
+            continue
+        ids = sorted({d["config_id"] for d in b.get("pairs_detail", [])})
+        revin_on = sum("n1i" in c for c in ids)
+        one_layer = sum("l1h" in c for c in ids)
+        lines.append(f"- Mixed backend (A32): {dataset} bridge, MPS minus Modal over {b['pairs']} pairs of {len(ids)} configs "
+                     f"({revin_on} RevIN-on, {len(ids) - revin_on} RevIN-off; {one_layer} single-layer): "
+                     f"{b['mean_diff']:+.5f} [{b['low']:+.5f}, {b['high']:+.5f}] validation MSE, largest gap "
+                     f"{b['max_abs_diff']:.5f} (results/picks/mps_bridge.json).")
+    return lines
+
+
+def e4_interpretation(claims: list[dict]) -> list[str]:
+    """The interpretation docs/prereg_E4.md fixed in advance, per deployment target, with and without the worst case.
+
+    A transfer win needs the league to beat both the portfolio and warm-started TPE after Holm (family 1);
+    "competitive" needs it to beat both none and uniform rivals (family 2). A not-run test is not a win.
+    """
+    lines = ["", "Registered interpretation (docs/prereg_E4.md): a transfer win needs the league policy to beat both "
+                 "the portfolio and warm-started TPE after Holm; \"competitive\" needs it to beat both none and uniform "
+                 "rivals. A test that was not run is not a win."]
+    targets = sorted({c["source"]["dataset"] for c in claims})
+    for target in targets:
+        cells = []
+        for label, family in (("transfer win", "E4 family 1 transfer"), ("competitive", "E4 family 2 league")):
+            members = [c for c in claims if c["family"] == family and c["source"]["dataset"] == target]
+            if not members:
+                continue
+            primary = all(c["claims_win"] for c in members)
+            worst = all(c.get("worst_case", {}).get("win", False) for c in members)
+            cells.append(f"{label}: {'yes' if primary else 'no'} (worst case: {'yes' if worst else 'no'})")
+        lines.append(f"- {target} as deployment target: " + "; ".join(cells) + ".")
+    lines.append("- Cost: budgets count target-table epochs only; the policy's source-table training is not charged to "
+                 "the budget (A12) and is reported separately as cost (A6). This is not an equal-compute comparison.")
+    return lines
+
+
 def claims_section() -> list[str]:
-    """Every recorded comparison in docs/claims/, with Holm and the K7 fallback (A31)."""
+    """Every recorded comparison in docs/claims/, with Holm, the K7 fallback (A31) and E4's worst case (A26, A29)."""
     lines = []
     for path in sorted((ROOT / "docs" / "claims").glob("*.json")):
         claims = load(path)["claims"]
         lines += ["", f"## Recorded comparisons: {path.stem}", "",
-                  "| comparison | family | seeds a / b | p | claimed win | note |", "|---|---|---|---|---|---|"]
+                  "p is the registered permutation test (primary). For E4, beside it: the A26/A29 worst case (the "
+                  "registered sensitivity analysis), and two descriptive columns: the mean difference a minus b paired "
+                  "by search seed with a 95% bootstrap interval (seed as block; it uses only the seeds both arms ran, "
+                  "0 to 9 on 10-against-30 rows, so it estimates a different quantity from p and Welch) and Welch's p "
+                  "for unequal variances.", "",
+                  "| comparison | family | seeds a / b | p | claimed win | paired diff [95%] | Welch p | worst-case p (win) | note |",
+                  "|---|---|---|---|---|---|---|---|---|"]
         for c in claims:
-            note = "K7 fallback: table only" if c.get("k7_fallback") else ""
+            notes = []
+            if c.get("k7_fallback"):
+                notes.append("K7 fallback: table only")
+            if c.get("not_run"):
+                notes.append("not run: p 1 in Holm (A30)")
+            if str(c["source"].get("metric", "")).startswith("fresh@"):
+                notes.append("fresh-seed picks, mixed backend (A25, A32)")
+            wc = c.get("worst_case")
+            worst = f"{wc['p']:.4f} ({'yes' if wc.get('win') else 'no'})" if wc and "diff" in wc else ""
+            pi = c.get("paired_interval")
+            paired = f"{pi['mean_diff']:+.4f} [{pi['low']:+.4f}, {pi['high']:+.4f}] ({len(pi['seeds'])} pairs)" if pi else ""
+            welch = f"{c['welch_p']:.4f}" if "welch_p" in c else ""
             lines.append(f"| {c['name']} | {c['family']} | {len(c['a_values'])} / {len(c['b_values'])} | {c['p']:.4f} | "
-                         f"{'yes' if c['claims_win'] else 'no'} | {note} |")
+                         f"{'yes' if c['claims_win'] else 'no'} | {paired} | {welch} | {worst} | {'; '.join(notes)} |")
+        if path.stem == "E4":
+            lines += e4_interpretation(claims)
+            lines += bridge_lines(("ETTh1",))
     return lines
 
 

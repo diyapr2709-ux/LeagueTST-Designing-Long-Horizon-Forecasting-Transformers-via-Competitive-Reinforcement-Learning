@@ -98,3 +98,55 @@ def test_k7_fallback_follows_each_claims_own_table(monkeypatch):
     assert claims[0]["claims_win"] is False and claims[0]["k7_fallback"] is True
     assert claims[1]["claims_win"] is True and "k7_fallback" not in claims[1]
     assert claims[2]["claims_win"] is True and "k7_fallback" not in claims[2]
+
+
+def test_worst_case_imputes_retried_seeds_against_the_arm_under_test(monkeypatch, tmp_path):
+    runs = [{"method": "arm_a", "seed": s, "trace": []} for s in range(5)] + \
+           [{"method": "arm_b", "seed": s, "trace": []} for s in range(5)]
+    (tmp_path / "x_runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs))
+    monkeypatch.setattr(replay, "RETRIED", {"arm_a": (4,), "arm_b": (0,)})
+    a, b = [0.10, 0.11, 0.12, 0.13, 0.14], [0.20, 0.21, 0.22, 0.23, 0.24]
+    c = claim("E4 test", "E4 family 1 transfer", a, b, metric="fresh@25")
+    c["source"].update({"runs_dir": str(tmp_path), "method": "arm_a", "baseline": "arm_b"})
+    c["claims_win"] = True
+    replay.add_worst_case([c])
+    wc = c["worst_case"]
+    assert wc["failed_or_retried"] == {"test": [4], "comparator": [0]}
+    # arm_a seed 4 takes the worst observed value (0.24), arm_b seed 0 the best (0.10).
+    expected = np.mean([0.10, 0.11, 0.12, 0.13, 0.24]) - np.mean([0.10, 0.21, 0.22, 0.23, 0.24])
+    assert wc["diff"] == pytest.approx(expected)
+    assert set(wc) >= {"p", "rejected_after_holm", "win"}
+
+
+def test_report_interpretation_needs_every_family_test_won():
+    import report
+
+    def c(name, family, win, worst_win, dataset="ETTh1"):
+        return {"name": name, "family": family, "claims_win": win, "source": {"dataset": dataset},
+                "worst_case": {"win": worst_win}}
+
+    claims = [c("p25", "E4 family 1 transfer", True, True), c("t25", "E4 family 1 transfer", False, False),
+              c("n25", "E4 family 2 league", False, False)]
+    lines = report.e4_interpretation(claims)
+    assert "ETTh1 as deployment target: transfer win: no (worst case: no); competitive: no (worst case: no)." in lines[-1]
+    claims[1]["claims_win"] = claims[1]["worst_case"]["win"] = True
+    assert "transfer win: yes (worst case: yes)" in report.e4_interpretation(claims)[-1]
+
+
+def test_paired_interval_pairs_by_search_seed_and_adds_welch(tmp_path):
+    runs = [{"method": "arm_a", "seed": s, "trace": []} for s in range(5)] + \
+           [{"method": "arm_b", "seed": s, "trace": []} for s in range(8)]
+    (tmp_path / "x_runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs))
+    a = [0.10, 0.12, 0.11, 0.13, 0.15]
+    b = [0.20, 0.25, 0.21, 0.22, 0.30, 0.90, 0.95, 0.99]
+    c = claim("E4 x", "E4 family 1 transfer", a, b, metric="fresh@25")
+    c["source"].update({"runs_dir": str(tmp_path), "method": "arm_a", "baseline": "arm_b"})
+    replay.add_paired_interval([c])
+    pi = c["paired_interval"]
+    assert pi["seeds"] == [0, 1, 2, 3, 4]  # only seeds both arms ran
+    assert pi["mean_diff"] == pytest.approx(np.mean([x - y for x, y in zip(a, b[:5])]))
+    assert pi["low"] <= pi["mean_diff"] <= pi["high"]
+    assert 0.0 <= c["welch_p"] <= 1.0
+    not_run = claim("E4 nr", "E4 family 1 transfer", [], [], not_run=True)
+    replay.add_paired_interval([not_run])
+    assert "paired_interval" not in not_run
