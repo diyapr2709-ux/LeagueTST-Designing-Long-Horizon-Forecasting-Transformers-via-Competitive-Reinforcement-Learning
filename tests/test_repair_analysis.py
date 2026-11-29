@@ -395,3 +395,166 @@ def test_section_without_the_revin_on_reference(monkeypatch, records, table):
 def test_report_wires_the_section_after_the_mac_section():
     source = (ROOT / "scripts/ablations/report.py").read_text()
     assert "llm() + repair_section() + learned()" in source
+
+
+# ---------------------------------------------------------------- the reading block (AB3 addendum 7: critic's and verifier's review)
+
+PILOT_TRAINING = "results/ablations/mps/ABL_G_repair_mps/ILI_T24/training.jsonl"
+
+
+def _as_file(res, inputs=None):
+    return json.loads(json.dumps({**res, "provenance": {"script": "scripts/ablations/repair_analysis.py", "git_hash": "a" * 40, "script_sha256": "b" * 64,
+                                                          **({"inputs_sha256": inputs} if inputs is not None else {})}}, default=common._plain))
+
+
+def _render(monkeypatch, d, root=None):
+    report = _report()
+    monkeypatch.setattr(report, "load", lambda name: d if name == "LLM-repair" else None)
+    if root is not None:
+        monkeypatch.setattr(report, "ROOT", root)
+    return report, "\n".join(report.repair_section())
+
+
+def _write_training(tmp_path, training):
+    import hashlib
+
+    path = tmp_path / PILOT_TRAINING
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in training))
+    return {PILOT_TRAINING: hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+@pytest.fixture(scope="module")
+def result_no_ties(records, table):
+    """The same records with no tied skip in any policy (R1's policy 0 makes its steps 26 and 29 updates instead)."""
+    r = records
+    training = [repaired_record(t["job"]["run_name"], t["job"]["seed"], lambda s: 1e-4 * s, 0.05, (), (5,) if t["job"]["seed"] == 100 else ())
+                if t["job"]["run_name"].endswith("_centered_tied") else t for t in r["training"]]
+    return ra.analyze(r["pilot"], training, r["errors"], r["ab3_runs"], r["ab3_training"], r["ref_runs"], r["revin_runs"], table)
+
+
+def test_skip_never_acted_only_when_no_policy_skipped(monkeypatch, result, result_no_ties):
+    never = "No tied group occurred (0 skips in every policy), so the skip never acted"
+    _, text = _render(monkeypatch, _as_file(result))   # R1's policy 0 skips two tied steps
+    assert never not in text and "nothing here tests DAPO's dynamic sampling" not in text
+    assert "Tied groups occurred: 1 of 20 trained policies skipped 2 steps in all (R1 2, R2 0), so the skip acted on those steps only." in text
+    assert "| R1 | centered advantage, no update on tied groups, 30 steps |" in text           # R1 skipped: its definition is unchanged
+    assert "| R2 | R1 with the exact forward KL, 30 steps; no tied group occurred |" in text   # R2 never did
+    _, text = _render(monkeypatch, _as_file(result_no_ties))
+    assert (never + ": R1 is in effect the centered advantage alone (with its effective KL weight), and nothing here tests DAPO's dynamic sampling.") in text
+    assert "| R1 | centered advantage, no update on tied groups (none occurred), 30 steps |" in text and "Tied groups occurred" not in text
+    assert "| R0 | AB3's 30-step adapters, RevIN-on decoding trie, no training (oracle diagnostic) |" in text   # untrained: untouched
+    assert_tables_are_rectangular(text)
+
+
+def test_r0_is_read_three_ways_and_r1_r2_name_the_matched_pairing(monkeypatch, result):
+    report, text = _render(monkeypatch, _as_file(result))
+    r0 = result["arms"]["R0"]
+    assert "R0, read three ways (per policy, n = 10). Against AB3, whose policies these are: " + report.ci_signed(r0["vs_ab3_steps30"]["same_deployment_seed"]) in text
+    assert report.ci_signed(r0["vs_ab3_steps30"]["policy_mean"]) + " on the policy-mean pairing, which compares 3 searches with 1" in text
+    assert "Against the untrained model on the same seeds: " + report.ci_signed(r0["vs_untrained_ref"]["policy"]) in text
+    assert "includes what the RevIN-on restriction buys" in text and "no untrained run restricted to RevIN-on exists" in text
+    assert "Against RevIN-on random search, its matched reference: " + report.ci_signed(r0["vs_revin_on_random"]["policy"]) + "." in text
+    for name in ("R1", "R2"):
+        a = result["arms"][name]
+        assert (f"Against AB3: {report.ci_signed(a['vs_ab3_steps30']['same_deployment_seed'])} on the per-policy seed-p pairing (same training seed, deployment seed p), "
+                "the matched one, since AB3 has one search per policy; " + report.ci_signed(a["vs_ab3_steps30"]["policy_mean"])) in text
+        assert f"Its gap to the untrained model on the same seeds is {report.ci_signed(a['vs_untrained_ref']['policy'])} per policy." in text
+    assert "matches the untrained model" not in text and "significant" not in text
+
+
+def test_effective_weight_is_an_upper_bound_with_its_per_step_range(monkeypatch, result):
+    report, text = _render(monkeypatch, _as_file(result))
+    floor = result["references"]["AB3 steps30"]["training"]["effective_beta_floor"]
+    eff = result["arms"]["R1"]["training"]["effective_beta_median"]
+    steps = [v["effective_beta_median"] for v in result["arms"]["R1"]["per_step"].values() if v["effective_beta_median"] is not None and v["updates"] >= 5]
+    assert f"a median effective beta of {eff:.3f}, up to {eff / floor:.0f} times AB3's, whose effective weight is known only to be at least {floor:.3f}" in text
+    assert f"per step its median over policies runs from {min(steps):.3f} to {max(steps):.3f}, over the steps resting on at least 5 policies" in text
+    assert "against AB3's floor" not in text
+
+
+def test_per_step_medians_name_their_policies_and_thin_rows_are_not_read(monkeypatch, result):
+    d = _as_file(result)
+    _, text = _render(monkeypatch, d)
+    assert "| step | policies behind the medians (AB3, R1, R2) |" in text
+    assert "| 5 | 10, 9, 10 |" in text    # R1's policy 0 had no budget at step 5
+    assert "Every median shown rests on at least 5 policies." in text and "not to be read" not in text
+    d["arms"]["R2"]["per_step"]["15"].update(updates=3, logged=3, effective_beta_median=99.0)
+    report, text = _render(monkeypatch, d)
+    assert "| 15 | 10, 10, 3 |" in text
+    assert "A median resting on fewer than 5 policies is not to be read: step 15 (R2 3)." in text
+    assert "99.000" in text.split("A median resting")[0]           # shown in the table ...
+    assert "to 99.000" not in text and "from 99.000" not in text    # ... but not in the per-step range of the reading
+    assert report.step_range(d["arms"]["R2"]["per_step"], "effective_beta_median")[1] < 99.0
+    assert_tables_are_rectangular(text)
+
+
+def test_moved_is_not_learned(monkeypatch, result):
+    d = _as_file(result)
+    _, text = _render(monkeypatch, d)
+    # synthetic reward 1 + step / 100: every arm's policies change by +0.25 from their first 5 steps to their last 5
+    assert "Moved is not learned. The ETTh1 reward's change from the first 5 to the last 5 steps" in text
+    assert "is about the same in all three trained arms (AB3 +0.250, R1 +0.250, R2 +0.250), the drift AB-L's calibration shows for a model that does not learn" in text
+    ab3 = result["references"]["AB3 steps30"]["training"]["kl_window_range"][0]
+    lows = {n: min(p["kl_window"] for p in result["arms"][n]["training"]["per_policy"]) for n in ("R1", "R2")}
+    below = {n: sum(p["kl_window"] < ab3 for p in result["arms"][n]["training"]["per_policy"]) for n in ("R1", "R2")}
+    assert (f"and {below['R1']} of 10 R1 policies and {below['R2']} of 10 R2 policies have a mean KL over their last 5 updates below AB3's smallest "
+            f"({ab3:.4f}; R1's smallest {lows['R1']:.4f}, R2's smallest {lows['R2']:.4f})") in text
+    assert "not that it learned ETTh1" in text
+    for p in d["arms"]["R2"]["training"]["per_policy"]:
+        p["reward_mean_last5"] = p["reward_mean_first5"] + 1.0
+    _, text = _render(monkeypatch, d)
+    assert "about the same" not in text and "differs across the trained arms (AB3 +0.250, R1 +0.250, R2 +1.000)" in text
+
+
+def test_kl_type_and_descriptive_intervals(monkeypatch, result, records, table):
+    _, text = _render(monkeypatch, _as_file(result))
+    assert "The pilot has no R2-vs-R1 paired row, so it says nothing about the KL type, and the KL type was swapped under the inflated weight" in text
+    assert "(14 unadjusted descriptive intervals;" in text and "Intervals that exclude zero among the 14 in the paired table are descriptive, not findings" in text
+    assert "R2 against R1 changes the KL type" not in text
+    r = records
+    res = ra.analyze(r["pilot"], r["training"], r["errors"], r["ab3_runs"], r["ab3_training"], r["ref_runs"], [], table)
+    _, text = _render(monkeypatch, _as_file(res))
+    assert "(12 unadjusted descriptive intervals;" in text and "RevIN-on random search, its matched reference, was not run." in text
+
+
+def test_advantage_by_definition_takes_each_policys_median():
+    report = _report()
+
+    def rec(seed, rows):
+        return {"job": {"run_name": f"grpo_league_ETTh1_seed{seed}_centered_tied", "seed": seed, "beta": 0.04}, "log": rows}
+
+    def row(step, adv, repeat):
+        return {**update_row(step, 0.01, adv, repeat=repeat), "invalid_rate": 0.0}
+
+    records = [rec(100, [row(1, 0.2, 0.25), row(2, 0.02, 0.0), row(3, 0.02, 0.0), row(31, 9.0, 0.0)]),     # step 31 is past the window
+               rec(101, [row(1, 0.2, 0.25), row(2, 0.2, 0.125), row(3, 0.02, 0.0), skipped_row(4)]),
+               {"job": {"run_name": "grpo_league_ETTh1_seed100_centered_tied_fkl", "seed": 100}, "log": [row(1, 5.0, 0.0)]}]   # R2: not R1's
+    s = report.advantage_by_definition(records, "R1")
+    assert s["policies"] == 2 and s["median"] == pytest.approx(0.11) and s["range"] == pytest.approx([0.02, 0.2])   # medians 0.02 and 0.2; the means would be 0.08 and 0.14
+    assert s["wasted"]["updates"] == 3 and s["wasted"]["median"] == pytest.approx(0.2) and s["wasted"]["effective_beta_median"] == pytest.approx(0.2)
+    assert s["clean"]["updates"] == 3 and s["clean"]["median"] == pytest.approx(0.02) and s["clean"]["effective_beta_median"] == pytest.approx(2.0)
+    assert report.advantage_by_definition(records, "R2")["median"] == pytest.approx(5.0)
+
+
+def test_mean_abs_advantage_both_definitions_and_the_split_by_waste(monkeypatch, tmp_path, records, result):
+    import copy
+
+    training = copy.deepcopy(records["training"])
+    for t in training:        # bimodal by waste: a wasted group's |A| is ten times a clean one's
+        for row in t["log"]:
+            if row.get("loss") is not None:
+                row.update(repeat_rate=0.0, advantage_abs_mean=0.02) if row["step"] % 2 == 0 else row.update(repeat_rate=0.25, advantage_abs_mean=0.2)
+    inputs = _write_training(tmp_path, training)
+    _, text = _render(monkeypatch, _as_file(result, inputs), tmp_path)
+    assert r"| mean \|A\|, registered script: median of per-policy means | mean \|A\|, addendum 6's definition: median of per-policy medians (range over policies) |" in text
+    registered = result["arms"]["R1"]["training"]["advantage_abs_mean_median"]
+    assert f"| {registered:.4f} | 0.1100 (0.0200 to 0.1100) |" in text    # policy 0: 13 odd and 14 even updates (median 0.02); the others 15 and 15 (median 0.11)
+    assert "Mean |A| is shown twice." in text and "a deviation of the registered code from the registered text found by the verifier (addendum 7)" in text
+    assert "|A| is bimodal by waste (the pilot's training.jsonl): R1's updates whose group had a repeated or invalid proposal have median |A| 0.200" in text
+    assert "about 10 times larger on an update without waste (0.20 against 2.00)" in text
+    assert_tables_are_rectangular(text)
+    # the raw file differs from the one LLM-repair.json names: neither addendum 6's value nor the split is shown
+    _, text = _render(monkeypatch, _as_file(result, {PILOT_TRAINING: "0" * 64}), tmp_path)
+    assert "raw records not available" in text and "needs the pilot's training.jsonl" in text and "bimodal by waste" not in text
+    assert_tables_are_rectangular(text)

@@ -49,7 +49,7 @@ supports it. "Open" marks what the authors must still do or decide.
   * AB3 addendum 5 (cdcebdfe, 28 Nov, exploratory, registered before any run):
     repaired GRPO on the Mac as a new hypothesis, not a rescue (R0, R1, R2;
     scripts/ablations/llm_mps_repaired.py), descriptive only and never pooled
-    with the RTX arms; running, results pending;
+    with the RTX arms; complete 29 Nov; descriptive; critic-reviewed (addendum 7);
   * AB3 addendum 6 (c3e326f0, 28 Nov, exploratory, while R0 ran and before any
     pilot output was read): applies the critic's review of addendum 5 (the
     effective KL weight replaces the step-size caveat; R0 is an oracle

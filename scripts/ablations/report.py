@@ -1193,8 +1193,19 @@ def llm() -> list[str]:
 
 
 # AB3 addendum 6 (28 Nov, written while R0 ran and before any output of R0, R1 or R2 was read): the repaired-GRPO pilot of
-# addendum 5, rendered from results/ablations/LLM-repair.json (scripts/ablations/repair_analysis.py). This section never reads
-# the pilot's files itself, so running the report while the pilot runs shows nothing from it.
+# addendum 5, rendered from results/ablations/LLM-repair.json (scripts/ablations/repair_analysis.py). Running the report while
+# the pilot runs shows nothing from it: everything waits for that file.
+# AB3 addendum 7 (29 Nov, exploratory, disclosure only, after the pilot's outputs and the critic's and verifier's reviews were read;
+# draft in docs/verdicts/AB3_addendum7_draft.md): the reading block, the arm definitions' note when no tied group occurred, the
+# second mean |A| column (addendum 6's definition beside the registered script's), the split of |A| by waste, the per-step policy
+# counts and the count of the paired intervals. No analysis, value, reference or threshold changes. Every value comes from
+# LLM-repair.json except addendum 6's mean |A| and the split by waste, which come from the pilot's committed training.jsonl, read
+# only when LLM-repair.json names it (provenance inputs) with the same sha256; repair_analysis.py is registered and unchanged.
+STEP_MIN_POLICIES = 5   # verifier (addendum 7): a per-step median resting on fewer policies is not read
+SAME_SPREAD = 0.5       # "about the same": the three reward changes span at most this share of the largest in size
+WORDS = {1: "one", 2: "two", 3: "three"}
+
+
 def _num(value, fmt: str = ".3f", missing: str = "n/a") -> str:
     return missing if value is None else format(value, fmt)
 
@@ -1205,10 +1216,103 @@ def _diff(e: dict | None) -> str:
     return f"{ci_signed(e)} (worse for {e['worse']}, better for {e['better']} of {e['n']})"
 
 
+def _interval(e: dict | None) -> str:
+    return ci_signed(e) if e else "not available"
+
+
+def pilot_training(d: dict) -> list[dict] | None:
+    """The pilot's training.jsonl as LLM-repair.json names it (provenance inputs, same sha256); None when absent or changed."""
+    import hashlib
+
+    import repair_analysis as ra
+
+    inputs = (d.get("provenance") or {}).get("inputs_sha256") or {}
+    key = next((k for k in inputs if k.endswith(f"{ra.ITEM}/{ra.SETTING}/training.jsonl")), None)
+    path = ROOT / key if key else None
+    if path is None or not path.is_file():
+        return None
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != inputs[key]:
+        return None
+    return [json.loads(line) for line in data.decode().splitlines() if line.strip()]
+
+
+def advantage_by_definition(records: list[dict], name: str) -> dict | None:
+    """Addendum 6's mean |A| for one arm (each policy's median over its updates, then the median and range over policies),
+    and |A| split by waste: updates whose group had a repeated or invalid proposal against those with none (verifier, addendum 7).
+    Updates are repair_analysis's (first 30 steps, a loss, not skipped)."""
+    import numpy as np
+
+    import repair_analysis as ra
+
+    names = set(ra.run_names(ra.ARMS[name]))
+    medians, groups = [], {"wasted": [], "clean": []}
+    for r in records:
+        if r["job"]["run_name"] not in names:
+            continue
+        beta = float(r["job"].get("beta", ra.BETA))
+        rows = [row for row in r["log"] if int(row["step"]) <= ra.STEPS]
+        updates = [row for row in ra._updates(rows) if row.get("advantage_abs_mean") is not None]
+        if updates:
+            medians.append(float(np.median([float(row["advantage_abs_mean"]) for row in updates])))
+        for row in updates:
+            wasted = (row.get("repeat_rate") or 0) > 0 or (row.get("invalid_rate") or 0) > 0
+            groups["wasted" if wasted else "clean"].append((float(row["advantage_abs_mean"]), beta))
+    if not medians:
+        return None
+
+    def split(values):
+        eff = [b / a for a, b in values if a > 0]
+        return {"updates": len(values), "median": float(np.median([a for a, _ in values])),
+                "effective_beta_median": float(np.median(eff)) if eff else None} if values else None
+
+    return {"policies": len(medians), "median": float(np.median(medians)), "range": [min(medians), max(medians)],
+            "wasted": split(groups["wasted"]), "clean": split(groups["clean"])}
+
+
+def arm_definition(a: dict) -> str:
+    """The arm's definition, saying so when the skip of tied groups never acted (no policy of the arm skipped a step)."""
+    t = a.get("training")
+    if not t or not t.get("per_policy") or any(p["skipped_tied"] for p in t["per_policy"]):
+        return a["definition"]
+    if "no update on tied groups" in a["definition"]:
+        return a["definition"].replace("no update on tied groups", "no update on tied groups (none occurred)")
+    return a["definition"] + "; no tied group occurred"
+
+
+def reward_change(t: dict) -> float | None:
+    """Median over policies of each policy's mean ETTh1 reward over its last 5 steps minus its first 5."""
+    import numpy as np
+
+    changes = [p["reward_mean_last5"] - p["reward_mean_first5"] for p in t["per_policy"]
+               if p.get("reward_mean_last5") is not None and p.get("reward_mean_first5") is not None]
+    return float(np.median(changes)) if changes else None
+
+
+def step_range(steps: dict, key: str) -> list[float] | None:
+    """Range of a per-step median over the steps whose median rests on at least STEP_MIN_POLICIES policies."""
+    values = [v[key] for v in steps.values() if v.get(key) is not None and (v.get("updates") or 0) >= STEP_MIN_POLICIES]
+    return [min(values), max(values)] if values else None
+
+
+def tied_sentence(arms: dict) -> str:
+    trained = {n: arms[n]["training"]["per_policy"] for n in ("R1", "R2") if arms[n].get("training")}
+    policies = [p for pp in trained.values() for p in pp]
+    if not policies:
+        return ""
+    if not any(p["skipped_tied"] for p in policies):
+        return ("No tied group occurred (0 skips in every policy), so the skip never acted: R1 is in effect the centered advantage alone "
+                "(with its effective KL weight), and nothing here tests DAPO's dynamic sampling.")
+    skipped = [p for p in policies if p["skipped_tied"]]
+    by_arm = ", ".join(f"{n} {sum(p['skipped_tied'] for p in pp)}" for n, pp in trained.items())
+    return (f"Tied groups occurred: {len(skipped)} of {len(policies)} trained policies skipped {sum(p['skipped_tied'] for p in skipped)} steps in all "
+            f"({by_arm}), so the skip acted on those steps only.")
+
+
 def repair_section() -> list[str]:
     import repair_analysis as ra
 
-    lines = [f"### Repaired GRPO on the Mac (AB3 addenda 5 and 6; {ra.WORDING})", ""]
+    lines = [f"### Repaired GRPO on the Mac (AB3 addenda 5 to 7; {ra.WORDING})", ""]
     d = load("LLM-repair")
     if not d:
         return lines + [f"The pilot (item {ra.ITEM}: R0, R1, R2) is running or its analysis has not been computed: scripts/ablations/repair_analysis.py "
@@ -1216,8 +1320,12 @@ def repair_section() -> list[str]:
     mc, arms, refs = d["manipulation_check"], d["arms"], d["references"]
     w, tau = mc["window"], mc["threshold_nats_per_token"]
     b = d["best_regret_by_revin"]
+    raw = pilot_training(d)
+    spec = {n: advantage_by_definition(raw, n) for n in ("R1", "R2") if arms[n].get("training")} if raw else {}
     lines += [f"{ra.WORDING[0].upper()}{ra.WORDING[1:]}. Descriptive only: no test and no p value; nothing here is pooled with or compared to the RTX arms or the baselines. "
-              "The analysis code (scripts/ablations/repair_analysis.py) and this section were committed before any output of the pilot was read (addendum 6). "
+              "The analysis code (scripts/ablations/repair_analysis.py) and this section's tables were committed before any output of the pilot was read (addendum 6); "
+              "the reading below, the definitions' note on tied groups, the second mean |A| column, the split of |A| by waste and the per-step policy counts were added "
+              "after the outputs and the critic's and verifier's reviews were read (addendum 7), and change no value. "
               f"Ten policies per trained arm (training seeds 100 to 109, ETTh1, 30 steps), each deployed on ILI {d['design']['searches_per_policy']} times (seeds p, p + 10, p + 20); "
               "the policy is the unit (n = 10) for anything trained, and a policy's searches are dependent, so the 30-search interval is shown beside it, not instead of it. "
               f"R0 is an oracle diagnostic: its decoding trie holds only the RevIN-on configs, the half of the ILI table with its best config (the best RevIN-off config has regret {b['revin_off']:.2f} SD), "
@@ -1227,7 +1335,7 @@ def repair_section() -> list[str]:
     for name in ("R0", "R1", "R2"):
         a = arms[name]
         dg = a["diagnostics"] or {}
-        rows.append([name, a["definition"], str(a["searches"]), ci(a["auc_searches"]) if a["auc_searches"] else "n/a",
+        rows.append([name, arm_definition(a), str(a["searches"]), ci(a["auc_searches"]) if a["auc_searches"] else "n/a",
                      ci(a["auc_policies"]) if a["auc_policies"] else "n/a", f"{a['revin']['share_off']:.0%}",
                      _num((dg.get("lookups") or {}).get("mean"), ".0f"), _num(dg.get("repeat_rate"), ".2f"), _num(dg.get("invalid_rate"), ".2f")])
     for name, label in (("AB3 steps30", "AB3, 30 steps (same training seeds, deployment seed p)"), ("ABL_P_ref_mps", "untrained prompted Qwen (Mac)"),
@@ -1249,13 +1357,16 @@ def repair_section() -> list[str]:
     def training_row(name: str, t: dict, kl: str) -> list[str]:
         upd = t["updates"] or {}
         if t.get("effective_beta_median") is not None:
-            adv, eff = _num(t["advantage_abs_mean_median"]), f"{t['effective_beta_median']:.3f} ({t['effective_beta_range'][0]:.3f} to {t['effective_beta_range'][1]:.3f})"
+            adv, eff = _num(t["advantage_abs_mean_median"], ".4f"), f"{t['effective_beta_median']:.3f} ({t['effective_beta_range'][0]:.3f} to {t['effective_beta_range'][1]:.3f})"
+            s = spec.get(name)
+            adv6 = f"{s['median']:.4f} ({s['range'][0]:.4f} to {s['range'][1]:.4f})" if s else "raw records not available"
         else:
             adv = f"not logged (at most {t['advantage_abs_mean_ceiling']:.2f})" if t.get("advantage_abs_mean_ceiling") else "not logged"
+            adv6 = "not logged"
             eff = f"at least {t['effective_beta_floor']:.3f}" if t.get("effective_beta_floor") else "n/a"
         return [name, str(t["policies"]) + (f" ({len(t['stopped'])} stopped)" if t.get("stopped") else ""),
                 f"{upd.get('mean', float('nan')):.1f} ({upd.get('min', 0):.0f} to {upd.get('max', 0):.0f})" if upd else "n/a",
-                f"{(t['skipped_tied'] or {}).get('mean', 0):.1f}", f"{(t['no_budget_steps'] or {}).get('mean', 0):.1f}", adv, eff, kl,
+                f"{(t['skipped_tied'] or {}).get('mean', 0):.1f}", f"{(t['no_budget_steps'] or {}).get('mean', 0):.1f}", adv, adv6, eff, kl,
                 _num(t["kl_last_median"], ".4f"), _num(t["kl_window_median"], ".4f"), f"{t['moved']} of {mc['of']}", t["manipulation_check"],
                 f"{_num(t.get('reward_mean_first5_median'))} to {_num(t.get('reward_mean_last5_median'))}"]
 
@@ -1269,53 +1380,129 @@ def repair_section() -> list[str]:
               f"when at least {mc['min_moved']} of {mc['of']} policies have moved. R2's KL is the exact forward KL, AB3's and R1's the k3 estimate of the reverse KL; the two agree "
               "to second order near the base model, so the threshold applies to both, but values far above it are not comparable across the two. The ETTh1 reward (-log validation MSE "
               "of the group's valid proposals) is shown but is not the learning check: it also rises within an episode for a model that does not learn (AB-L's calibration).", ""]
-    lines += table(["arm", "policies", "updates per policy (mean, min to max)", "tied steps skipped (mean)", "steps with no budget (mean)", r"mean \|A\| (median)",
+    lines += table(["arm", "policies", "updates per policy (mean, min to max)", "tied steps skipped (mean)", "steps with no budget (mean)",
+                    r"mean \|A\|, registered script: median of per-policy means", r"mean \|A\|, addendum 6's definition: median of per-policy medians (range over policies)",
                     "effective beta (median, range over policies)", "KL type", "KL at the last update (median)", f"KL, last {w} updates (median)", f"moved (>= {tau})", "check",
                     "ETTh1 reward, first 5 to last 5 steps (median)"], rows)
+    if spec and all(spec.values()):
+        lines += ["Mean |A| is shown twice. The registered script (repair_analysis.py, registered by sha256 in addendum 6) takes each policy's mean over its updates and then "
+                  "the median over policies; addendum 6's text defines each policy's median over its updates, then the median and range over policies (computed here from the "
+                  "pilot's committed training.jsonl). The two differ because |A| is bimodal (reading below), a deviation of the registered code from the registered text found by the "
+                  "verifier (addendum 7). The effective beta is computed per update as addendum 6 defines it, and no other value here depends on mean |A|.", ""]
+    else:
+        lines += ["Addendum 6's mean |A| (each policy's median, then the median over policies) needs the pilot's training.jsonl, which is absent or differs from the file "
+                  "LLM-repair.json names; only the registered script's value (the median of per-policy means) is shown.", ""]
     steps = [s for s in ("1", "5", "10", "15", "20", "25", "30") if s in refs["AB3 steps30"]["per_step"]]
     series = {"AB3": refs["AB3 steps30"]["per_step"], **{n: arms[n]["per_step"] for n in ("R1", "R2") if arms[n].get("per_step")}}
-    rows = [[s, *(_num(series[n][s]["kl_median"], ".4f") for n in series), *(_num(series[n][s]["advantage_abs_mean_median"]) for n in series if n != "AB3"),
+    rows = [[s, ", ".join(str(series[n][s].get("updates", "n/a")) for n in series), *(_num(series[n][s]["kl_median"], ".4f") for n in series),
+             *(_num(series[n][s]["advantage_abs_mean_median"]) for n in series if n != "AB3"),
              *(_num(series[n][s]["effective_beta_median"]) for n in series if n != "AB3"), *(_num(series[n][s]["repeat_rate_mean"], ".2f") for n in series)] for s in steps]
     lines += ["Per step (medians over policies; repeat rate is the mean share of the group's proposals that repeat a looked-up config):", ""]
-    lines += table(["step", *(f"KL, {n}" for n in series), *(rf"mean \|A\|, {n}" for n in series if n != "AB3"), *(f"effective beta, {n}" for n in series if n != "AB3"),
-                    *(f"repeat rate, {n}" for n in series)], rows)
-    rows = []
+    lines += table(["step", f"policies behind the medians ({', '.join(series)})", *(f"KL, {n}" for n in series), *(rf"mean \|A\|, {n}" for n in series if n != "AB3"),
+                    *(f"effective beta, {n}" for n in series if n != "AB3"), *(f"repeat rate, {n}" for n in series)], rows)
+    thin = [(s, [f"{n} {series[n][s]['updates']}" for n in series if (series[n][s].get("updates") or 0) < STEP_MIN_POLICIES]) for s in steps]
+    thin = [f"step {s} ({', '.join(x)})" for s, x in thin if x]
+    lines += ["The policies column counts the policies whose update each median rests on (a step whose episode had no budget left logs no row). "
+              + (f"A median resting on fewer than {STEP_MIN_POLICIES} policies is not to be read: {'; '.join(thin)}." if thin
+                 else f"Every median shown rests on at least {STEP_MIN_POLICIES} policies."), ""]
+    pairs = []   # (arm, reference and pairing, entry or None, text when there is no entry)
     for name in ("R0", "R1", "R2"):
         a = arms[name]
-        rows += [[name, "AB3 steps30, same training seed and deployment seed p", _diff(a["vs_ab3_steps30"]["same_deployment_seed"])],
-                 [name, "AB3 steps30, the policy's mean minus AB3's search at seed p", _diff(a["vs_ab3_steps30"]["policy_mean"])],
-                 [name, "untrained reference, same seeds, per policy (the unit)", _diff((a["vs_untrained_ref"] or {}).get("policy"))],
-                 [name, "untrained reference, same seeds, per search", _diff((a["vs_untrained_ref"] or {}).get("search"))]]
+        pairs += [(name, "AB3 steps30, same training seed and deployment seed p", a["vs_ab3_steps30"]["same_deployment_seed"], "not available"),
+                  (name, "AB3 steps30, the policy's mean minus AB3's search at seed p", a["vs_ab3_steps30"]["policy_mean"], "not available"),
+                  (name, "untrained reference, same seeds, per policy (the unit)", (a["vs_untrained_ref"] or {}).get("policy"), "not available"),
+                  (name, "untrained reference, same seeds, per search", (a["vs_untrained_ref"] or {}).get("search"), "not available")]
         if name == "R0":
             rv = a.get("vs_revin_on_random") or {}
-            rows += [[name, "RevIN-on random, same seeds, per policy", _diff(rv.get("policy")) if rv else "RevIN-on reference not run"],
-                     [name, "RevIN-on random, same seeds, per search", _diff(rv.get("search")) if rv else "RevIN-on reference not run"]]
-    lines += ["Paired differences in ILI held-out AUC (arm minus reference, SD units, t 95%, no test; positive is worse):", ""]
+            missing = "not available" if rv else "RevIN-on reference not run"
+            pairs += [(name, "RevIN-on random, same seeds, per policy", rv.get("policy"), missing),
+                      (name, "RevIN-on random, same seeds, per search", rv.get("search"), missing)]
+    rows = [[name, label, _diff(e) if e else missing] for name, label, e, missing in pairs]
+    n_intervals = sum(1 for _, _, e, _ in pairs if e)
+    lines += [f"Paired differences in ILI held-out AUC ({n_intervals} unadjusted descriptive intervals; arm minus reference, SD units, t 95%, no test; positive is worse):", ""]
     lines += table(["arm", "reference and pairing", "difference (t 95%)"], rows)
-    reading = []
+
+    searches = d["design"]["searches_per_policy"]
+    ab3_searches = max(1, refs["AB3 steps30"]["searches"] // d["design"]["policies"])
+    pairing = (f"on the per-policy seed-p pairing (same training seed, deployment seed p), the matched one, since AB3 has {'one search' if ab3_searches == 1 else f'{ab3_searches} searches'} "
+               f"per policy; {{mean}} on the policy-mean pairing, which compares {searches} searches with {ab3_searches}")
+    reading = [tied_sentence(arms)]
+    r0 = arms["R0"]
+    rv = (r0.get("vs_revin_on_random") or {}).get("policy")
+    reading.append(f"R0, read three ways (per policy, n = {(r0['vs_ab3_steps30']['same_deployment_seed'] or {}).get('n', 'n/a')}). Against AB3, whose policies these are: "
+                   f"{_interval(r0['vs_ab3_steps30']['same_deployment_seed'])} "
+                   + pairing.format(mean=_interval(r0["vs_ab3_steps30"]["policy_mean"]))
+                   + "; this is the decoding restriction applied to the same policies. "
+                   f"Against the untrained model on the same seeds: {_interval((r0['vs_untrained_ref'] or {}).get('policy'))}; this comparison includes what the RevIN-on "
+                   f"restriction buys (the best RevIN-off config has regret {b['revin_off']:.2f} SD), and no untrained run restricted to RevIN-on exists, so it does not say "
+                   "how R0 compares with the untrained model inside the RevIN-on half. "
+                   + (f"Against RevIN-on random search, its matched reference: {_interval(rv)}." if rv else "RevIN-on random search, its matched reference, was not run."))
+    floor = refs["AB3 steps30"]["training"].get("effective_beta_floor")
+    ab3_kl = refs["AB3 steps30"]["training"].get("kl_window_range")
     for name in ("R1", "R2"):
         t = arms[name]["training"]
         if not t:
             continue
         eff = t.get("effective_beta_median")
-        weight = f"a median effective beta of {eff:.3f} against AB3's floor of {refs['AB3 steps30']['training']['effective_beta_floor']:.3f}" if eff is not None and refs["AB3 steps30"]["training"].get("effective_beta_floor") else "its effective beta"
-        if t["manipulation_check"] == "failed":
-            reading.append(f"{name}: {t['moved']} of {mc['of']} policies moved at least {tau} nats per token from the base model, so the check fails: its ILI result is read as policies held "
-                           f"near the base model ({weight}), not as an effect of the repaired estimator.")
+        if eff is not None and floor:
+            weight = f"a median effective beta of {eff:.3f}, up to {eff / floor:.0f} times AB3's, whose effective weight is known only to be at least {floor:.3f}"
+            rng = step_range(arms[name].get("per_step") or {}, "effective_beta_median")
+            weight += (f"; per step its median over policies runs from {rng[0]:.3f} to {rng[1]:.3f}, over the steps resting on at least {STEP_MIN_POLICIES} policies" if rng else "")
         else:
-            reading.append(f"{name}: {t['moved']} of {mc['of']} policies moved at least {tau} nats per token from the base model, so the check passes; its policies still differ from "
-                           f"AB3's in the weight of the KL term ({weight}) as well as in the estimator, so a difference is not attributed to the estimator alone.")
-            ab3_range = refs["AB3 steps30"]["training"].get("kl_window_range")
-            if t.get("kl_window_median") is not None and ab3_range and t["kl_window_median"] < ab3_range[0]:
-                reading.append(f"Its median KL over the last five updates ({t['kl_window_median']:.4f}) is below AB3's smallest ({ab3_range[0]:.4f}), so it is read as policies "
-                               "that moved less than every AB3 policy: a lower RevIN-off share or an AUC nearer the untrained model's is then as consistent with less "
-                               "movement as with a different direction of movement (critic's re-review of addendum 6, written before any output was read).")
+            weight = "its effective beta"
+        if t["manipulation_check"] == "failed":
+            text = (f"{name}: {t['moved']} of {mc['of']} policies moved at least {tau} nats per token from the base model, so the check fails: its ILI result is read as policies held "
+                    f"near the base model ({weight}), not as an effect of the repaired estimator.")
+        else:
+            text = (f"{name}: {t['moved']} of {mc['of']} policies moved at least {tau} nats per token from the base model, so the check passes; its policies still differ from "
+                    f"AB3's in the weight of the KL term ({weight}) as well as in the estimator, so a difference is not attributed to the estimator alone.")
+            if t.get("kl_window_median") is not None and ab3_kl and t["kl_window_median"] < ab3_kl[0]:
+                text += (f" Its median KL over the last five updates ({t['kl_window_median']:.4f}) is below AB3's smallest ({ab3_kl[0]:.4f}), so it is read as policies "
+                         "that moved less than every AB3 policy: a lower RevIN-off share or an AUC nearer the untrained model's is then as consistent with less "
+                         "movement as with a different direction of movement (critic's re-review of addendum 6, written before any output was read).")
+        a = arms[name]
+        text += (f" Against AB3: {_interval(a['vs_ab3_steps30']['same_deployment_seed'])} " + pairing.format(mean=_interval(a["vs_ab3_steps30"]["policy_mean"]))
+                 + f". Its gap to the untrained model on the same seeds is {_interval((a['vs_untrained_ref'] or {}).get('policy'))} per policy.")
+        reading.append(text)
+    if spec and all(spec.get(n) and spec[n]["wasted"] and spec[n]["clean"] for n in spec):
+        parts = []
+        for n, s in spec.items():
+            wa, cl = s["wasted"], s["clean"]
+            swing = (f", so its effective beta is about {cl['effective_beta_median'] / wa['effective_beta_median']:.0f} times larger on an update without waste "
+                     f"({wa['effective_beta_median']:.2f} against {cl['effective_beta_median']:.2f})" if wa["effective_beta_median"] and cl["effective_beta_median"] else "")
+            parts.append(f"{n}'s updates whose group had a repeated or invalid proposal have median |A| {wa['median']:.3f} ({wa['updates']} updates), those with none "
+                         f"{cl['median']:.3f} ({cl['updates']}){swing}")
+        reading.append("|A| is bimodal by waste (the pilot's training.jsonl): " + "; ".join(parts)
+                       + ". The effective KL weight therefore swings by about that factor from step to step with the group's waste, and a per-policy mean of |A| sits between the two modes.")
+    changes = {"AB3": reward_change(refs["AB3 steps30"]["training"]), **{n: reward_change(arms[n]["training"]) for n in ("R1", "R2") if arms[n]["training"]}}
+    shown = {n: v for n, v in changes.items() if v is not None}
+    if shown:
+        values = ", ".join(f"{n} {v:+.3f}" for n, v in shown.items())
+        same = max(shown.values()) - min(shown.values()) <= SAME_SPREAD * max(abs(v) for v in shown.values())
+        how = (f"is about the same in all {WORDS.get(len(shown), len(shown))} trained arms ({values}), the drift AB-L's calibration shows for a model that does not learn" if same else
+               f"differs across the trained arms ({values}); AB-L's calibration shows the reward also rises within an episode for a model that does not learn, so no value is read as learning")
+        moved = []
+        if ab3_kl:
+            for n in ("R1", "R2"):
+                t = arms[n]["training"]
+                kls = [p["kl_window"] for p in (t or {}).get("per_policy", []) if p.get("kl_window") is not None]
+                if kls:
+                    moved.append((n, sum(k < ab3_kl[0] for k in kls), len(kls), min(kls)))
+        below = ("; and " + " and ".join(f"{k} of {m} {n} policies" for n, k, m, _ in moved)
+                 + f" have a mean KL over their last {w} updates below AB3's smallest ({ab3_kl[0]:.4f}; "
+                 + ", ".join(f"{n}'s smallest {lo:.4f}" for n, _, _, lo in moved) + ")") if moved else ""
+        reading.append(f"Moved is not learned. The ETTh1 reward's change from the first 5 to the last 5 steps (each policy's mean over its last 5 minus its first 5, "
+                       f"median over policies) {how}{below}. Passing the manipulation check says that a policy moved from the base model, not that it learned ETTh1.")
     if arms["R1"]["training"] and arms["R2"]["training"]:
-        reading.append("R2 against R1 changes the KL type while both carry the centered advantage's effective weight (training table), so it does not say what the forward KL "
-                       "would do at AB3's weight.")
-    lines += [" ".join(reading), ""] if reading else []
+        reading.append("The pilot has no R2-vs-R1 paired row, so it says nothing about the KL type, and the KL type was swapped under the inflated weight "
+                       "(both arms carry the centered advantage's effective weight, training table), not at AB3's.")
+    reading.append(f"Intervals that exclude zero among the {n_intervals} in the paired table are descriptive, not findings: they are unadjusted, there is no test, "
+                   "and this reading was written after the outputs were read.")
+    lines += ["Reading (addendum 7, after the critic's review of these outputs; descriptive, no test):", ""]
+    lines += [f"* {r}" for r in reading if r] + [""]
     lines += ["Conditions for any sentence of this block to enter the paper (addendum 6): a critic reviews these outputs first; the policy is the unit (n = 10) for every trained arm; "
-              f"the wording is limited to \"{ra.WORDING}\"; and nothing from it is compared with the RTX arms or the baselines.", ""]
+              f"the wording is limited to \"{ra.WORDING}\"; and nothing from it is compared with the RTX arms or the baselines. "
+              "The critic's review is applied in the reading above, and what the paper may not say is listed in AB3 addendum 7.", ""]
     return lines
 
 
