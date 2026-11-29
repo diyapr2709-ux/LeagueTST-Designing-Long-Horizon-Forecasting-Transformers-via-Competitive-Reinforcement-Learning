@@ -1448,3 +1448,15 @@ own 30-step policies.
 
 docs/neurips_checklist.md now lists addendum 5 as "complete 29 Nov; descriptive; critic-reviewed
 (addendum 7)".
+
+### AB3 addendum 8 (2026-11-29, disclosure only, wording)
+
+Addenda 5 to 7 and scripts/ablations/repair_analysis.py (its WORDING constant, registered by sha256 in addendum 6) limit
+the pilot's wording to "exploratory; motivates a registered A31 arm". The label came from the strategy scout
+(docs/strategy_scout_2026-11-27.md, row S6: "prereg_E4 A31"), which named the next free amendment number at the time.
+On main, A31 is now an unrelated amendment (docs/PLAN.md, "Amendment A31, 27 Nov": the K7 claims rule in
+scripts/replay.py and the test registration with table_best), so the label points at the wrong text. From this
+addendum on, the wording is "exploratory; motivates a future registered GPU arm (a new dated amendment to
+docs/prereg_E4.md)". report.py renders the corrected wording and quotes the registered one beside it;
+repair_analysis.py and results/ablations/LLM-repair.json are unchanged. No value, reference, threshold or reading
+changes. Every other condition of addenda 6 and 7 stands.
