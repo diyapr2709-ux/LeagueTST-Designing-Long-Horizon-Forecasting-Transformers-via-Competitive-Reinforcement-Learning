@@ -33,6 +33,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from leaguetst.eval.stats import holm, permutation_test  # noqa: E402
+from leaguetst.search.fresh import fresh_claim_values, is_fresh_metric  # noqa: E402
 from leaguetst.ledger import read_rows  # noqa: E402
 from leaguetst.search.replay import (  # noqa: E402
     FULL_RUN_EPOCHS, METHODS, Space, Table, claim_values, load_runs, no_incumbent_value, portfolio, regret_from_trace,
@@ -74,6 +75,49 @@ def make_claim(table: Table, out_dir: Path, name: str, method: str, baseline: st
     return {"name": name, "family": family, "a_values": a, "b_values": b, "lower_is_better": True,
             "p": permutation_test(np.array(a), np.array(b))["p"],
             "source": {**source, "method": method, "baseline": baseline, "metric": metric}}
+
+
+def make_fresh_claim(table: Table, out_dir: Path, pick_rows: list[dict], name: str, method: str, baseline: str,
+                     budget: int, family: str, source: dict) -> dict:
+    """A25: a comparison on fresh-seed picks (one value per search run: its pick's mean over seeds 4001 and 4002)."""
+    metric = f"fresh@{budget}"
+    a, b = fresh_claim_values(table, out_dir, pick_rows, method, baseline, metric)
+    return {"name": name, "family": family, "a_values": a, "b_values": b, "lower_is_better": True,
+            "p": permutation_test(np.array(a), np.array(b))["p"],
+            "source": {**source, "method": method, "baseline": baseline, "metric": metric, "pick_item": "PICK"}}
+
+
+def not_run_claim(name: str, method: str, baseline: str, metric, family: str, source: dict) -> dict:
+    """A registered test whose arm was not run: it keeps its family's Holm size as not rejected (p 1; A30, AB1)."""
+    return {"name": name, "family": family, "a_values": [], "b_values": [], "lower_is_better": True, "p": 1.0,
+            "not_run": True, "source": {**source, "method": method, "baseline": baseline, "metric": metric}}
+
+
+def k7_passes(dataset: str, horizon: int) -> bool:
+    path = ROOT / "results" / "e3b" / f"{dataset}_T{horizon}.json"
+    return json.loads(path.read_text()).get("k7_pass", True) if path.exists() else True
+
+
+def assign_wins(claims: list[dict]) -> None:
+    """Holm within each family, then the K7 fallback (A31) for each claim from its own table.
+
+    A not-run test enters Holm with p 1 and is never a win. The K7 fallback covers in-table comparisons
+    only: fresh-seed comparisons are what the fallback prescribes, so they keep their Holm decision.
+    Until 29 Nov the fallback was applied only to the table being summarised, so summarising a second
+    table recomputed the first table's wins without it (logged in docs/ISSUES.md).
+    """
+    for family in sorted({c["family"] for c in claims}):
+        members = [c for c in claims if c["family"] == family]
+        rejected = holm({c["name"]: c["p"] for c in members})
+        for claim in members:
+            if claim.get("not_run"):
+                claim["claims_win"] = False
+                continue
+            claim["claims_win"] = bool(rejected[claim["name"]] and np.mean(claim["a_values"]) < np.mean(claim["b_values"]))
+            source = claim["source"]
+            if not is_fresh_metric(source.get("metric")) and not k7_passes(source["dataset"], int(source["horizon"])):
+                claim["k7_fallback"] = True
+                claim["claims_win"] = False
 
 
 def run_cpu_methods(table: Table, space: Space, methods: list[str], seeds: int, out_dir: Path, k: int,
@@ -161,10 +205,30 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
         lines.append("K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; "
                      "RQ1 is stated for the table only and tested on the pick reseeds.")
     if in_sample:
-        # ETTh1: regret is in-sample for one-seed configs, so no claim is written here;
-        # ETTh1 comparisons come from the pick reseeds only (A18).
+        # ETTh1: regret is in-sample for one-seed configs, so no in-table claim is written here;
+        # ETTh1 comparisons come from the pick reseeds only (A18). For E4, A25 scores the ETTh1-target
+        # tests on the deployments' fresh-seed picks at budgets 25 and 50, in the registered families.
         lines.append("")
-        lines.append("No claims from this table: incumbents are scored in-sample; see the pick reseeds.")
+        if item == "E4":
+            lines.append("No in-table claims from this table (in-sample, A18); the ETTh1-target E4 tests are scored on "
+                         "fresh-seed picks at budgets 25 and 50 (A25) in docs/claims/E4.json.")
+            pick_rows = [r for r in read_rows(ROOT / "results" / "ledger.jsonl") if r["item"] == "PICK"
+                         and r["dataset"] == dataset and int(r["horizon"]) == horizon]
+            source = {"runs_dir": str(out_dir.relative_to(ROOT)), "table_item": table_item, "dataset": dataset, "horizon": horizon}
+            for league in sorted(m for m in by_method if m.startswith("grpo_league_from_")):
+                origin = league.split("_from_")[1]
+                families = {"E4 family 1 transfer": [f"portfolio_from_{origin}", f"tpe_warm_from_{origin}"],
+                            "E4 family 2 league": [f"grpo_none_from_{origin}", f"grpo_uniform_from_{origin}"]}
+                for family, baselines in families.items():
+                    for baseline in baselines:
+                        for b in HEADLINE:
+                            name = f"{dataset} T{horizon} {league} vs {baseline} fresh @{b}"
+                            if baseline in by_method:
+                                claims.append(make_fresh_claim(table, out_dir, pick_rows, name, league, baseline, b, family, source))
+                            else:
+                                claims.append(not_run_claim(name, league, baseline, f"fresh@{b}", family, source))
+        else:
+            lines.append("No claims from this table: incumbents are scored in-sample; see the pick reseeds.")
     else:
         source = {"runs_dir": str(out_dir.relative_to(ROOT)), "table_item": table_item, "dataset": dataset, "horizon": horizon}
         if item == "E3" and "random" in by_method:
@@ -188,22 +252,18 @@ def summarize(table: Table, space: Space, out_dir: Path, item: str, table_item: 
                             "E4 family 2 league": [f"grpo_none_from_{origin}", f"grpo_uniform_from_{origin}"]}
                 for family, baselines in families.items():
                     for baseline in baselines:
+                        name = f"{dataset} T{horizon} {league} vs {baseline} AUC"
                         if baseline in by_method:
-                            claims.append(make_claim(table, out_dir, f"{dataset} T{horizon} {league} vs {baseline} AUC", league,
-                                                     baseline, "auc", family, source))
+                            claims.append(make_claim(table, out_dir, name, league, baseline, "auc", family, source))
+                        else:
+                            # A30: J3 (the uniform arm) not run, so this test counts as not rejected.
+                            claims.append(not_run_claim(name, league, baseline, "auc", family, source))
     (out_dir / "summary.md").write_text("\n".join(lines) + "\n")
     if claims:
         claims_path = ROOT / "docs" / "claims" / f"{item}.json"
         existing = json.loads(claims_path.read_text())["claims"] if claims_path.exists() else []
         merged = [c for c in existing if not c["name"].startswith(f"{dataset} T{horizon} ")] + claims
-        for family in {c["family"] for c in merged}:
-            members = [c for c in merged if c["family"] == family]
-            rejected = holm({c["name"]: c["p"] for c in members})
-            for claim in members:
-                claim["claims_win"] = bool(rejected[claim["name"]] and np.mean(claim["a_values"]) < np.mean(claim["b_values"]))
-                if not k7_pass and claim["name"].startswith(f"{dataset} T{horizon} "):
-                    claim["k7_fallback"] = True
-                    claim["claims_win"] = False
+        assign_wins(merged)
         claims_path.parent.mkdir(parents=True, exist_ok=True)
         claims_path.write_text(json.dumps({"claims": merged}, indent=1) + "\n")
     return "\n".join(lines)

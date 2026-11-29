@@ -9,3 +9,5 @@ Regret of the incumbent, scored on the seeds the search never saw, in pooled see
 | grpo_league_from_ETTh1 | 10 | 3.63 [2.99, 4.12] | 3.21 [2.67, 3.66] | 3.01 [2.42, 3.60] | 3.02 [2.30, 3.72] | 3.14 |
 | grpo_none_from_ETTh1 | 10 | 3.65 [3.31, 3.97] | 3.19 [2.79, 3.62] | 3.41 [3.09, 3.77] | 2.93 [2.33, 3.52] | 3.23 |
 | portfolio_from_ETTh1 | 30 | 3.88 [3.66, 4.10] | 2.65 [2.36, 2.97] | 3.29 [2.90, 3.69] | 3.67 [3.30, 4.02] | 3.28 |
+
+K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; RQ1 is stated for the table only and tested on the pick reseeds.

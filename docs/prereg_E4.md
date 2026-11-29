@@ -325,3 +325,34 @@ as not rejected. The decision, with its p-value, is written in the commit
 that launches or skips J3, which must come before the A26 cut-off
 (26 Nov 18:00 ET); J3 runs on the backend of J1 and J2 (Modal, A25).
 
+
+## Note, 29 Nov 2026: implementing A25's ETTh1-target tests and A30's family size (no change to the registered analysis)
+
+* A25's ETTh1-target tests are computed for the first time, by
+  `scripts/replay.py --item E4 --dataset ETTh1 --horizon 336 --summarize-only`
+  with leaguetst/search/fresh.py: per deployment (search run), its pick at
+  budgets 25 and 50 (scripts/picks.py's rule), the pick's mean validation MSE
+  over seeds 4001 and 4002 (ledger item PICK), and the two-sample seed-level
+  permutation test of leaguetst.eval.stats used for the AUC tests. Family 1:
+  grpo_league_from_ILI against portfolio_from_ILI and tpe_warm_from_ILI;
+  family 2: against grpo_none_from_ILI and grpo_uniform_from_ILI; budgets 25
+  and 50.
+* Holm runs over each family's registered six tests (A25, A30). The ILI
+  league-against-uniform test (J3 not run, A30) is recorded as not run with
+  p 1, not rejected. The ILI claims recorded on 27 Nov used Holm over the 2
+  and 1 tests that then existed; they are recomputed over 6.
+* K7 (A31) applies to each in-table claim of a table whose K7 failed (ILI),
+  decided per claim from its own table. Fresh-seed comparisons are what the
+  fallback prescribes and keep their Holm decision. ETTh1 passed K7.
+* Gate G4 recomputes fresh-seed claims from the PICK ledger rows and counts a
+  not-run test as p 1. scripts/replay.py and scripts/picks.py differ from their
+  A25 digests (docs/e4_rerun.sha256) since A31 and A33; those digests record
+  the code at the E4 launch.
+* Disclosure: before this code was written, the overall verifier of 28 Nov
+  (docs/verdicts/verifier_overall_2026-11-28.md, item 3) computed a
+  non-record preview of these tests, and its summary reached the session:
+  league beats the portfolio but loses to warm-started TPE after Holm at 25
+  and 50, and family 2 rejects nothing. The analysis implemented here is the
+  one A25 and A30 registered on 24 Nov; no choice was made after the preview.
+* Most of these picks were trained on the Mac in pick batch 2 (A32), so the
+  report labels these comparisons "mixed backend" with the bridge offset.

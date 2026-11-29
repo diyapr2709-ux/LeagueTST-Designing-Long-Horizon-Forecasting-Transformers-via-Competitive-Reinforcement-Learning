@@ -111,6 +111,7 @@ def g3() -> tuple[bool, str]:
 
 def g4(item: str) -> tuple[bool, str]:
     from leaguetst.eval.stats import holm, permutation_test
+    from leaguetst.search.fresh import fresh_claim_values, is_fresh_metric
     from leaguetst.search.replay import Table, claim_values
 
     path = ROOT / "docs" / "claims" / f"{item}.json"
@@ -119,11 +120,17 @@ def g4(item: str) -> tuple[bool, str]:
     claims = json.loads(path.read_text())["claims"]
     if not claims:
         return False, "claims file holds no comparisons"
-    problems, p_values, tables = [], {}, {}
+    problems, p_values, tables, picks = [], {}, {}, {}
     for claim in claims:
         source = claim.get("source")
         if not source:
             problems.append(f"{claim['name']}: no source to recompute from")
+            continue
+        if claim.get("not_run"):
+            # A registered test whose arm was not run keeps its family's Holm size as not rejected (A30, AB1).
+            if claim.get("claims_win") or claim.get("a_values") or claim.get("b_values"):
+                problems.append(f"{claim['name']}: a not-run test carries values or a win")
+            p_values[claim["name"]] = 1.0
             continue
         key = (source["table_item"], source["dataset"], int(source["horizon"]))
         if key not in tables:
@@ -131,7 +138,15 @@ def g4(item: str) -> tuple[bool, str]:
                                  and int(r["horizon"]) == key[2]])
         try:
             metric = source.get("metric", source.get("budget"))
-            a, b = claim_values(tables[key], ROOT / source["runs_dir"], source["method"], source["baseline"], metric)
+            if is_fresh_metric(metric):
+                pick_key = (source.get("pick_item", "PICK"), key[1], key[2])
+                if pick_key not in picks:
+                    picks[pick_key] = [r for r in read_rows(LEDGER) if r["item"] == pick_key[0] and r["dataset"] == key[1]
+                                       and int(r["horizon"]) == key[2]]
+                a, b = fresh_claim_values(tables[key], ROOT / source["runs_dir"], picks[pick_key], source["method"],
+                                          source["baseline"], metric)
+            else:
+                a, b = claim_values(tables[key], ROOT / source["runs_dir"], source["method"], source["baseline"], metric)
         except (KeyError, ValueError, FileNotFoundError) as error:
             problems.append(f"{claim['name']}: cannot recompute ({error})")
             continue
@@ -154,7 +169,9 @@ def g4(item: str) -> tuple[bool, str]:
             if not (rejected[claim["name"]] and better):
                 problems.append(f"{claim['name']}: win not supported (diff {claim['_diff']:+.4g}, p {p_values[claim['name']]:.3g})")
     wins = sum(bool(c.get("claims_win")) for c in claims)
-    return (not problems), ("; ".join(problems[:5]) if problems else f"{len(claims)} comparisons recomputed from source; {wins} claimed wins hold after Holm within each family")
+    not_run = sum(bool(c.get("not_run")) for c in claims)
+    counted = f"{len(claims) - not_run} comparisons recomputed from source" + (f", {not_run} not run (p 1 in Holm)" if not_run else "")
+    return (not problems), ("; ".join(problems[:5]) if problems else f"{counted}; {wins} claimed wins hold after Holm within each family")
 
 
 def g5(item: str) -> tuple[bool, str]:
