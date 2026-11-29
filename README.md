@@ -17,7 +17,9 @@ policy-gradient controller and the same LLM without RL. Every method gets
 the same total number of training epochs; nothing else about cost is held
 equal.
 
-This repository is a solo project. The research questions, the build plan
+This repository is a team project by Diya (project owner), Soumitra Chavan
+and Anirudh Katupilla; who ran what is recorded in the commits and in
+docs/HANDOFF_*.md and docs/LEG*_*.md. The research questions, the build plan
 and every amendment are in [docs/PLAN.md](docs/PLAN.md), the current state
 in [docs/STATE.md](docs/STATE.md), and the working rules in
 [CLAUDE.md](CLAUDE.md).
@@ -150,3 +152,11 @@ model = PatchTST(config, n_vars=7, input_len=336, horizon=96)
   AAAI 2023 (DLinear).
 * Kim et al., Reversible Instance Normalization for Accurate Time-Series
   Forecasting against Distribution Shift, ICLR 2022 (RevIN).
+
+## License
+
+The code is released under the MIT License (LICENSE). Pretrained models and
+datasets are not covered by it and keep their own terms: the Qwen models'
+licences are in docs/verdicts/model_licences.md (the 3B model's licence is
+non-commercial), and the benchmark files come from the sources named in
+data/README.md.
