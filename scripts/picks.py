@@ -75,6 +75,8 @@ def main() -> int:
     parser.add_argument("--horizon", type=int, required=True)
     parser.add_argument("--budgets", type=int, nargs="+", default=list(BUDGETS),
                         help="collect: budgets whose picks are listed (batch 2 uses 25 50, as PLAN says)")
+    parser.add_argument("--methods", nargs="+",
+                        help="collect: list only these methods' picks (batch 3 lists qwen_re only, A33 addendum 1)")
     args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     table = Table(ledger("E1", args.dataset, args.horizon))
@@ -85,7 +87,8 @@ def main() -> int:
         listed = set()
         for path in OUT.glob(f"{args.dataset}_T{args.horizon}_ids_*.txt"):
             listed |= set(path.read_text().split())
-        new = sorted({c for _, _, b, c in picks if c and b in args.budgets} - done - listed)
+        new = sorted({c for m, _, b, c in picks if c and b in args.budgets and (not args.methods or m in args.methods)}
+                     - done - listed)
         batch = len(list(OUT.glob(f"{args.dataset}_T{args.horizon}_ids_*.txt"))) + 1
         path = OUT / f"{args.dataset}_T{args.horizon}_ids_{batch}.txt"
         if new:
@@ -123,11 +126,15 @@ def main() -> int:
     if incomplete:
         print("left out, picks without fresh seeds: " + ", ".join(f"{m} @{b} ({n})" for (m, b), n in sorted(incomplete.items())))
     rng = np.random.default_rng(0)
+    # Fallback methods (A33) draw their bootstrap from a stream of their own: the shared stream is consumed in
+    # sorted cell order, so drawing from it would shift every later method's interval (A33 addendum 1).
+    fallback_rng = np.random.default_rng(33)
     summary = defaultdict(dict)
     p_values = {}
     for (method, b), vals in sorted(values.items()):
         arr = np.array(vals)
-        boots = arr[rng.integers(0, len(arr), (4000, len(arr)))].mean(axis=1)
+        stream = fallback_rng if method in FALLBACK_METHODS else rng
+        boots = arr[stream.integers(0, len(arr), (4000, len(arr)))].mean(axis=1)
         summary[method][str(b)] = {"n": len(arr), "mean": float(arr.mean()), "median": float(np.median(arr)),
                                    "low": float(np.quantile(boots, 0.025)), "high": float(np.quantile(boots, 0.975))}
         if method not in FALLBACK_METHODS and method != "random" and ("random", b) in values and len(arr) >= 2:
@@ -141,11 +148,33 @@ def main() -> int:
                 fallback_p[f"{method} vs re @{b}"] = permutation_test(np.array(values[(method, b)]),
                                                                       np.array(values[("re", b)]))["p"]
     fallback_rejected = holm(fallback_p) if fallback_p else {}
+    # Descriptive (A33): mean of qwen_re minus re over search seeds, paired by search seed (same initial
+    # population), with a bootstrap over seeds (the seed is the resampled block); only complete cells.
+    by_seed: dict[tuple[str, int], dict[int, float]] = defaultdict(dict)
+    for method, seed, b, cid in picks:
+        if cid is not None and (method, b) in values:
+            by_seed[(method, b)][seed] = fresh[cid]
+    paired = {}
+    pair_rng = np.random.default_rng(34)
+    for method in sorted(FALLBACK_METHODS):
+        for b in BUDGETS:
+            if (method, b) not in values or ("re", b) not in values:
+                continue
+            seeds = sorted(set(by_seed[(method, b)]) & set(by_seed[("re", b)]))
+            diff = np.array([by_seed[(method, b)][s] - by_seed[("re", b)][s] for s in seeds])
+            if len(diff) < 2:
+                continue
+            boots = diff[pair_rng.integers(0, len(diff), (4000, len(diff)))].mean(axis=1)
+            paired[f"{method} minus re @{b}"] = {"seeds": seeds, "mean_diff": float(diff.mean()),
+                                                 "low": float(np.quantile(boots, 0.025)),
+                                                 "high": float(np.quantile(boots, 0.975))}
     result = {"dataset": args.dataset, "horizon": args.horizon, "fresh_seeds": FRESH_SEEDS, "methods": summary,
               "left_out": {f"{m} @{b}": n for (m, b), n in sorted(incomplete.items())},
               "vs_random": {k: {"p": p, "significant_after_holm": rejected[k]} for k, p in p_values.items()}}
     if fallback_p:
         result["k4_fallback_vs_re"] = {k: {"p": p, "significant_after_holm": fallback_rejected[k]} for k, p in fallback_p.items()}
+    if paired:
+        result["k4_fallback_paired_vs_re"] = paired
     (OUT / f"{args.dataset}_T{args.horizon}_analysis.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     for method, by_b in sorted(summary.items(), key=lambda kv: kv[1].get("50", {}).get("mean", 9)):
         print(f"{method:28s} " + "  ".join(f"@{b}: {v['mean']:.4f} [{v['low']:.4f}, {v['high']:.4f}] med {v['median']:.4f}"
