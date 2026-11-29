@@ -534,7 +534,61 @@ This is not a hardware test: E3 predates the A25 environment record, the sampler
 
 ### Repaired GRPO on the Mac (AB3 addenda 5 and 6; exploratory; motivates a registered A31 arm)
 
-The pilot (item ABL_G_repair_mps: R0, R1, R2) is running or its analysis has not been computed: scripts/ablations/repair_analysis.py writes results/ablations/LLM-repair.json only when every arm is complete. Nothing from it is shown here.
+Exploratory; motivates a registered A31 arm. Descriptive only: no test and no p value; nothing here is pooled with or compared to the RTX arms or the baselines. The analysis code (scripts/ablations/repair_analysis.py) and this section were committed before any output of the pilot was read (addendum 6). Ten policies per trained arm (training seeds 100 to 109, ETTh1, 30 steps), each deployed on ILI 3 times (seeds p, p + 10, p + 20); the policy is the unit (n = 10) for anything trained, and a policy's searches are dependent, so the 30-search interval is shown beside it, not instead of it. R0 is an oracle diagnostic: its decoding trie holds only the RevIN-on configs, the half of the ILI table with its best config (the best RevIN-off config has regret 1.03 SD), so its RevIN-off share is 0 by construction and its differences to the unconstrained references include what that restriction buys; RevIN-on random search on the same seeds is its reference. Not a claim under CLAUDE.md rule 6 (no test, no paired block-bootstrap interval, no gate). Replay table only (E3b's K7 failed on ILI; see the header). Source: scripts/ablations/repair_analysis.py at eccb602fb47d (script sha256 36438cc1c7d7).
+
+ILI held-out AUC (pooled seed-SD units; lower is better) and lookups:
+
+| arm | definition | searches | AUC over searches (t 95%) | AUC over policies (t 95%; the unit) | RevIN-off share of ILI lookups | lookups per search | repeat rate | invalid rate |
+|---|---|---|---|---|---|---|---|---|
+| R0 | AB3's 30-step adapters, RevIN-on decoding trie, no training (oracle diagnostic) | 30 | 1.60 [1.40, 1.80] | 1.60 [1.30, 1.89] | 0% | 143 | 0.29 | 0.00 |
+| R1 | centered advantage, no update on tied groups, 30 steps | 30 | 2.28 [2.00, 2.56] | 2.28 [1.87, 2.68] | 82% | 149 | 0.10 | 0.00 |
+| R2 | R1 with the exact forward KL, 30 steps | 30 | 2.16 [1.93, 2.38] | 2.16 [1.91, 2.40] | 74% | 148 | 0.08 | 0.00 |
+| AB3 steps30 | AB3, 30 steps (same training seeds, deployment seed p) | 10 | 2.89 [2.58, 3.20] | same (one search per policy) | 98% | 152 | 0.28 | 0.00 |
+| ABL_P_ref_mps | untrained prompted Qwen (Mac) | 30 | 1.65 [1.41, 1.89] | 1.65 [1.40, 1.91] (grouped by the arms' seeds) | 55% | 142 | 0.18 | 0.00 |
+| RevIN-on random | random search over the RevIN-on configs (CPU; R0's reference) | 30 | 1.38 [1.18, 1.58] | 1.38 [1.18, 1.58] (grouped by the arms' seeds) | 0% | 139 | n/a | n/a |
+
+Training on ETTh1, first 30 steps (per policy, then the median or mean over policies). Updates are steps minus tied skips minus steps whose episode had no budget left (they log no row). The effective KL weight is beta / mean |A| per update (beta 0.04): AdamW and the clip at 1.0 cancel most of the advantage's overall scale, so what the advantage's scale changes is the weight of the KL term against the policy-gradient term. AB3 did not log the advantage; its std-normalised advantage over 8 + r rewards (r rivals) has mean |A| at most sqrt((8 + r) / 8), so only a floor of its effective weight is known. Manipulation check (addendum 6): a policy has moved from the base model when its mean per-token KL over its last 5 updates is at least 0.002 nats; an arm passes when at least 8 of 10 policies have moved. R2's KL is the exact forward KL, AB3's and R1's the k3 estimate of the reverse KL; the two agree to second order near the base model, so the threshold applies to both, but values far above it are not comparable across the two. The ETTh1 reward (-log validation MSE of the group's valid proposals) is shown but is not the learning check: it also rises within an episode for a model that does not learn (AB-L's calibration).
+
+| arm | policies | updates per policy (mean, min to max) | tied steps skipped (mean) | steps with no budget (mean) | mean \|A\| (median) | effective beta (median, range over policies) | KL type | KL at the last update (median) | KL, last 5 updates (median) | moved (>= 0.002) | check | ETTh1 reward, first 5 to last 5 steps (median) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| AB3 steps30 | 10 | 28.7 (28 to 29) | 0.0 | 1.3 | not logged (at most 1.22) | at least 0.033 | reverse, k3 on the sampled token | 0.0103 | 0.0105 | 10 of 10 | passed | -0.105 to -0.093 |
+| R1 | 10 | 28.2 (28 to 29) | 0.0 | 1.8 | 0.121 | 1.573 (1.151 to 1.980) | reverse, k3 on the sampled token | 0.0115 | 0.0089 | 10 of 10 | passed | -0.106 to -0.096 |
+| R2 | 10 | 28.0 (28 to 28) | 0.0 | 2.0 | 0.112 | 1.421 (0.742 to 1.701) | forward, exact over the allowed tokens | 0.0155 | 0.0122 | 10 of 10 | passed | -0.109 to -0.098 |
+
+Per step (medians over policies; repeat rate is the mean share of the group's proposals that repeat a looked-up config):
+
+| step | KL, AB3 | KL, R1 | KL, R2 | mean \|A\|, R1 | mean \|A\|, R2 | effective beta, R1 | effective beta, R2 | repeat rate, AB3 | repeat rate, R1 | repeat rate, R2 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 0.0002 | 0.0002 | 0.0002 | 0.026 | 0.026 | 1.536 | 1.536 | 0.00 | 0.00 | 0.00 |
+| 5 | 0.0086 | 0.0047 | 0.0063 | 0.023 | 0.030 | 1.793 | 1.349 | 0.10 | 0.07 | 0.07 |
+| 10 | 0.0165 | 0.0147 | 0.0150 | 0.186 | 0.103 | 0.215 | 0.874 | 0.34 | 0.17 | 0.07 |
+| 15 | 0.0213 | 0.0407 | 0.0310 | 0.111 | 0.008 | 0.637 | 5.052 | 0.27 | 0.06 | 0.00 |
+| 20 | 0.0144 | 0.0102 | 0.0107 | 0.185 | 0.107 | 0.217 | 0.821 | 0.04 | 0.07 | 0.06 |
+| 25 | 0.0108 | 0.0078 | 0.0104 | 0.108 | 0.107 | 0.859 | 0.925 | 0.12 | 0.10 | 0.07 |
+| 30 | 0.0115 | 0.0142 | 0.0209 | 0.015 | 0.012 | 2.736 | 3.222 | 0.29 | 0.10 | 0.00 |
+
+Paired differences in ILI held-out AUC (arm minus reference, SD units, t 95%, no test; positive is worse):
+
+| arm | reference and pairing | difference (t 95%) |
+|---|---|---|
+| R0 | AB3 steps30, same training seed and deployment seed p | -1.43 [-1.91, -0.94] (worse for 0, better for 10 of 10) |
+| R0 | AB3 steps30, the policy's mean minus AB3's search at seed p | -1.29 [-1.62, -0.97] (worse for 0, better for 10 of 10) |
+| R0 | untrained reference, same seeds, per policy (the unit) | -0.06 [-0.41, +0.29] (worse for 3, better for 7 of 10) |
+| R0 | untrained reference, same seeds, per search | -0.06 [-0.35, +0.24] (worse for 14, better for 16 of 30) |
+| R0 | RevIN-on random, same seeds, per policy | +0.21 [-0.16, +0.59] (worse for 6, better for 4 of 10) |
+| R0 | RevIN-on random, same seeds, per search | +0.21 [-0.08, +0.51] (worse for 18, better for 12 of 30) |
+| R1 | AB3 steps30, same training seed and deployment seed p | -0.58 [-1.26, +0.09] (worse for 2, better for 8 of 10) |
+| R1 | AB3 steps30, the policy's mean minus AB3's search at seed p | -0.61 [-1.12, -0.10] (worse for 1, better for 9 of 10) |
+| R1 | untrained reference, same seeds, per policy (the unit) | +0.62 [+0.21, +1.04] (worse for 9, better for 1 of 10) |
+| R1 | untrained reference, same seeds, per search | +0.62 [+0.25, +1.00] (worse for 22, better for 8 of 30) |
+| R2 | AB3 steps30, same training seed and deployment seed p | -0.85 [-1.35, -0.34] (worse for 0, better for 10 of 10) |
+| R2 | AB3 steps30, the policy's mean minus AB3's search at seed p | -0.73 [-1.07, -0.40] (worse for 0, better for 10 of 10) |
+| R2 | untrained reference, same seeds, per policy (the unit) | +0.50 [+0.09, +0.92] (worse for 8, better for 2 of 10) |
+| R2 | untrained reference, same seeds, per search | +0.50 [+0.14, +0.87] (worse for 25, better for 5 of 30) |
+
+R1: 10 of 10 policies moved at least 0.002 nats per token from the base model, so the check passes; its policies still differ from AB3's in the weight of the KL term (a median effective beta of 1.573 against AB3's floor of 0.033) as well as in the estimator, so a difference is not attributed to the estimator alone. R2: 10 of 10 policies moved at least 0.002 nats per token from the base model, so the check passes; its policies still differ from AB3's in the weight of the KL term (a median effective beta of 1.421 against AB3's floor of 0.033) as well as in the estimator, so a difference is not attributed to the estimator alone. R2 against R1 changes the KL type while both carry the centered advantage's effective weight (training table), so it does not say what the forward KL would do at AB3's weight.
+
+Conditions for any sentence of this block to enter the paper (addendum 6): a critic reviews these outputs first; the policy is the unit (n = 10) for every trained arm; the wording is limited to "exploratory; motivates a registered A31 arm"; and nothing from it is compared with the RTX arms or the baselines.
 
 ## AB-L: did GRPO learn? (tested by Soumitra; calibration here is exploratory and post hoc)
 
