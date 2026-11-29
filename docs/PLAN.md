@@ -395,3 +395,12 @@ The report writes no test number beside a search method's name.
 * A33's paired interval is implemented in picks.py analyze (key
   k4_fallback_paired_vs_re): qwen_re minus re per search seed 0 to 9 on the
   picks' fresh-seed MSE, bootstrap over seeds, 4000 resamples, 95% percentile.
+
+* K4 fallback outcome, 29 Nov (A33; verifier re-score PASS, results/verify/K4F/):
+  qwen_re against re on the picks' fresh-seed MSE, Holm over 3 per table: no
+  test rejects on either table, and every paired interval over search seeds 0
+  to 9 contains 0 (values in results/picks/*_analysis.json, keys
+  k4_fallback_vs_re and k4_fallback_paired_vs_re). Reported as "no difference
+  shown", with the intervals; a negative RQ1 result, not a failed fallback
+  (A33), so BLOCKED.md is not written. Mixed backend: searches and batch-3
+  picks on MPS (A32 bridge beside it).
