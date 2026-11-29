@@ -127,10 +127,11 @@ def test_report_interpretation_needs_every_family_test_won():
 
     claims = [c("p25", "E4 family 1 transfer", True, True), c("t25", "E4 family 1 transfer", False, False),
               c("n25", "E4 family 2 league", False, False)]
-    lines = report.e4_interpretation(claims)
-    assert "ETTh1 as deployment target: transfer win: no (worst case: no); competitive: no (worst case: no)." in lines[-1]
+    text = "\n".join(report.e4_interpretation(claims))
+    assert "ETTh1 as deployment target: transfer win: no (worst case: no); competitive: no (worst case: no)." in text
+    assert "not an equal-compute comparison" in text
     claims[1]["claims_win"] = claims[1]["worst_case"]["win"] = True
-    assert "transfer win: yes (worst case: yes)" in report.e4_interpretation(claims)[-1]
+    assert "transfer win: yes (worst case: yes)" in "\n".join(report.e4_interpretation(claims))
 
 
 def test_paired_interval_pairs_by_search_seed_and_adds_welch(tmp_path):
