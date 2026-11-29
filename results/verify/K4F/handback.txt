@@ -1,0 +1,46 @@
+Both tables pass: qwen_re beats RE at no budget, every paired interval contains 0, and the files match my recomputation. Inputs checked at 87cbe647, unchanged at HEAD ffd2987d; my own code, picks.py not imported.
+
+**Records.** All ten seeds per table pass every check. My replay reproduces all 30 E3 re runs and every qwen_re tournament parent. ETTh1 seed 9's one fallback (charge 95) equals RE's own mutation and is recorded consistently.
+
+**Picks.** `ids_3` matches the picks lacking fresh rows (ETTh1 2, ILI 1). All 6 batch-3 rows check out (mps, files and SHA-256, recipe); re-scored from checkpoints within 1.3e-8.
+
+**Registered comparisons** (diff is qwen_re minus re mean MSE; my p is exact):
+
+| comparison | diff | p file | p mine | Holm |
+|---|---|---|---|---|
+| ETTh1 @25 | -0.00167 | 0.7499 | 0.7513 | not rejected |
+| ETTh1 @50 | +0.00335 | 0.5112 | 0.5115 | not rejected |
+| ETTh1 @100 | +0.00277 | 0.5620 | 0.5629 | not rejected |
+| ILI @25 | -0.00226 | 0.5009 | 0.5028 | not rejected |
+| ILI @50 | -0.00272 | 0.4045 | 0.4044 | not rejected |
+| ILI @100 | -0.00220 | 0.4057 | 0.4072 | not rejected |
+
+**Paired intervals** (qwen_re minus re, file / mine with another seed and 200k resamples):
+- ETTh1: @25 [-0.00494, 0.00504] / [-0.00501, 0.00525]; @50 [-0.00183, 0.01724] / [-0.00178, 0.01695]; @100 [-0.00838, 0.01057] / [-0.00828, 0.01099]
+- ILI: @25 [-0.00260, 0.00671] / [-0.00260, 0.00672]; @50 [-0.00780, 0.00330] / [-0.00784, 0.00309]; @100 [-0.00425, 0.00583] / [-0.00450, 0.00600]
+
+Within Monte Carlo error, though two upper endpoints (ETTh1 @25, ILI @50) sit just outside the 95% spread. Summaries and K4 medians match.
+
+**Invariance.** With the K4F keys removed, both analysis files are byte-identical to 94b7f806.
+
+**Gates** (clean tree; one MPS test deselected for the no-GPU limit):
+```
+PICK G1 PASS  312 passed, 4 skipped, 1 deselected in 93.37s (0:01:33)
+PICK G2 PASS  127 rows re-scored, worst gap 3.3e-08
+PICK G3 PASS  test access only through committed preregs; ledger and log append-only; locked files unchanged (lock 94968c62720211c0 in commit 7504b33e, anchored on origin/main)
+PICK G4 PASS  item makes no claims
+PICK G5 PASS  item runs no search
+PICK G6 PASS  critic accepted
+```
+
+**Caveats** (no violations):
+- The 2 ILI rows log git hash `1a9ee9bb...-dirty`, caused by the untracked `leaguetst/search/fresh.py`. Training does not import it, so values are unaffected; worth an ISSUES row.
+- G2 covers only 2 of the 6 new rows, so I re-scored all 6.
+
+Files:
+- /private/tmp/claude-501/-Users-diyap-Desktop-LeagueTST-Designing-Long-Horizon-Forecasting-Transformers-via-Competitive-Reinforcement-Learning/8b66cc36-cb21-4f57-a661-f00106d84044/scratchpad/verify_K4F/report_ETTh1.md
+- /private/tmp/claude-501/-Users-diyap-Desktop-LeagueTST-Designing-Long-Horizon-Forecasting-Transformers-via-Competitive-Reinforcement-Learning/8b66cc36-cb21-4f57-a661-f00106d84044/scratchpad/verify_K4F/rescore_ETTh1.json
+- /private/tmp/claude-501/-Users-diyap-Desktop-LeagueTST-Designing-Long-Horizon-Forecasting-Transformers-via-Competitive-Reinforcement-Learning/8b66cc36-cb21-4f57-a661-f00106d84044/scratchpad/verify_K4F/report_ILI.md
+- /private/tmp/claude-501/-Users-diyap-Desktop-LeagueTST-Designing-Long-Horizon-Forecasting-Transformers-via-Competitive-Reinforcement-Learning/8b66cc36-cb21-4f57-a661-f00106d84044/scratchpad/verify_K4F/rescore_ILI.json
+
+VERDICT: PASS (both tables re-score exactly; no Holm rejection on either table, so no difference shown; all PICK gates pass)

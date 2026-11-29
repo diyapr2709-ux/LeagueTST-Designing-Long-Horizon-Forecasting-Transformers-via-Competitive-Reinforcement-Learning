@@ -16,6 +16,15 @@ Updated by every loop iteration. Newest first.
 * K4F: ETTh1 batch 3 done (2 new picks, 4 ledger rows, committed 1a9ee9b),
   registered analysis written, verifier re-score running. ILI search on seed 9.
 * scripts/revin_twin_test.py: A23's secondary test, from the saved test runs only.
+* K4 fallback done (A33): qwen_re, base Qwen2.5-1.5B as RE's mutation step, 10
+  search seeds per table on the Mac (mixed backend: search on MPS). Verifier
+  re-score PASS (results/verify/K4F/), critic ACCEPT (docs/verdicts/K4F.md): no
+  difference from RE shown at budgets 25, 50 and 100 on either table (no Holm
+  rejection; every paired interval over search seeds contains 0). Low power: the
+  test detects only large differences, and at budget 25 the shared initial
+  population dominates. A negative RQ1 result, not a failed fallback; no
+  BLOCKED.md. K4F wall times include the 23:48 to 01:52 hibernation and stay out
+  of cost tables.
 
 ## 2026-11-28
 
