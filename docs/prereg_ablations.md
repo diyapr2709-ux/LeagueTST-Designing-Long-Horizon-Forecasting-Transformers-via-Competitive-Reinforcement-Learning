@@ -1328,3 +1328,123 @@ differ, the report and the results files govern.
    arm counts the second seed a run saw (reseed AUC 1.264 there, 1.379 in "arms"). The
    registered values are the file's "arms" and "tests"; report.py never reads
    "summary", and the report says so.
+
+### AB3 addendum 7 (2026-11-29, exploratory, disclosure only, after the pilot's outputs and the critic's review were read)
+
+Status: disclosure only. Written after results/ablations/LLM-repair.json (computed once by
+scripts/ablations/repair_analysis.py on eccb602f, committed in 30917e5e) and its rendering in
+docs/ablations.md had been read, after a critic's review of both to the NeurIPS standard, and after an
+independent verifier's recomputation of the file from the raw records (every value agreed except the
+one field in (f)). It changes no analysis, value, reference or threshold: repair_analysis.py (sha256
+36438cc1c7d7f604b3d611536beb9f9a2be9fe9e70d8357ed008632e5c3e7f8c, addendum 6), the manipulation
+check (0.002 nats per token over the last 5 updates, 8 of 10 policies), the references (AB3's steps30,
+ABL_P_ref_mps, random_revin_on) and LLM-repair.json stay as committed. What changes is the wording of
+the report (repair_section in scripts/ablations/report.py): a reading block, arm definitions that say
+when no tied group occurred, addendum 6's mean |A| beside the registered script's, the split of |A| by
+waste, the number of policies behind each per-step median, and the count of the paired intervals. Every
+value it shows comes from LLM-repair.json, except addendum 6's mean |A| and the split by waste, which
+report.py reads from the pilot's committed training.jsonl only when LLM-repair.json names that file
+with the same sha256. The values quoted below are as report.py renders them in docs/ablations.md
+(section "Repaired GRPO on the Mac") or as read from the named records; where they differ, the report
+and the results files govern.
+
+(a) Git hashes and environment. Each job records runner.git_hash() when it starts. R0's 30 run records
+carry cdcebdfe (addendum 5's commit, on which the queue started; results/logs/repair_queue_status.txt,
+"QUEUE_START ... git cdcebdfe"). R1's and R2's 60 run records and 20 training records carry c5f3d84a:
+HEAD moved while the queue ran (addendum 6 and the critic's fixes, c3e326f0 to c5f3d84a, were committed
+13:23 to 13:34 ET on 28 Nov, while R0 ran; R1 started 14:56 ET). AB3's steps30 run and training records
+carry 0929d26f. The pilot's import set was determined by importing llm_mps_repaired.py (with plateau.py,
+which llm_mps.py imports lazily) and listing every module loaded from the repository:
+scripts/ablations/llm_mps_repaired.py, llm_mps.py, plateau.py and common.py, and leaguetst/ (architect,
+eval, models, search and utils modules); its table comes from results/ledger.jsonl (runner.table_rows),
+and the queue script is scripts/ablations/run_repair_queue.sh.
+
+    git diff --stat cdcebdfe c5f3d84a -- scripts/ablations/llm_mps_repaired.py scripts/ablations/llm_mps.py \
+        scripts/ablations/plateau.py scripts/ablations/common.py leaguetst/ \
+        scripts/ablations/run_repair_queue.sh results/ledger.jsonl
+
+prints nothing: no file the pilot imports or reads changed between the two hashes. The 12 files that did
+change (docs, revin_on_reference.py and its outputs, repair_analysis.py, report.py and tests) are not
+imported by the pilot. The same command from 0929d26f to cdcebdfe, without llm_mps_repaired.py and the
+queue script (neither existed at 0929d26f), also prints nothing, so AB3 and the pilot share every other
+imported file and the table.
+The env record of every run and training record (R0, R1, R2, AB3's ABL_G_steps_mps and ABL_P_ref_mps)
+is identical apart from its git hash: backend mps, Apple M4 Pro (MPS), macOS 27.2.1, model revision
+989aa7980e4cf806f80c7fef2b1adb7bc71aa306, torch 2.15.0, transformers 5.24.0, peft 0.22.0, accelerate
+1.16.0, huggingface_hub 2.4.0, numpy 2.5.4, scipy 1.18.1, scikit-learn 1.9.1.
+
+(b) Wall time. From results/logs/repair_queue_status.txt: R0 ran 12:51:38 to 14:56:43 ET on 28 Nov
+(about 2 h), R1 14:56:43 to 01:02:18 (about 10 h), R2 01:02:18 to 05:48:43 on 29 Nov (about 4.8 h):
+about 17 h in all, against the 4.5 h addendum 5 estimated in total (R0 about 50 min, R1 and R2 about
+1 h 45 min each). The likely cause is another MLX job on the same Mac competing for memory (the pilot's
+peak is about 29 GB). The records are consistent with that but do not establish it: the mean seconds
+per ILI search are 249 (R0), 209 (R1) and 121 (R2) against AB3's 92 (LLM-repair.json, diagnostics), and
+the training seconds per policy (training.jsonl) are 1,245 to 5,378 for R1's ten policies and R2's first
+four, against 287 to 295 for R2's last six, close to addendum 5's 305. Wall time affects no value:
+budgets are counted in epochs, seeds are fixed, the scripts read the clock only to log seconds, every
+job exited with rc=0, and repair_analysis.py found every policy trained and every search present.
+
+(c) The skip never acted. No tied group occurred: 0 tied skips in each of the 20 trained policies
+(LLM-repair.json, skipped_tied). R1 is therefore in effect the centered advantage alone (with its
+effective KL weight), R2 that with the exact forward KL, and nothing in the pilot tests DAPO's dynamic
+sampling. Addendum 5's description of R1 as "Dr. GRPO + DAPO dynamic sampling" names the flags that
+were set, not what acted. The report's arm definitions now say "no update on tied groups (none
+occurred)" (R1) and "no tied group occurred" (R2), computed from the file.
+
+(d) The effective-KL ratio is an upper bound. The report used to give R1's and R2's effective beta
+"against AB3's floor of 0.033". AB3 did not log the advantage, so its effective weight is known only to
+be at least 0.033 (addendum 6). The report now says R1's median effective beta (1.573) is up to 48
+times AB3's and R2's (1.421) up to 44 times: a bound, not an estimate. Per step, the median over
+policies runs from 0.162 to 3.528 (R1) and 0.201 to 3.222 (R2) over the steps resting on at least 5
+policies. The weight also swings from step to step, because |A| is bimodal by waste (verifier): updates
+whose group had a repeated or invalid proposal have median |A| 0.196 (R1, 120 updates; R2 0.196, 114),
+and those with none have 0.018 (R1, 162) and 0.020 (R2, 166), so the effective beta is about 11 (R1)
+and 10 (R2) times larger on an update without waste. This is computed by report.py from training.jsonl.
+
+(e) The reading the paper may carry is limited by addendum 6 and the critic. The wording stays
+"exploratory; motivates a registered A31 arm". The policy is the unit (n = 10), and any sentence names
+the confounds above: the centered advantage came with an effective KL weight up to 48 times AB3's, the
+skip never acted, and R0 is an oracle diagnostic. The paper must not say:
+  * that the repairs fix or mitigate the collapse (or any synonym);
+  * that Dr. GRPO or DAPO was tested (the skip never acted, and the centered advantage changed the KL
+    weight as well as the estimator);
+  * that the forward KL helps (the pilot has no R2-vs-R1 paired row, so it says nothing about the KL
+    type, and the KL type was swapped under the inflated weight);
+  * that the repaired policies learned ETTh1 (the ETTh1 reward's change from the first 5 to the last 5
+    steps is about the same in all three trained arms, +0.014, +0.010 and +0.008, the drift AB-L's
+    calibration shows for a model that does not learn; 3 of 10 R1 and 2 of 10 R2 policies moved less
+    than every AB3 policy; moved is not learned);
+  * that R0 "matches the untrained model" without the oracle qualifier (that comparison includes what
+    the RevIN-on restriction buys, and no untrained run restricted to RevIN-on exists; R0's matched
+    reference is RevIN-on random search);
+  * any p value, "significant", or a count of signs (worse for k of n) used as evidence; an interval of
+    the 14 in the paired table that excludes zero is descriptive, not a finding;
+  * any comparison, in text, table or figure, with the RTX arms (ABL_*_local) or the baselines;
+  * anything about RQ1 or RQ3.
+
+(f) A deviation of the registered code from the registered text (found by the verifier). Addendum 6
+defines mean |A| as "per policy, its median over the updates; per arm, the median and range over
+policies". repair_analysis.py (policy_training) takes each policy's mean over its updates instead, then
+the median over policies. The registered script's value in LLM-repair.json is 0.121 (R1) and 0.112
+(R2); by addendum 6's definition it is 0.0257 (policy range 0.0202 to 0.0347) for R1 and 0.0284 (0.0235
+to 0.1102) for R2. The two differ because |A| is bimodal (d). repair_analysis.py is registered by sha256
+and is not changed. The report shows both values, labelled "registered script: median of per-policy
+means" and "addendum 6's definition: median of per-policy medians". No other value is affected: the
+effective beta is computed per update as addendum 6 defines it (beta / |A| per update, the median per
+policy, then the median and range over policies), and mean |A| enters no other value.
+
+(g) Per-step medians resting on few policies (verifier). An episode that has run out of budget logs no
+row, so at step 15 only 7 (AB3), 2 (R1) and 3 (R2) policies logged an update. R2's per-step effective
+beta of 5.05 at step 15 rests on 3 policies. The per-step table now gives the number of policies behind
+each median, and a median resting on fewer than 5 policies is not to be read (the per-step range in (d)
+leaves such steps out).
+
+(h) Other checks (verifier, re-read for this addendum). No policy was stopped by the on-policy check:
+there is no errors.jsonl, and the largest onpolicy_mean in the pilot's training rows is 0.0064, against
+addendum 5's limit of 0.05. The adapter_sha256 in each of R0's 30 records equals the sha256 of
+adapter_model.safetensors in the AB3 steps30 adapter of the same policy (10 of 10;
+results/runs/ABL_G_steps_mps/adapters/, gitignored, on the Mac that trained them), so R0 deployed AB3's
+own 30-step policies.
+
+docs/neurips_checklist.md now lists addendum 5 as "complete 29 Nov; descriptive; critic-reviewed
+(addendum 7)".
