@@ -1309,10 +1309,16 @@ def tied_sentence(arms: dict) -> str:
             f"({by_arm}), so the skip acted on those steps only.")
 
 
+PILOT_WORDING = "exploratory; motivates a future registered GPU arm (a new dated amendment to docs/prereg_E4.md)"
+
+
 def repair_section() -> list[str]:
     import repair_analysis as ra
 
-    lines = [f"### Repaired GRPO on the Mac (AB3 addenda 5 to 7; {ra.WORDING})", ""]
+    # AB3 addendum 8 (29 Nov): "A31" in the registered wording names, on main, an unrelated amendment (docs/PLAN.md A31, 27 Nov: the K7 claims rule and the
+    # test registration), so the report renders the corrected wording; repair_analysis.py (registered by sha256) keeps its constant.
+    wording = PILOT_WORDING
+    lines = [f"### Repaired GRPO on the Mac (AB3 addenda 5 to 8; {wording})", ""]
     d = load("LLM-repair")
     if not d:
         return lines + [f"The pilot (item {ra.ITEM}: R0, R1, R2) is running or its analysis has not been computed: scripts/ablations/repair_analysis.py "
@@ -1322,7 +1328,7 @@ def repair_section() -> list[str]:
     b = d["best_regret_by_revin"]
     raw = pilot_training(d)
     spec = {n: advantage_by_definition(raw, n) for n in ("R1", "R2") if arms[n].get("training")} if raw else {}
-    lines += [f"{ra.WORDING[0].upper()}{ra.WORDING[1:]}. Descriptive only: no test and no p value; nothing here is pooled with or compared to the RTX arms or the baselines. "
+    lines += [f"{wording[0].upper()}{wording[1:]} (the registered text says \"{ra.WORDING}\"; A31 on main is an unrelated amendment, AB3 addendum 8). Descriptive only: no test and no p value; nothing here is pooled with or compared to the RTX arms or the baselines. "
               "The analysis code (scripts/ablations/repair_analysis.py) and this section's tables were committed before any output of the pilot was read (addendum 6); "
               "the reading below, the definitions' note on tied groups, the second mean |A| column, the split of |A| by waste and the per-step policy counts were added "
               "after the outputs and the critic's and verifier's reviews were read (addendum 7), and change no value. "
@@ -1498,10 +1504,14 @@ def repair_section() -> list[str]:
                        "(both arms carry the centered advantage's effective weight, training table), not at AB3's.")
     reading.append(f"Intervals that exclude zero among the {n_intervals} in the paired table are descriptive, not findings: they are unadjusted, there is no test, "
                    "and this reading was written after the outputs were read.")
+    trained = [arms[a]["training"]["policies"] for a in ("R1", "R2") if arms.get(a, {}).get("training")]
+    if trained:
+        reading.append(f"With {min(trained)} training seeds per trained arm on one source table (ETTh1) and one target (ILI), none of these differences can be separated "
+                       "from the luck of the training seeds (addendum 5, \"What this cannot show\").")
     lines += ["Reading (addendum 7, after the critic's review of these outputs; descriptive, no test):", ""]
     lines += [f"* {r}" for r in reading if r] + [""]
     lines += ["Conditions for any sentence of this block to enter the paper (addendum 6): a critic reviews these outputs first; the policy is the unit (n = 10) for every trained arm; "
-              f"the wording is limited to \"{ra.WORDING}\"; and nothing from it is compared with the RTX arms or the baselines. "
+              f"the wording is limited to \"{wording}\" (addendum 8); and nothing from it is compared with the RTX arms or the baselines. "
               "The critic's review is applied in the reading above, and what the paper may not say is listed in AB3 addendum 7.", ""]
     return lines
 
