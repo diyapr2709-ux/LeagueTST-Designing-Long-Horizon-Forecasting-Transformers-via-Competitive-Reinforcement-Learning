@@ -16,6 +16,14 @@ Updated by every loop iteration. Newest first.
 * K4F: ETTh1 batch 3 done (2 new picks, 4 ledger rows, committed 1a9ee9b),
   registered analysis written, verifier re-score running. ILI search on seed 9.
 * scripts/revin_twin_test.py: A23's secondary test, from the saved test runs only.
+* E4 recorded (A25, A30, A26/A29): verifier re-score PASS three times
+  (results/verify/E4/report.md), critic REVISE (rule 6 interval; unequal
+  spreads) then ACCEPT (docs/verdicts/E4.md). Under the interpretation fixed in
+  advance there is no transfer win in either direction and "competitive" is not
+  claimed, also in the worst case. ILI to ETTh1: the league's picks beat the
+  ILI-ranking portfolio at budgets 25 and 50 (Holm over six, seed-paired
+  intervals in docs/REPORT_DRAFT.md) but not warm-started TPE; not a transfer
+  win. Wording limits in docs/verdicts/E4.md. Not equal compute (A6, A12).
 * K4 fallback done (A33): qwen_re, base Qwen2.5-1.5B as RE's mutation step, 10
   search seeds per table on the Mac (mixed backend: search on MPS). Verifier
   re-score PASS (results/verify/K4F/), critic ACCEPT (docs/verdicts/K4F.md): no

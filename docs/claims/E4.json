@@ -59,7 +59,37 @@
     "metric": "auc"
    },
    "claims_win": false,
-   "k7_fallback": true
+   "k7_fallback": true,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [],
+     "comparator": []
+    },
+    "diff": -0.13651026045594206,
+    "p": 0.6420635793642063,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.3083449925752046,
+    "low": -0.9450820158215055,
+    "high": 0.25821710395002656,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.673131122707451
   },
   {
    "name": "ILI T24 grpo_league_from_ETTh1 vs tpe_warm_from_ETTh1 AUC",
@@ -120,7 +150,37 @@
     "metric": "auc"
    },
    "claims_win": false,
-   "k7_fallback": true
+   "k7_fallback": true,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [],
+     "comparator": []
+    },
+    "diff": 1.4957238921976492,
+    "p": 9.99990000099999e-06,
+    "rejected_after_holm": true,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": 1.5279709579741265,
+    "low": 1.012457077961837,
+    "high": 2.0854913895191016,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.00044538551514782145
   },
   {
    "name": "ILI T24 grpo_league_from_ETTh1 vs grpo_none_from_ETTh1 AUC",
@@ -161,7 +221,37 @@
     "metric": "auc"
    },
    "claims_win": false,
-   "k7_fallback": true
+   "k7_fallback": true,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [],
+     "comparator": []
+    },
+    "diff": -0.0905405499268821,
+    "p": 0.802528740609236,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.09054054992688296,
+    "low": -0.6230090445676723,
+    "high": 0.4638876475474818,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.8038815005660466
   },
   {
    "name": "ILI T24 grpo_league_from_ETTh1 vs grpo_uniform_from_ETTh1 AUC",
@@ -180,7 +270,12 @@
     "baseline": "grpo_uniform_from_ETTh1",
     "metric": "auc"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "p": 1.0,
+    "rejected_after_holm": false,
+    "win": false
+   }
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs portfolio_from_ILI fresh @25",
@@ -241,7 +336,39 @@
     "metric": "fresh@25",
     "pick_item": "PICK"
    },
-   "claims_win": true
+   "claims_win": true,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": -0.047338494192329605,
+    "p": 2.999970000299997e-05,
+    "rejected_after_holm": true,
+    "win": true
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.05441796763948947,
+    "low": -0.07596773523983766,
+    "high": -0.030666132637459747,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.0012890219434076326
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs portfolio_from_ILI fresh @50",
@@ -302,7 +429,39 @@
     "metric": "fresh@50",
     "pick_item": "PICK"
    },
-   "claims_win": true
+   "claims_win": true,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": -0.0487692668162234,
+    "p": 1.999980000199998e-05,
+    "rejected_after_holm": true,
+    "win": true
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.056158319569649916,
+    "low": -0.07736077502282937,
+    "high": -0.03219493718844025,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.0010567478573751585
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs tpe_warm_from_ILI fresh @25",
@@ -363,7 +522,39 @@
     "metric": "fresh@25",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": 0.028045388116082703,
+    "p": 0.002689973100268997,
+    "rejected_after_holm": true,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": 0.019096477002233204,
+    "low": -0.0053131383177626645,
+    "high": 0.04643138605743122,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.1298191803268479
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs tpe_warm_from_ILI fresh @50",
@@ -424,7 +615,39 @@
     "metric": "fresh@50",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": 0.030079203946391964,
+    "p": 0.0024999750002499977,
+    "rejected_after_holm": true,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": 0.017108179748583273,
+    "low": -0.00997239934492682,
+    "high": 0.04591548534133197,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.10113942373025353
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs grpo_none_from_ILI fresh @25",
@@ -465,7 +688,41 @@
     "metric": "fresh@25",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": [
+      8
+     ]
+    },
+    "diff": -0.012863820941437343,
+    "p": 0.5270627205611725,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.021451018017735878,
+    "low": -0.05246192354739349,
+    "high": 0.011324628466141764,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.23823914127600615
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs grpo_none_from_ILI fresh @50",
@@ -506,7 +763,41 @@
     "metric": "fresh@50",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": [
+      8
+     ]
+    },
+    "diff": 0.000932093480951135,
+    "p": 0.9508432743726861,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9
+    ],
+    "mean_diff": -0.007325888986619256,
+    "low": -0.04008672126238118,
+    "high": 0.026121576352348488,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.6828629735273611
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs grpo_uniform_from_ILI fresh @25",
@@ -542,7 +833,34 @@
     "metric": "fresh@25",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": 0.010124050173162757,
+    "p": 0.6343656343656343,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "mean_diff": -0.009191968093528891,
+    "low": -0.05157312014002793,
+    "high": 0.03339823203871162,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.8998452210329672
   },
   {
    "name": "ETTh1 T336 grpo_league_from_ILI vs grpo_uniform_from_ILI fresh @50",
@@ -578,7 +896,34 @@
     "metric": "fresh@50",
     "pick_item": "PICK"
    },
-   "claims_win": false
+   "claims_win": false,
+   "worst_case": {
+    "failed_or_retried": {
+     "test": [
+      9
+     ],
+     "comparator": []
+    },
+    "diff": 0.029962203903221685,
+    "p": 0.1734931734931735,
+    "rejected_after_holm": false,
+    "win": false
+   },
+   "paired_interval": {
+    "seeds": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "mean_diff": 0.01313413241472201,
+    "low": -0.02025606209972768,
+    "high": 0.05202472235007662,
+    "resamples": 4000,
+    "rng_seed": 0
+   },
+   "welch_p": 0.1708236672055469
   }
  ]
 }

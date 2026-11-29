@@ -15,10 +15,10 @@ analysis scripts derive from it. Do not edit by hand.
 | E1 | ILI | 24 | 2023 | 2368 | 0.1951 | 0.2368 | 21.0 | 11.6 | 4.09 |
 | E3b | ETTh1 | 336 | 3001 | 64 | 1.0610 | 1.1032 | 28.4 | 22.2 | 1.21 |
 | E3b | ILI | 24 | 3001 | 64 | 0.2090 | 0.2305 | 19.5 | 9.7 | 0.12 |
-| PICK | ETTh1 | 336 | 4001 | 303 | 1.0655 | 1.0930 | 29.3 | 24.1 | 7.04 |
-| PICK | ETTh1 | 336 | 4002 | 303 | 1.0573 | 1.0984 | 28.1 | 21.8 | 6.65 |
-| PICK | ILI | 24 | 4001 | 218 | 0.2029 | 0.2277 | 22.9 | 13.9 | 0.47 |
-| PICK | ILI | 24 | 4002 | 218 | 0.1955 | 0.2240 | 24.1 | 14.8 | 0.61 |
+| PICK | ETTh1 | 336 | 4001 | 305 | 1.0655 | 1.0932 | 29.3 | 24.1 | 7.45 |
+| PICK | ETTh1 | 336 | 4002 | 305 | 1.0573 | 1.0985 | 28.1 | 21.8 | 7.04 |
+| PICK | ILI | 24 | 4001 | 219 | 0.2029 | 0.2277 | 22.8 | 13.8 | 0.48 |
+| PICK | ILI | 24 | 4002 | 219 | 0.1955 | 0.2239 | 24.2 | 14.8 | 0.61 |
 
 ## Seed spread of table entries
 
@@ -117,7 +117,7 @@ Regret of the incumbent in pooled seed-SD units, scored on the seeds the search 
 | grpo_none_from_ILI | 10 | 5.23 [3.51, 6.89] | 4.78 [3.03, 6.49] | 3.75 [2.15, 5.40] | 2.73 [1.54, 4.29] | 4.04 |
 | portfolio_from_ILI | 30 | 7.40 [7.32, 7.48] | 7.35 [7.23, 7.48] | 7.21 [7.12, 7.31] | 3.91 [3.58, 4.30] | 5.94 |
 
-No claims from this table: incumbents are scored in-sample; see the pick reseeds.
+No in-table claims from this table (in-sample, A18); the ETTh1-target E4 tests are scored on fresh-seed picks at budgets 25 and 50 (A25) in docs/claims/E4.json.
 
 ## E4 ILI_T24
 
@@ -131,40 +131,87 @@ Regret of the incumbent, scored on the seeds the search never saw, in pooled see
 | grpo_none_from_ETTh1 | 10 | 3.65 [3.31, 3.97] | 3.19 [2.79, 3.62] | 3.41 [3.09, 3.77] | 2.93 [2.33, 3.52] | 3.23 |
 | portfolio_from_ETTh1 | 30 | 3.88 [3.66, 4.10] | 2.65 [2.36, 2.97] | 3.29 [2.90, 3.69] | 3.67 [3.30, 4.02] | 3.28 |
 
+K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; RQ1 is stated for the table only and tested on the pick reseeds.
+
+## K4F ETTh1_T336
+
+K4 fallback (A33), in-table and descriptive; mixed backend: search on MPS.
+
+2368 configs, 74 architectures, pooled seed SD 0.0132; 50 configs lie within one SD of the best multi-seed mean.
+Regret of the incumbent in pooled seed-SD units, scored on the seeds the search never saw where the incumbent has them and in-sample otherwise (held-out share per budget in summary.json): mean over search seeds with a 95% bootstrap interval. Budgets in full-run equivalents of 30 epochs. AUC is the mean regret over budgets 1 to 100.
+
+| method | seeds | @10 | @25 | @50 | @100 | AUC |
+|---|---|---|---|---|---|---|
+| qwen_re | 10 | 1.64 [1.27, 2.04] | 1.45 [1.02, 1.96] | 1.21 [0.93, 1.49] | 1.29 [1.05, 1.53] | 1.50 |
+
+No claims from this table: incumbents are scored in-sample; see the pick reseeds.
+
+## K4F ILI_T24
+
+K4 fallback (A33), in-table and descriptive; mixed backend: search on MPS.
+
+2368 configs, 74 architectures, pooled seed SD 0.009787; 59 configs lie within one SD of the best multi-seed mean.
+Regret of the incumbent, scored on the seeds the search never saw, in pooled seed-SD units: mean over search seeds with a 95% bootstrap interval. Budgets in full-run equivalents of 30 epochs. AUC is the mean regret over budgets 1 to 100.
+
+| method | seeds | @10 | @25 | @50 | @100 | AUC |
+|---|---|---|---|---|---|---|
+| qwen_re | 10 | 1.87 [1.32, 2.55] | 1.48 [1.09, 1.91] | 0.89 [0.63, 1.21] | 0.66 [0.49, 0.84] | 1.12 |
+
+K7 failed on this table (results/e3b): comparisons are recorded, but no in-table win is claimed; RQ1 is stated for the table only and tested on the pick reseeds.
+
 ## Recorded comparisons: E3
 
-| comparison | family | seeds a / b | p | claimed win | note |
-|---|---|---|---|---|---|
-| ILI T24 re vs random @25 | E3 vs random | 30 / 30 | 0.7605 | no | K7 fallback: table only |
-| ILI T24 re vs random @50 | E3 vs random | 30 / 30 | 0.8021 | no | K7 fallback: table only |
-| ILI T24 tpe vs random @25 | E3 vs random | 30 / 30 | 0.1019 | no | K7 fallback: table only |
-| ILI T24 tpe vs random @50 | E3 vs random | 30 / 30 | 0.0011 | no | K7 fallback: table only |
-| ILI T24 asha vs random @25 | E3 vs random | 30 / 30 | 0.8038 | no | K7 fallback: table only |
-| ILI T24 asha vs random @50 | E3 vs random | 30 / 30 | 0.3801 | no | K7 fallback: table only |
-| ILI T24 epochk vs random @25 | E3 vs random | 30 / 30 | 0.2646 | no | K7 fallback: table only |
-| ILI T24 epochk vs random @50 | E3 vs random | 30 / 30 | 0.8711 | no | K7 fallback: table only |
-| ILI T24 referee vs random @25 | E3 vs random | 30 / 30 | 0.5347 | no | K7 fallback: table only |
-| ILI T24 referee vs random @50 | E3 vs random | 30 / 30 | 0.0352 | no | K7 fallback: table only |
-| ILI T24 pg vs random @25 | E3 vs random | 30 / 30 | 0.0333 | no | K7 fallback: table only |
-| ILI T24 pg vs random @50 | E3 vs random | 30 / 30 | 0.2864 | no | K7 fallback: table only |
-| ILI T24 pg_league vs random @25 | E3 vs random | 30 / 30 | 0.1054 | no | K7 fallback: table only |
-| ILI T24 pg_league vs random @50 | E3 vs random | 30 / 30 | 0.7618 | no | K7 fallback: table only |
-| ILI T24 pg_uniform_rivals vs random @25 | E3 vs random | 30 / 30 | 0.0231 | no | K7 fallback: table only |
-| ILI T24 pg_uniform_rivals vs random @50 | E3 vs random | 30 / 30 | 0.4583 | no | K7 fallback: table only |
-| ILI T24 pg_league_charged vs random @25 | E3 vs random | 30 / 30 | 0.0860 | no | K7 fallback: table only |
-| ILI T24 pg_league_charged vs random @50 | E3 vs random | 30 / 30 | 0.3718 | no | K7 fallback: table only |
-| ILI T24 qwen_prompted vs random @25 | E3 vs random | 10 / 30 | 0.0487 | no | K7 fallback: table only |
-| ILI T24 qwen_prompted vs random @50 | E3 vs random | 10 / 30 | 0.5356 | no | K7 fallback: table only |
-| ILI T24 qwen_prompted vs tpe @25 | E3 vs random | 10 / 30 | 0.0015 | no | K7 fallback: table only |
-| ILI T24 qwen_prompted vs tpe @50 | E3 vs random | 10 / 30 | 0.0084 | no | K7 fallback: table only |
+p is the registered permutation test (primary). For E4, beside it: the A26/A29 worst case (the registered sensitivity analysis), and two descriptive columns: the mean difference a minus b paired by search seed with a 95% bootstrap interval (seed as block; it uses only the seeds both arms ran, 0 to 9 on 10-against-30 rows, so it estimates a different quantity from p and Welch) and Welch's p for unequal variances.
+
+| comparison | family | seeds a / b | p | claimed win | paired diff [95%] | Welch p | worst-case p (win) | note |
+|---|---|---|---|---|---|---|---|---|
+| ILI T24 re vs random @25 | E3 vs random | 30 / 30 | 0.7605 | no |  |  |  | K7 fallback: table only |
+| ILI T24 re vs random @50 | E3 vs random | 30 / 30 | 0.8021 | no |  |  |  | K7 fallback: table only |
+| ILI T24 tpe vs random @25 | E3 vs random | 30 / 30 | 0.1019 | no |  |  |  | K7 fallback: table only |
+| ILI T24 tpe vs random @50 | E3 vs random | 30 / 30 | 0.0011 | no |  |  |  | K7 fallback: table only |
+| ILI T24 asha vs random @25 | E3 vs random | 30 / 30 | 0.8038 | no |  |  |  | K7 fallback: table only |
+| ILI T24 asha vs random @50 | E3 vs random | 30 / 30 | 0.3801 | no |  |  |  | K7 fallback: table only |
+| ILI T24 epochk vs random @25 | E3 vs random | 30 / 30 | 0.2646 | no |  |  |  | K7 fallback: table only |
+| ILI T24 epochk vs random @50 | E3 vs random | 30 / 30 | 0.8711 | no |  |  |  | K7 fallback: table only |
+| ILI T24 referee vs random @25 | E3 vs random | 30 / 30 | 0.5347 | no |  |  |  | K7 fallback: table only |
+| ILI T24 referee vs random @50 | E3 vs random | 30 / 30 | 0.0352 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg vs random @25 | E3 vs random | 30 / 30 | 0.0333 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg vs random @50 | E3 vs random | 30 / 30 | 0.2864 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_league vs random @25 | E3 vs random | 30 / 30 | 0.1054 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_league vs random @50 | E3 vs random | 30 / 30 | 0.7618 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_uniform_rivals vs random @25 | E3 vs random | 30 / 30 | 0.0231 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_uniform_rivals vs random @50 | E3 vs random | 30 / 30 | 0.4583 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_league_charged vs random @25 | E3 vs random | 30 / 30 | 0.0860 | no |  |  |  | K7 fallback: table only |
+| ILI T24 pg_league_charged vs random @50 | E3 vs random | 30 / 30 | 0.3718 | no |  |  |  | K7 fallback: table only |
+| ILI T24 qwen_prompted vs random @25 | E3 vs random | 10 / 30 | 0.0487 | no |  |  |  | K7 fallback: table only |
+| ILI T24 qwen_prompted vs random @50 | E3 vs random | 10 / 30 | 0.5356 | no |  |  |  | K7 fallback: table only |
+| ILI T24 qwen_prompted vs tpe @25 | E3 vs random | 10 / 30 | 0.0015 | no |  |  |  | K7 fallback: table only |
+| ILI T24 qwen_prompted vs tpe @50 | E3 vs random | 10 / 30 | 0.0084 | no |  |  |  | K7 fallback: table only |
 
 ## Recorded comparisons: E4
 
-| comparison | family | seeds a / b | p | claimed win | note |
-|---|---|---|---|---|---|
-| ILI T24 grpo_league_from_ETTh1 vs portfolio_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.6421 | no |  |
-| ILI T24 grpo_league_from_ETTh1 vs tpe_warm_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.0000 | no |  |
-| ILI T24 grpo_league_from_ETTh1 vs grpo_none_from_ETTh1 AUC | E4 family 2 league | 10 / 10 | 0.8025 | no |  |
+p is the registered permutation test (primary). For E4, beside it: the A26/A29 worst case (the registered sensitivity analysis), and two descriptive columns: the mean difference a minus b paired by search seed with a 95% bootstrap interval (seed as block; it uses only the seeds both arms ran, 0 to 9 on 10-against-30 rows, so it estimates a different quantity from p and Welch) and Welch's p for unequal variances.
+
+| comparison | family | seeds a / b | p | claimed win | paired diff [95%] | Welch p | worst-case p (win) | note |
+|---|---|---|---|---|---|---|---|---|
+| ILI T24 grpo_league_from_ETTh1 vs portfolio_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.6421 | no | -0.3083 [-0.9451, +0.2582] (10 pairs) | 0.6731 | 0.6421 (no) | K7 fallback: table only |
+| ILI T24 grpo_league_from_ETTh1 vs tpe_warm_from_ETTh1 AUC | E4 family 1 transfer | 10 / 30 | 0.0000 | no | +1.5280 [+1.0125, +2.0855] (10 pairs) | 0.0004 | 0.0000 (no) | K7 fallback: table only |
+| ILI T24 grpo_league_from_ETTh1 vs grpo_none_from_ETTh1 AUC | E4 family 2 league | 10 / 10 | 0.8025 | no | -0.0905 [-0.6230, +0.4639] (10 pairs) | 0.8039 | 0.8025 (no) | K7 fallback: table only |
+| ILI T24 grpo_league_from_ETTh1 vs grpo_uniform_from_ETTh1 AUC | E4 family 2 league | 0 / 0 | 1.0000 | no |  |  |  | not run: p 1 in Holm (A30) |
+| ETTh1 T336 grpo_league_from_ILI vs portfolio_from_ILI fresh @25 | E4 family 1 transfer | 10 / 30 | 0.0000 | yes | -0.0544 [-0.0760, -0.0307] (10 pairs) | 0.0013 | 0.0000 (yes) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs portfolio_from_ILI fresh @50 | E4 family 1 transfer | 10 / 30 | 0.0000 | yes | -0.0562 [-0.0774, -0.0322] (10 pairs) | 0.0011 | 0.0000 (yes) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs tpe_warm_from_ILI fresh @25 | E4 family 1 transfer | 10 / 30 | 0.0128 | no | +0.0191 [-0.0053, +0.0464] (10 pairs) | 0.1298 | 0.0027 (no) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs tpe_warm_from_ILI fresh @50 | E4 family 1 transfer | 10 / 30 | 0.0100 | no | +0.0171 [-0.0100, +0.0459] (10 pairs) | 0.1011 | 0.0025 (no) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs grpo_none_from_ILI fresh @25 | E4 family 2 league | 10 / 10 | 0.2573 | no | -0.0215 [-0.0525, +0.0113] (10 pairs) | 0.2382 | 0.5271 (no) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs grpo_none_from_ILI fresh @50 | E4 family 2 league | 10 / 10 | 0.6873 | no | -0.0073 [-0.0401, +0.0261] (10 pairs) | 0.6829 | 0.9508 (no) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs grpo_uniform_from_ILI fresh @25 | E4 family 2 league | 10 / 5 | 0.9234 | no | -0.0092 [-0.0516, +0.0334] (5 pairs) | 0.8998 | 0.6344 (no) | fresh-seed picks, mixed backend (A25, A32) |
+| ETTh1 T336 grpo_league_from_ILI vs grpo_uniform_from_ILI fresh @50 | E4 family 2 league | 10 / 5 | 0.2771 | no | +0.0131 [-0.0203, +0.0520] (5 pairs) | 0.1708 | 0.1735 (no) | fresh-seed picks, mixed backend (A25, A32) |
+
+Registered interpretation (docs/prereg_E4.md): a transfer win needs the league policy to beat both the portfolio and warm-started TPE after Holm; "competitive" needs it to beat both none and uniform rivals. A test that was not run is not a win.
+- ETTh1 as deployment target: transfer win: no (worst case: no); competitive: no (worst case: no).
+- ILI as deployment target: transfer win: no (worst case: no); competitive: no (worst case: no).
+- Cost: budgets count target-table epochs only; the policy's source-table training is not charged to the budget (A12) and is reported separately as cost (A6). This is not an equal-compute comparison.
+- Mixed backend (A32): ETTh1 bridge, MPS minus Modal over 40 pairs of 20 configs (0 RevIN-on, 20 RevIN-off; 17 single-layer): -0.00003 [-0.00012, +0.00008] validation MSE, largest gap 0.00080 (results/picks/mps_bridge.json).
 
 ## Pick reseeds: ETTh1 T=336 (fresh seeds 4001, 4002)
 
@@ -182,6 +229,7 @@ Validation MSE of each method's incumbent on fresh seeds: median, then mean with
 | pg_league_charged | 1.0868; 1.0883 [1.0835, 1.0932] (n 30) | 1.0813; 1.0858 [1.0815, 1.0903] (n 30) | 1.0868; 1.0864 [1.0828, 1.0901] (n 30) |
 | referee | 1.0846; 1.0901 [1.0837, 1.0969] (n 30) | 1.0927; 1.0921 [1.0869, 1.0972] (n 30) | 1.0873; 1.0876 [1.0834, 1.0921] (n 30) |
 | pg | 1.0798; 1.0849 [1.0805, 1.0895] (n 30) | 1.0815; 1.0869 [1.0814, 1.0927] (n 30) | 1.0875; 1.0870 [1.0824, 1.0918] (n 30) |
+| qwen_re (mixed backend: search on MPS) | 1.0864; 1.0881 [1.0803, 1.0962] (n 10) | 1.0883; 1.0926 [1.0836, 1.1018] (n 10) | 1.0883; 1.0915 [1.0844, 1.0997] (n 10) |
 | asha | 1.0874; 1.0882 [1.0837, 1.0925] (n 30) | 1.0833; 1.0860 [1.0821, 1.0899] (n 30) | 1.0897; 1.0879 [1.0840, 1.0919] (n 30) |
 | tpe_warm_from_ILI | 1.0940; 1.0924 [1.0881, 1.0968] (n 30) | 1.0851; 1.0883 [1.0833, 1.0936] (n 30) | 1.0925; 1.0925 [1.0876, 1.0975] (n 30) |
 | portfolio_from_ILI | 1.1679; 1.1684 [1.1671, 1.1698] (n 30) | 1.1665; 1.1674 [1.1659, 1.1690] (n 30) | 1.1123; 1.1184 [1.1133, 1.1242] (n 30) |
@@ -191,6 +239,13 @@ Validation MSE of each method's incumbent on fresh seeds: median, then mean with
 
 Comparisons against random search: 42, rejected after Holm: grpo_none_from_ILI vs random @25, portfolio_from_ILI vs random @100, portfolio_from_ILI vs random @25, portfolio_from_ILI vs random @50.
 
+K4 fallback (A33; mixed backend: search on MPS), qwen_re against re, its own family (Holm over 3): qwen_re vs re @100 p 0.5620, qwen_re vs re @25 p 0.7499, qwen_re vs re @50 p 0.5112; rejected after Holm: none.
+- qwen_re minus re @100 (mixed backend: search on MPS), paired by search seed (10 seeds): +0.0006 [-0.0084, +0.0106]
+- qwen_re minus re @25 (mixed backend: search on MPS), paired by search seed (10 seeds): +0.0003 [-0.0049, +0.0050]
+- qwen_re minus re @50 (mixed backend: search on MPS), paired by search seed (10 seeds): +0.0062 [-0.0018, +0.0172]
+
+Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran on the Mac (MPS). Bridge, MPS minus Modal on 40 retrained pairs: -0.00003 [-0.00012, +0.00008] validation MSE, -0.002 seed SD (results/picks/mps_bridge.json).
+
 ## Pick reseeds: ILI T=24 (fresh seeds 4001, 4002)
 
 Validation MSE of each method's incumbent on fresh seeds: median, then mean with its 95% interval.
@@ -198,6 +253,7 @@ Validation MSE of each method's incumbent on fresh seeds: median, then mean with
 | method | @25 | @50 | @100 |
 |---|---|---|---|
 | pg_league | 0.2243; 0.2236 [0.2196, 0.2276] (n 30) | 0.2184; 0.2192 [0.2164, 0.2224] (n 30) | 0.2187; 0.2194 [0.2175, 0.2213] (n 30) |
+| qwen_re (mixed backend: search on MPS) | 0.2204; 0.2204 [0.2165, 0.2245] (n 10) | 0.2204; 0.2195 [0.2160, 0.2225] (n 10) | 0.2192; 0.2185 [0.2144, 0.2224] (n 10) |
 | pg_league_charged | 0.2227; 0.2231 [0.2201, 0.2262] (n 30) | 0.2186; 0.2216 [0.2184, 0.2251] (n 30) | 0.2193; 0.2212 [0.2183, 0.2245] (n 30) |
 | pg_uniform_rivals | 0.2237; 0.2251 [0.2223, 0.2281] (n 30) | 0.2201; 0.2210 [0.2187, 0.2233] (n 30) | 0.2195; 0.2218 [0.2187, 0.2250] (n 30) |
 | re | 0.2203; 0.2227 [0.2194, 0.2262] (n 30) | 0.2209; 0.2222 [0.2190, 0.2257] (n 30) | 0.2195; 0.2207 [0.2182, 0.2233] (n 30) |
@@ -214,6 +270,13 @@ Validation MSE of each method's incumbent on fresh seeds: median, then mean with
 | grpo_none_from_ETTh1 | 0.2377; 0.2390 [0.2327, 0.2449] (n 10) | 0.2374; 0.2382 [0.2330, 0.2432] (n 10) | n/a |
 
 Comparisons against random search: 40, rejected after Holm: grpo_league_from_ETTh1 vs random @25, grpo_league_from_ETTh1 vs random @50, grpo_none_from_ETTh1 vs random @25, grpo_none_from_ETTh1 vs random @50, portfolio_from_ETTh1 vs random @100, portfolio_from_ETTh1 vs random @25, portfolio_from_ETTh1 vs random @50.
+
+K4 fallback (A33; mixed backend: search on MPS), qwen_re against re, its own family (Holm over 3): qwen_re vs re @100 p 0.4057, qwen_re vs re @25 p 0.5009, qwen_re vs re @50 p 0.4045; rejected after Holm: none.
+- qwen_re minus re @100 (mixed backend: search on MPS), paired by search seed (10 seeds): +0.0007 [-0.0042, +0.0058]
+- qwen_re minus re @25 (mixed backend: search on MPS), paired by search seed (10 seeds): +0.0020 [-0.0026, +0.0067]
+- qwen_re minus re @50 (mixed backend: search on MPS), paired by search seed (10 seeds): -0.0019 [-0.0078, +0.0033]
+
+Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran on the Mac (MPS). Bridge, MPS minus Modal on 40 retrained pairs: +0.00080 [-0.00167, +0.00313] validation MSE, +0.082 seed SD (results/picks/mps_bridge.json).
 
 ## E5: does the referee's ranking hold on the architect's proposals
 
@@ -239,25 +302,27 @@ Kendall tau (referee vs true table mean) on proposals, and the difference agains
 
 ## E6: final training, validation MSE by arm (test split not opened)
 
-| dataset | T | arm | seeds | val MSE mean | SD |
-|---|---|---|---|---|---|
-| ETTh1 | 96 | patchtst42 | 10 | 0.6761 | 0.0024 |
-| ETTh1 | 96 | table_best | 10 | 0.6828 | 0.0028 |
-| ETTh1 | 96 | table_best_revin_on | 10 | 0.6826 | 0.0026 |
-| ETTh1 | 192 | patchtst42 | 10 | 0.9218 | 0.0022 |
-| ETTh1 | 192 | table_best | 10 | 0.8958 | 0.0059 |
-| ETTh1 | 192 | table_best_revin_on | 10 | 0.9248 | 0.0019 |
-| ETTh1 | 336 | patchtst42 | 10 | 1.1651 | 0.0050 |
-| ETTh1 | 336 | table_best | 10 | 1.0747 | 0.0089 |
-| ETTh1 | 336 | table_best_revin_on | 10 | 1.1629 | 0.0034 |
-| ETTh1 | 720 | patchtst42 | 10 | 1.4425 | 0.0099 |
-| ETTh1 | 720 | table_best | 10 | 1.2044 | 0.0097 |
-| ETTh1 | 720 | table_best_revin_on | 10 | 1.4317 | 0.0059 |
-| ILI | 24 | patchtst42 | 10 | 0.2190 | 0.0164 |
-| ILI | 24 | table_best | 10 | 0.2115 | 0.0111 |
-| ILI | 36 | patchtst42 | 10 | 0.2136 | 0.0133 |
-| ILI | 36 | table_best | 10 | 0.1901 | 0.0038 |
-| ILI | 48 | patchtst42 | 10 | 0.2127 | 0.0098 |
-| ILI | 48 | table_best | 10 | 0.1861 | 0.0080 |
-| ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 |
-| ILI | 60 | table_best | 10 | 0.2080 | 0.0069 |
+Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best value in epochs 1 to 30 (A23), means over seeds.
+
+| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |
+|---|---|---|---|---|---|---|---|
+| ETTh1 | 96 | patchtst42 | 10 | 0.6761 | 0.0024 | 0.6776 | 0.6774 |
+| ETTh1 | 96 | table_best | 10 | 0.6828 | 0.0028 | 0.6866 | 0.6862 |
+| ETTh1 | 96 | table_best_revin_on | 10 | 0.6826 | 0.0026 | 0.6842 | 0.6839 |
+| ETTh1 | 192 | patchtst42 | 10 | 0.9218 | 0.0022 | 0.9224 | 0.9222 |
+| ETTh1 | 192 | table_best | 10 | 0.8958 | 0.0059 | 0.8995 | 0.8987 |
+| ETTh1 | 192 | table_best_revin_on | 10 | 0.9248 | 0.0019 | 0.9257 | 0.9256 |
+| ETTh1 | 336 | patchtst42 | 10 | 1.1651 | 0.0050 | 1.1734 | 1.1651 |
+| ETTh1 | 336 | table_best | 10 | 1.0747 | 0.0089 | 1.0794 | 1.0753 |
+| ETTh1 | 336 | table_best_revin_on | 10 | 1.1629 | 0.0034 | 1.1637 | 1.1630 |
+| ETTh1 | 720 | patchtst42 | 10 | 1.4425 | 0.0099 | 1.4814 | 1.4425 |
+| ETTh1 | 720 | table_best | 10 | 1.2044 | 0.0097 | 1.2095 | 1.2051 |
+| ETTh1 | 720 | table_best_revin_on | 10 | 1.4317 | 0.0059 | 1.4436 | 1.4317 |
+| ILI | 24 | patchtst42 | 10 | 0.2190 | 0.0164 | 0.2961 | 0.2190 |
+| ILI | 24 | table_best | 10 | 0.2115 | 0.0111 | 0.2367 | 0.2129 |
+| ILI | 36 | patchtst42 | 10 | 0.2136 | 0.0133 | 0.2810 | 0.2136 |
+| ILI | 36 | table_best | 10 | 0.1901 | 0.0038 | 0.2133 | 0.1919 |
+| ILI | 48 | patchtst42 | 10 | 0.2127 | 0.0098 | 0.2902 | 0.2127 |
+| ILI | 48 | table_best | 10 | 0.1861 | 0.0080 | 0.2087 | 0.1882 |
+| ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 | 0.2861 | 0.2274 |
+| ILI | 60 | table_best | 10 | 0.2080 | 0.0069 | 0.2377 | 0.2083 |
