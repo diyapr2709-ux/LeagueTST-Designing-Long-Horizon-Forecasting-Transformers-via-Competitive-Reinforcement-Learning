@@ -8,6 +8,7 @@ the same decoding. Arms:
     league2     version 2 (leaguetst.architect.league2): relabelled episodes, unseen decoding,
                 strength-weighted rivals in the reward, constant-scale rank advantages
     none2       version 2 without rivals
+    norelabel2  version 2 without the relabelling (the source table as is; addendum 1)
     league_e4   E4's league arm re-run with E4's frozen code (leaguetst.architect.llm), as registered in
                 docs/prereg_E4.md, on the same hardware as version 2
     prompted    qwen_prompted_v2: the base model, E4's prompt, unseen decoding, no training
@@ -20,18 +21,19 @@ scripts/e5_referee.py read all of results/search/).
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 from leaguetst.architect import runner
 from leaguetst.architect.runner import HORIZON, MODEL, REVISION
+from leaguetst.utils.githash import checked_git_hash
 
 ITEM = "E4b"
-V2_ARMS = ("league2", "none2")
+V2_ARMS = ("league2", "none2", "norelabel2")
 E4_ARM = "league_e4"
 ARMS = (*V2_ARMS, E4_ARM)
 PROMPTED = "qwen_prompted_v2"
-RIVALS = {"league2": "strength", "none2": "none"}
+RIVALS = {"league2": "strength", "none2": "none", "norelabel2": "strength"}
+RELABEL = {"league2": True, "none2": True, "norelabel2": False}
 V2_EPISODE_BUDGET = 1500  # 50 full-run equivalents per training episode (version 2)
 E4_EPISODE_BUDGET = 3000  # E4's 100
 DEPLOY_BUDGET = 3000  # 100 full-run equivalents, as E4
@@ -39,8 +41,8 @@ STEPS = 60
 
 
 def git_hash() -> str:
-    """The commit behind a record. A cluster copy without .git passes it in LEAGUETST_GIT_HASH (rule 7)."""
-    return os.environ.get("LEAGUETST_GIT_HASH") or runner.git_hash()
+    """The commit behind every E4b record (rule 7), checked (leaguetst.utils.githash; runner.git_hash is E4's, frozen)."""
+    return checked_git_hash(runner.ROOT, ("leaguetst", "scripts"))
 
 
 def other(dataset: str) -> str:
@@ -82,7 +84,7 @@ def target_plan(target: str, arms: list[str], seeds: list[int], prompted: bool, 
                             "constrained": True})
             else:
                 job.update({"code": "v2", "episode_budget": episode_budget or V2_EPISODE_BUDGET, "rivals": RIVALS[arm],
-                            "n_rivals": 4, "relabel": True, "group": 8, "temperature": 1.0})
+                            "n_rivals": 4, "relabel": RELABEL[arm], "group": 8, "temperature": 1.0})
             train_jobs.append(job)
             search_jobs.append({**common, "rows": rows_target, "dataset": target, "horizon": HORIZON[target],
                                 "budget": deploy_budget, "method": method_name(arm, source), "seeds": [s],

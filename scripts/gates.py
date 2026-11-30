@@ -123,6 +123,8 @@ def g4(item: str) -> tuple[bool, str]:
     if not claims:
         return False, "claims file holds no comparisons"
     problems, p_values, tables, picks = [], {}, {}, {}
+    if item == "E4b":
+        problems += e4b_registered_set(claims)
     for claim in claims:
         source = claim.get("source")
         if not source:
@@ -161,6 +163,12 @@ def g4(item: str) -> tuple[bool, str]:
                     continue
                 p_values[claim["name"]] = paired_permutation_test(a, b)["p"]
                 claim["_diff"] = float(np.mean(a) - np.mean(b))
+                if claim.get("claims_win"):
+                    # E4b's registered win also needs the paired interval below 0 (D12): recomputed, not read.
+                    from leaguetst.eval.paired import paired_bootstrap
+
+                    if paired_bootstrap(a, b)["high"] >= 0:
+                        problems.append(f"{claim['name']}: claimed win but the recomputed paired interval reaches 0")
                 continue
             if is_fresh_metric(metric):
                 pick_key = (source.get("pick_item", "PICK"), key[1], key[2])
@@ -196,6 +204,29 @@ def g4(item: str) -> tuple[bool, str]:
     not_run = sum(bool(c.get("not_run")) for c in claims)
     counted = f"{len(claims) - not_run} comparisons recomputed from source" + (f", {not_run} not run (p 1 in Holm)" if not_run else "")
     return (not problems), ("; ".join(problems[:5]) if problems else f"{counted}; {wins} claimed wins hold after Holm within each family")
+
+
+def e4b_registered_set(claims: list[dict]) -> list[str]:
+    """E4b (critic B1): exactly the registered claims, in their registered families and seeds, so Holm runs over the
+    registered family sizes whatever ran."""
+    from leaguetst.search import e4b_registry
+
+    registration = e4b_registry.load(ROOT / "docs" / "e4b_registration.json")
+    expected = {c["name"]: c for c in registration["claims"]}
+    found = {c["name"]: c for c in claims}
+    problems = []
+    if len(found) != len(claims):
+        problems.append("a claim name appears twice")
+    if set(found) != set(expected):
+        problems.append(f"claims differ from docs/e4b_registration.json: missing {sorted(set(expected) - set(found))[:3]}, "
+                        f"extra {sorted(set(found) - set(expected))[:3]}")
+    for name in set(found) & set(expected):
+        if found[name].get("family") != expected[name]["family"] or found[name]["source"].get("seeds") != expected[name]["seeds"]:
+            problems.append(f"{name}: family or registered seeds differ from docs/e4b_registration.json")
+    for family, size in registration["families"].items():
+        if sum(c.get("family") == family for c in claims) != size:
+            problems.append(f"{family}: {sum(c.get('family') == family for c in claims)} claims, registered {size}")
+    return problems
 
 
 def g5(item: str) -> tuple[bool, str]:

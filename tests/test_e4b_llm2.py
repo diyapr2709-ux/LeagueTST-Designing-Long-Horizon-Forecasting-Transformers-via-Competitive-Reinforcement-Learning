@@ -76,6 +76,13 @@ def test_train_and_deploy_on_cpu(tok, rows, tmp_path):
         if row["rivals"]:
             assert all(c in seen for c, _ in row["rival_ids"])
     assert any(row["rivals"] > 0 for row in log)
+    # N2: the instance-norm map alternates between kept and swapped from one episode to the next.
+    swaps = {}
+    for row in log:
+        swaps[row["episode"]] = row["relabelling"]["instance_norm"]["False"] == "True"
+    ordered = [swaps[e] for e in sorted(swaps)]
+    assert all(x != y for x, y in zip(ordered, ordered[1:]))
+    assert all("rivals_corr" in row for row in log)
     # The LoRA weights move: gradients reach them and the policy drifts from the base model after the first update.
     assert all(row["grad_norm"] > 0 for row in log) and max(row["kl"] for row in log[1:]) > 0
     json.dumps(record)  # the record is serialisable as the driver writes it

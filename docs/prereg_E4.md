@@ -356,3 +356,17 @@ that launches or skips J3, which must come before the A26 cut-off
   one A25 and A30 registered on 24 Nov; no choice was made after the preview.
 * Most of these picks were trained on the Mac in pick batch 2 (A32), so the
   report labels these comparisons "mixed backend" with the bridge offset.
+
+## Note, 30 Nov 2026: docs/e4_rerun.sha256 brought up to date (no change to the registered analysis)
+
+The E4b verifier (30 Nov, item D15) found two entries of docs/e4_rerun.sha256 that no longer matched: scripts/replay.py
+and scripts/picks.py, changed by the registered amendments A31 and A33 and the 29 Nov note above, after the E4 launch.
+The file now holds their current digests, so `shasum -a 256 -c docs/e4_rerun.sha256` passes again. The digests at the
+E4 launch were:
+
+```
+scripts/replay.py: f4b5a16f9077a98e04729f73010e4a8f11da85ed97ff68bedd34f205380c2eaa
+scripts/picks.py: f2145f0c6fcb0331954d9e5a9c5c084ae3df7a0cce4353112bb662d98e484f46
+```
+
+The other eight entries are unchanged and still match. E4's code, claims and verdict are unchanged.

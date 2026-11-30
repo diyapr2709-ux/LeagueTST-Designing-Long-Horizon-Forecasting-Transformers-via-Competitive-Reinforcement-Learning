@@ -179,3 +179,137 @@ configs, pooled seed-SD units).
 
 Code digests at registration: docs/e4b.sha256 (checked with `shasum -a 256 -c docs/e4b.sha256`); it also
 lists E4's frozen files, unchanged.
+
+## Addendum 1, 30 Nov 2026, after the critic's REVISE and the verifier's FAIL on 809c84e2, before any E4b run
+
+Still no E4b GPU job has run. Where this addendum and the text above differ, this addendum holds; the text above
+is kept as written. E4b was designed after E4's result was known. It is the third attempt at RQ1 (E4, K4F,
+E4b), and no correction is made across attempts; every E4b sentence in the report says so.
+
+### Registration file and interim looks (critic B1, B2; verifier D6)
+
+* docs/e4b_registration.json (built by leaguetst/search/e4b_registry.py; a test checks the two agree) is the
+  registration: every arm with its runs folder and search seeds, the 14 registered tests with their families and
+  seeds, 20 descriptive comparisons, and the two deadlines. scripts/e4b_analysis.py takes no seed argument and
+  reads only this file.
+* analyze always writes every registered test. A target, arm or test without enough runs is recorded as not run
+  and enters Holm at p 1, so the primary family is always 8 tests and the attribution family 6. Gate G4 refuses a
+  claims file whose test names, families, registered seeds or family sizes differ from the registration.
+* No interim look: collect (the step that lists picks for training) and analyze refuse to run while any
+  registered E4b run has neither finished nor failed, until 2 Dec 08:00 ET; analyze also refuses while a
+  registered run's picks lack PICK_E4B seeds, until 2 Dec 14:00 ET. After a deadline, what is missing counts
+  as missing in the worst case.
+* The registration file changes only by a dated addendum and never after the first E4b deployment record exists;
+  no arm, seed or test is added after that. The cut rule below is applied, if at all, before the full launch.
+
+### Arms (critic's main recommendation, B5)
+
+* New arm norelabel2: version 2's code with the relabelling switched off (the source table as is), strength
+  rivals, search seeds 0 to 9 per direction. Registered prediction: norelabel2 keeps the source table's
+  instance-norm value on the target and is worse than league2 and than qwen_prompted_v2. league2 against
+  norelabel2 per target joins the attribution family (now 6 tests). If norelabel2 shows no negative transfer
+  (its paired difference against qwen_prompted_v2 is not above 0, or its instance-norm-on share is not on the
+  source's side of qwen_prompted_v2's), the diagnosis's first hypothesis is refuted for that target and the
+  report says so.
+* No league. llm2.py keeps no snapshots: version 2's "rivals" are the policy's own earlier proposals in the
+  episode. A true snapshot league (rivals proposed by frozen earlier adapters) was considered and not added: with
+  norelabel2 the plan is already near the cut line (below), and a snapshot arm at 10 seeds per direction would
+  add about 200 SU and slower steps, untested one day before the deadline. So version 2 has no league, the arm
+  name league2 is only a label, and E4b makes no "league" or "competitive" claim. A league2 against none2
+  rejection may only be worded: "adding four strength-weighted earlier configs to the rank pool changed the picks".
+* The advantage scale of league2 and none2 is now the same for the group-against-group part (wins are divided by
+  the group size less one, not the pool size less one), so the two differ only by the rivals' wins (verifier's
+  note). Rivals cannot reorder a group's proposals, only change their spacing; training logs the correlation of
+  the advantages with and without rivals and whether the spacing changed beyond a rescaling (D10).
+* Relabelling is balanced: the instance-norm map alternates between kept and swapped from one episode to the
+  next, from a random start per policy (N2); each policy's share of swapped episodes is reported.
+
+### Tests and wording (B3, B4, B6, B7, N1 to N10)
+
+* B3: the line "Version 2 repairs E4's transfer failure" is withdrawn. Allowed instead, per target and only if
+  league2 beats league_e4 there: "Version 2 did not show E4's negative transfer on <target>", in the same
+  sentence as league2 against qwen_prompted_v2 on that target. This contrast is expected to reject even if version
+  2 only returns to the untrained model's behaviour, so it is not evidence that RL helps.
+* B4: a rejection on ILI alone is "a rejection on the robustness table". The word "win" and any RQ1 sentence need
+  ETTh1 (A11).
+* B6: power (results/e4b/power.json, scripts/e4b_analysis.py power, rendered by report.py) is now simulated for the
+  registered test: the exact two-sided sign-flip test at the first Holm level, 20 pairs at 0.05/8 (primary) and 10
+  pairs at 0.05/6 (attribution), with paired-difference SDs from all 30 E3 pairs (random, RE, TPE) and from E4's
+  league deployments on seeds 0 to 9. Registered: E4b cannot detect a difference of the size that separates random
+  search, RE and TPE on this endpoint; a non-rejection against RE or TPE is expected whatever the method's merit and
+  is not evidence of equivalence. Random search's paired difference against the same comparator on the same seeds
+  is printed beside every primary test.
+* B7: the mechanism prediction compares league2's instance-norm-on share of lookups with qwen_prompted_v2's
+  (paired by seed): higher on ILI, lower on ETTh1. Also per policy, descriptive: the instance-norm-on share of the
+  first group of 8 (empty prompt), against the instance-norm label its last training episode favoured. Deployment
+  records now log every group's proposals.
+* N1: the diagnosis's five items are hypotheses; docs/E4b_diagnosis.md now states the ceiling (no method has beaten
+  random search on fresh-seed picks) and the two observations against its account.
+* N3: per arm, the share of lookups whose instance-norm twin or a dropout sibling was already evaluated.
+* N4: beside each test, the Wilcoxon signed-rank p and the number of negative pairs (descriptive).
+* N5: random search and ASHA (seeds 0 to 19) are descriptive rows. RE and TPE were chosen as primary comparators
+  after their E3 and pick values were known.
+* N6: each comparison carries the source-training epochs per policy of both arms.
+* N7: cut order, applied only before the full launch from the smoke's timings: none2, then norelabel2, then
+  league_e4 seeds 10 to 19 (that test then registers seeds 0 to 9 by a dated addendum). league2 and
+  qwen_prompted_v2 never go below 20 seeds; if they do not fit at 20, E4b is not run.
+* N9: every PICK_E4B training runs on one device type, a 1g.5gb MIG slice of an A100 (one process per slice, through
+  zrun --gpu mig --array); analysis.json lists the devices behind PICK_E4B and the report flags more than one.
+* N10: the diagnosis says rivals in E4's baseline left the expected update approximately unchanged.
+* The worst case follows the registered rule (D5): every registered seed keeps its real value where the arm has
+  one; a seed the arm under test lacks, failed or retried takes the worst value observed in either arm over all
+  their seeds, and such a seed of the comparator the best. A policy whose training started twice (a relaunch after
+  a lost job, seen in starts.jsonl, which every job now appends to) is retried (A29, D7). K-E4b-2 is computed: on-
+  policy stops per arm and target, at most 2.
+* Gate G4 recomputes, for E4b, the paired values, p, Holm within the registered families and, for a claimed win,
+  the paired interval (D12).
+
+### Provenance (verifier D1 to D4)
+
+* The git hash in every record is checked (leaguetst/utils/githash.py): HEAD plus -dirty inside a checkout, or
+  LEAGUETST_GIT_HASH on a copy without .git, which must be a 40-character commit and must equal HEAD when there is
+  one; anything else stops the job. scripts/run_local.py uses the same check. runner.git_hash (E4's, frozen) is not
+  used by E4b.
+* scripts/collect_runs.py --no-download requires --source (local records are never labelled as a Modal volume).
+* scripts/e4b_run.py requires --backend (no default).
+* E4-arm records get the host and Slurm job id in the wrapper (llm2.run_job), llm.py unchanged.
+
+### Never use in the report (critic's list)
+
+"repairs" or "fixes" E4; "transfer win"; "the league helps", "competitive", "self-play"; "designs" or "learns to
+design" forecasters or transformers; "transfers architecture knowledge"; "matches", "equals" or "as good as" RE or
+TPE; "E4 failed because"; "RL helps" without "under version 2's decoding" and a per-target scope; any ILI-only
+"win"; "equal compute"; "RQ1 is answered positively" from E4b alone; any attribution to relabelling, rank
+advantages or rivals separately unless its own registered test rejects; anything implying E4b replaces E4.
+
+### Compute on Zaratan, replacing the table above (verifier D8, D9; run-manager measurements of 30 Nov)
+
+Measured by the run-manager (/Users/diyap/leaguetst_zaratan/README.md): a task's start costs about 35 to 55 s; Qwen
+loads from the offline cache in 3 to 20 s; PatchTST/42 at T=336 on ETTh1 takes 3.99 s per epoch on a 1g.5gb MIG slice
+(about 0.17 SU per run) and on ILI 0.38 s (about 0.015 SU per run). Policy jobs: 2 processes per A100, at most 15 s
+per GRPO step assumed (checked by the smoke), loading counted per process: training (60 x 15 s + 20 s) / 2 = 460 s,
+deployment (90 s + 20 s) / 2 = 55 s, about 6.9 SU per policy; the E4 arm's steps also score 32 rivals (+20%), about
+8.1 SU; a prompted search (90 s + 20 s) / 2, about 0.7 SU. A batch waits for its slower job (the E4 arm is paired
+with league2), so 10% is added. Pick reseeds run on MIG slices: at most the bound in results/e4b/power.json
+(picks_bound: the existing distinct picks of registered runs plus two per registered E4b run, times two seeds).
+
+| item | count | SU |
+|---|---|---|
+| league2 | 40 policies | 276 |
+| league_e4 | 40 policies | 324 |
+| none2 | 20 policies | 138 |
+| norelabel2 | 20 policies | 138 |
+| qwen_prompted_v2 | 40 searches | 28 |
+| pairing overhead (10%) | | 90 |
+| task starts | about 12 A100 tasks at 45 s | 7 |
+| smoke | 2 A100 tasks, every arm at 3 steps | 48 |
+| pick reseeds | at most 556 ETTh1 and 520 ILI trainings on MIG slices | 103 |
+| total | | 1,152 |
+
+* zrun commits each queued task's time limit times its rate against the 1,400 SU cap, so jobs go in waves: the
+  smoke; then seeds 0 to 9 of every arm on both targets; then seeds 10 to 19 once the first wave's commitment has
+  turned into actual use; then the picks. Each task's time limit is 1.5 times its projection from the smoke.
+* The cut rule of the text above stands with the order of N7: if the projection from the smoke's measured timings
+  exceeds 1,300 SU, cut in that order before the full launch and record it in a dated addendum.
+
+Code digests: docs/e4b.sha256, regenerated for this addendum.

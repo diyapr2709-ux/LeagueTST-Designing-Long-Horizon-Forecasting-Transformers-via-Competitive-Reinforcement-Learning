@@ -14,8 +14,8 @@ Outputs, under --root (default results/e4b):
     smoke/...                               the smoke run (not used by the analysis)
 
 Examples:
-    python scripts/e4b_run.py smoke --target ILI
-    python scripts/e4b_run.py run --target ILI --seeds 0-9 --arms league2,league_e4,none2 --prompted
+    python scripts/e4b_run.py smoke --target ILI --backend zaratan
+    python scripts/e4b_run.py run --target ILI --seeds 0-4 --arms league2,league_e4,none2,norelabel2 --prompted --backend zaratan
 """
 
 from __future__ import annotations
@@ -85,7 +85,7 @@ def main() -> int:
     parser.add_argument("--prompted", action="store_true", help="also run qwen_prompted_v2 at each seed")
     parser.add_argument("--per-gpu", type=int, default=2)
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--backend", default="zaratan")
+    parser.add_argument("--backend", required=True, help="where this runs, recorded in every job (Zaratan: zaratan)")
     parser.add_argument("--root", default=str(ROOT / "results" / "e4b"))
     args = parser.parse_args()
     check_gpu(args.per_gpu, args.device)
@@ -99,6 +99,9 @@ def main() -> int:
         seeds = parse_seeds(args.seeds)
         plan = build(args, seeds, [a for a in args.arms.split(",") if a], args.prompted, root)
         out = root / "search" / plan["name"] / f"s{seeds[0]}-{seeds[-1]}"
+    out.mkdir(parents=True, exist_ok=True)
+    for job in plan["train_jobs"] + plan["search_jobs"]:
+        job["starts_log"] = str(out / "starts.jsonl")  # a policy trained twice shows up as retried (A29, D7)
     print(f"{args.command} {args.target}: {len(plan['train_jobs'])} training and {len(plan['search_jobs'])} search jobs, "
           f"git {plan['search_jobs'][0]['git_hash']}, output {out}", flush=True)
     runner.run_plan(plan, out, execute)

@@ -43,9 +43,11 @@ def main() -> int:
     parser.add_argument("--with-checkpoints", action="store_true")
     parser.add_argument("--no-download", action="store_true", help="use records already in results/runs")
     parser.add_argument("--ledger", default=str(ROOT / "results" / "ledger.jsonl"))
-    parser.add_argument("--source", help="source label for runs not made on Modal (E4b: zaratan:<folder>); with "
-                                         "--no-download only")
+    parser.add_argument("--source", help="where local records were made (E4b: zaratan:<folder>); required with "
+                                         "--no-download, whose records were never on a Modal volume")
     args = parser.parse_args()
+    if args.no_download and not args.source:
+        parser.error("--no-download needs --source: local records must not be labelled as a Modal volume")
     if args.source and not args.no_download:
         parser.error("--source labels local records; use it with --no-download")
 

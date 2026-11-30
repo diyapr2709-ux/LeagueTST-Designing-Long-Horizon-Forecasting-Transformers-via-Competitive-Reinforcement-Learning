@@ -332,3 +332,24 @@ the NumPy re-scorer.
   regenerates the ignored budget logs (summaries and docs/claims/E4.json byte-identical). E4's architect code
   still matches docs/e4_rerun.sha256. G4 and G5 for E4b fail, as they must before any run.
 * No em dashes or TODO markers in the new files.
+
+## E4b addendum 1 (2026-11-30, after the critic's and verifier's review, before any E4b run)
+
+### First pass
+
+* New and changed tests: the committed registration equals its builder; a target without runs keeps the
+  families of 8 and 6 and Holm over them; the interim-look guard; the worst case against the registered rule
+  computed by hand; retried policies (starts.jsonl) and K-E4b-2 stops; missing picks after the deadline;
+  checked git hashes; required --backend and --source; host stamping of E4 records; equal advantage scale with
+  and without rivals; the fixed instance-norm swap; logged groups; alternating swaps in the CPU GRPO run.
+* Full suite: 352 passed, 4 skipped.
+
+### Second pass
+
+* Full suite: 352 passed, 4 skipped. scripts/e4b_diagnosis.py and scripts/e4b_analysis.py power regenerate
+  their outputs byte for byte; analyze and collect refuse on the real repository (no E4b run yet).
+
+### Third pass
+
+* scripts/gates.py --item E4: all six gates pass (G1: 352 passed, 4 skipped). docs/e4b.sha256 and
+  docs/e4_rerun.sha256 both check. No em dashes or TODO markers in the changed files.

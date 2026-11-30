@@ -420,3 +420,7 @@ The report writes no test number beside a search method's name.
 * Backend (owner's decision, 30 Nov): every E4b GPU job runs on Zaratan (Slurm account msai635-class, A100,
   cap 1.4 kSU), through the run-manager's zrun; nothing on Modal or the Mac's MPS. E4b's GPU work starts only
   after an independent verifier and critic have reviewed the registration.
+* A34 addendum 1, 30 Nov, after the critic's REVISE and the verifier's FAIL, before any E4b run: docs/prereg_E4b.md
+  addendum 1. The registration moves to docs/e4b_registration.json (fixed families of 8 and 6, no interim look), a
+  norelabel2 arm tests the diagnosis's first hypothesis, version 2 is declared to have no league, the power is
+  simulated, the worst case follows the registered rule, and provenance is checked. Plan about 1,150 SU of 1,400 on Zaratan, submitted in waves.

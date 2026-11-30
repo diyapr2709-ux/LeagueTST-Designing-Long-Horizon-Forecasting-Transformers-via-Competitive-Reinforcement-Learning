@@ -34,6 +34,7 @@ TRAINING = {"ETTh1": ROOT / "results/runs/E4/soumitra_ILI_T24/training.jsonl",
             "ILI": ROOT / "results/runs/E4/soumitra_ETTh1_T336/training.jsonl"}
 ABLATIONS = ("ABL_G_steps30_local", "ABL_G_ref_local", "ABL_G_steps120_local", "ABL_G_beta0_local", "ABL_G_beta01_local")
 HORIZON = {"ETTh1": 336, "ILI": 24}
+WINDOW = 8  # steps compared per episode (D11)
 
 
 def read_jsonl(path: Path) -> list[dict]:
@@ -43,15 +44,23 @@ def read_jsonl(path: Path) -> list[dict]:
 def training_stats(records: list[dict]) -> dict[str, Any]:
     """D1, D2, D4, D6 for one arm: RL budget, group signal, KL, improvement over episodes."""
     logs = [s for r in records for s in r["log"]]
-    by_episode_reward, by_episode_best = defaultdict(list), defaultdict(list)
+    # D11: compare episodes at matched positions, the first WINDOW logged steps of episode 1 against the first WINDOW
+    # steps of the policy's last episode with that many, because the 60-step cut truncates the last episode and an
+    # episode's early steps see a short history.
+    first_reward, last_reward, first_best, last_best = [], [], [], []
     for r in records:
-        for e in sorted({s["episode"] for s in r["log"]}):
-            steps = [s for s in r["log"] if s["episode"] == e and s["reward_mean"] is not None]
-            if steps:
-                by_episode_reward[e].append(float(np.mean([s["reward_mean"] for s in steps])))
-                by_episode_best[e].append(float(steps[-1]["best_in_history"]))
-    complete = [e for e in sorted(by_episode_reward) if len(by_episode_reward[e]) == len(records)]
-    first, last = complete[0], complete[-1]
+        episodes = defaultdict(list)
+        for s in r["log"]:
+            if s["reward_mean"] is not None:
+                episodes[s["episode"]].append(s)
+        full = [e for e in sorted(episodes) if len(episodes[e]) >= WINDOW]
+        if len(full) < 2:
+            continue
+        a, b = episodes[full[0]][:WINDOW], episodes[full[-1]][:WINDOW]
+        first_reward.append(float(np.mean([s["reward_mean"] for s in a])))
+        last_reward.append(float(np.mean([s["reward_mean"] for s in b])))
+        first_best.append(float(a[-1]["best_in_history"]))
+        last_best.append(float(b[-1]["best_in_history"]))
     return {
         "policies": len(records), "steps_registered": int(records[0]["job"]["steps"]),
         "updates_per_policy": float(np.mean([len(r["log"]) for r in records])),
@@ -69,12 +78,12 @@ def training_stats(records: list[dict]) -> dict[str, Any]:
         "kl_first10": float(np.mean([np.mean([s["kl"] for s in r["log"][:10]]) for r in records])),
         "kl_last10": float(np.mean([np.mean([s["kl"] for s in r["log"][-10:]]) for r in records])),
         "kl_max": float(max(s["kl"] for s in logs)),
-        "complete_episodes": complete,
-        "reward_first_episode": float(np.mean(by_episode_reward[first])),
-        "reward_last_episode": float(np.mean(by_episode_reward[last])),
-        "reward_gain_by_policy": [float(b - a) for a, b in zip(by_episode_reward[first], by_episode_reward[last])],
-        "best_first_episode": float(np.mean(by_episode_best[first])),
-        "best_last_episode": float(np.mean(by_episode_best[last])),
+        "policies_with_two_full_windows": len(first_reward),
+        "reward_first_episode": float(np.mean(first_reward)),
+        "reward_last_episode": float(np.mean(last_reward)),
+        "reward_gain_by_policy": [float(b - a) for a, b in zip(first_reward, last_reward)],
+        "best_first_episode": float(np.mean(first_best)),
+        "best_last_episode": float(np.mean(last_best)),
     }
 
 
@@ -262,6 +271,21 @@ def compute() -> dict[str, Any]:
             for method, entry in summary["methods"].items():
                 result["in_table_auc"][d][f"{item}:{method}"] = entry["auc_sd"]
     result["tokens"] = decision_tokens()
+    tests = better = worse = 0
+    worse_methods = set()
+    for d in HORIZON:
+        analysis = json.loads((ROOT / "results/picks" / f"{d}_T{HORIZON[d]}_analysis.json").read_text())
+        for name, entry in analysis["vs_random"].items():
+            method, budget = name.split(" vs random @")
+            tests += 1
+            if entry["significant_after_holm"]:
+                lower = analysis["methods"][method][budget]["mean"] < analysis["methods"]["random"][budget]["mean"]
+                better += lower
+                worse += not lower
+                if not lower:
+                    worse_methods.add(method)
+    result["ceiling"] = {"tests": tests, "better_than_random": better, "worse_than_random": worse,
+                         "worse_methods": sorted(worse_methods)}
     result["sigma"] = {dset: t.seed_sd() for dset, t in tables.items()}
     result["onpolicy_mean_max"] = float(max(s["onpolicy_mean"] for path in TRAINING.values() for r in read_jsonl(path)
                                             for s in r["log"] if s.get("onpolicy_mean") is not None))
@@ -327,7 +351,18 @@ def render(d: dict[str, Any]) -> str:
         "Folder names: results/runs/E4/soumitra_ILI_T24/training.jsonl holds the policies trained on ETTh1 (deployed on",
         "ILI), and soumitra_ETTh1_T336 the policies trained on ILI.",
         "",
-        "## Summary",
+        "## Summary: hypotheses, not established causes",
+        "",
+        "The five items below are hypotheses from E4's logs, chosen after E4's result was known; E4b tests the first one",
+        "directly (the norelabel2 arm) and the others only as part of a bundle. Two limits come first.",
+        "",
+        f"- Ceiling: on fresh-seed picks no method has beaten random search. In the registered pick reseeds, "
+        f"{d['ceiling']['better_than_random']} of {d['ceiling']['tests']} tests against random search reject in favour of the "
+        f"method after Holm, and {d['ceiling']['worse_than_random']} reject against it ({', '.join(d['ceiling']['worse_methods'])}; "
+        "results/picks/*_analysis.json), so even a repaired GRPO has little room to show an advantage on this endpoint.",
+        "- Two observations cut against the account below: the trained policies repeated evaluated configs more often than "
+        "the untrained model (D7), so the floor penalty did not stop repeats; and D3 is measured on the untrained model's "
+        "lookups, not on the trained policies' groups, which E4 did not log.",
         "",
         "1. The RL worked on the source table and learned the wrong thing for the target. Trained policies put their",
         "   lookups on the source table's preferred instance-norm value and architectures, which the target table ranks",
@@ -344,9 +379,9 @@ def render(d: dict[str, Any]) -> str:
         f"{f(e_src['league']['steps_with_waste_share'])} (ETTh1) and {f(i_src['league']['steps_with_waste_share'])} (ILI) of league "
         "updates had at least one, whose floor reward shrinks the spread of the valid proposals' advantages to a median "
         f"{f(fl['ETTh1']['compression_one_wasted'])} (ETTh1) and {f(fl['ILI']['compression_one_wasted'])} (ILI) of its size without it.",
-        "4. The league could not matter: rivals entered only the group mean and standard deviation, which leaves the "
-        "expected update unchanged when each reward depends only on its own proposal (Gao et al. 2026, below); "
-        "league and no-league training curves and deployments do not differ.",
+        "4. The league could hardly matter: rivals entered only the group mean and standard deviation, which leaves the "
+        "expected update approximately unchanged when each reward depends only on its own proposal (exactly for the mean, "
+        "Gao et al. 2026, below); league and no-league training curves and deployments do not differ.",
         "5. No implementation bug was found in the reward sign, advantage, sampling, masking, KL or LoRA update. "
         "Zero-variance groups were rare and the policies did move, so more steps or a larger group are not supported "
         "by the evidence; the AB-G arms show more training made transfer worse.",
@@ -424,10 +459,11 @@ def render(d: dict[str, Any]) -> str:
         f"{f(i_src['league']['rivals_in_baseline_share'])} (ILI-trained) of league updates (every step but the first of an",
         "episode). They were configs the same episode had evaluated, drawn by a past snapshot's probability, and they",
         "entered only the mean and standard deviation of the advantage. When a proposal's reward depends only on",
-        "itself, a baseline built from other rewards changes variance but not the expected update (Gao et al. 2026), so",
-        "the league could change at most the step size. The data agree:",
+        "itself, subtracting a mean of other rewards lowers variance without changing the expected update (Gao et al.",
+        "2026). E4 also divided by a standard deviation that includes the group's own rewards, so for E4 this holds only",
+        "approximately: the league could change little beyond the step size. The data agree:",
         "",
-        "| policies trained on | arm | mean reward, first episode | last complete episode | episode-best MSE, first episode | last complete episode |",
+        "| policies trained on | arm | mean reward, first 8 steps of episode 1 | first 8 steps of the last episode with 8 | best MSE after 8 steps, episode 1 | last episode with 8 |",
         "|---|---|---|---|---|---|",
     ]
     for source, arms in tr.items():
@@ -440,14 +476,15 @@ def render(d: dict[str, Any]) -> str:
         "",
         "## D6. Did the policy improve on its own table",
         "",
-        "Yes on the mean, not on the best: the mean reward of proposals rose from the first to the last complete",
-        "episode for every arm of the D5 table, while the best MSE an episode found moved by at most "
+        "On the mean, not on the best (compared over the first 8 steps of each episode, because the 60-step cut",
+        "truncates the last episode and early steps see a short history): the mean reward of proposals rose from the",
+        "first to the last such episode for every arm of the D5 table, while the best MSE after 8 steps moved by at most "
         f"{f(max(best_moves))} pooled seed SD, in both directions. The training objective",
         "(mean -log MSE of proposals) and the endpoint (the incumbent, a minimum) disagree; learned black-box optimisers",
         "trained on observed improvement over the best so far beat those trained on the sum of observed values",
         "(Chen et al. 2017). AB-G arms trained on ETTh1 longer or with another KL weight:",
         "",
-        "| AB-G arm | updates per policy | mean reward, first episode | last complete episode | episode best, first | last |",
+        "| AB-G arm | updates per policy | mean reward, first 8 steps of episode 1 | last episode with 8 | best after 8 steps, episode 1 | last |",
         "|---|---|---|---|---|---|",
     ]
     for item, s in ab.items():

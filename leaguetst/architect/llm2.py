@@ -141,11 +141,15 @@ def train(job: dict[str, Any], loaded=None) -> dict[str, Any]:
     norm = float(cache.max_len)
 
     episode, mapping_info, oracle, history = 0, {}, None, {}
+    # Balanced relabelling (prereg_E4b.md addendum 1, N2): the instance-norm map alternates between kept and
+    # swapped from a random start, so no policy sees one side favoured in most episodes.
+    swap_start = int(rng.integers(2)) if relabel else 0
 
     def start_episode():
         nonlocal episode, mapping_info, oracle, history
         episode += 1
-        mapping = relabelling(space, rng) if relabel else {c: c for c in space.ids}
+        swap = (episode + swap_start) % 2 == 0
+        mapping = relabelling(space, rng, swap_instance_norm=swap) if relabel else {c: c for c in space.ids}
         mapping_info = describe_relabelling(mapping, space)
         oracle = Oracle(relabel_table(table, mapping), int(job["episode_budget"]), seed * 1000 + episode, noise)
         history = {}
@@ -205,7 +209,7 @@ def train(job: dict[str, Any], loaded=None) -> dict[str, Any]:
             "reward_mean": float(np.mean(valid)) if valid else None, "reward_sd": float(np.std(valid)) if valid else None,
             "invalid": log.invalid, "duplicates": log.duplicates, "distinct": len({c for c in cids if c}),
             "rivals": len(rivals), "rival_reward_mean": float(np.mean([r for _, r in rivals])) if rivals else None,
-            "rivals_changed": info["rivals_changed"], "zero_variance": info["zero_variance"],
+            "rivals_changed": info["rivals_changed"], "rivals_corr": info["rivals_corr"], "zero_variance": info["zero_variance"],
             "advantages": [round(float(a), 6) for a in info["advantages"]],
             "proposals": [[c, (round(math.exp(-r), 8) if r is not None else None)] for c, r in zip(cids, rewards)],
             "rival_ids": [[c, round(math.exp(-r), 8)] for c, r in rivals],
@@ -251,7 +255,7 @@ def search(job: dict[str, Any], loaded=None) -> list[dict[str, Any]]:
         results.append({"method": job["method"], "seed": seed, "spent": oracle.spent, "lookups": len(oracle.charged),
                         "trace": oracle.trace, "charges": [list(c) for c in oracle.charges], "steps": log.steps,
                         "proposals": log.proposals, "invalid": log.invalid, "duplicates": log.duplicates,
-                        "reasons": log.reasons, "seconds": time.time() - start, "gpu": device_name(device),
+                        "reasons": log.reasons, "groups": log.groups, "seconds": time.time() - start, "gpu": device_name(device),
                         "noise_sd": float(job.get("noise_sd", 0.0)), "code": "v2"})
     return results
 
@@ -268,16 +272,37 @@ def environment(job: dict[str, Any]) -> dict[str, Any]:
             "backend": job.get("backend"), "device": device, "gpu_name": device_name(device),
             "compute_capability": list(torch.cuda.get_device_capability(0)) if cuda else None,
             "cuda_runtime": torch.version.cuda, "cudnn": torch.backends.cudnn.version() if cuda else None,
-            "host": platform.node(), "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
-            "versions": {name: version(name) for name in PACKAGES}}
+            **host_stamp(), "versions": {name: version(name) for name in PACKAGES}}
+
+
+def host_stamp() -> dict[str, Any]:
+    return {"host": platform.node(), "slurm_job_id": os.environ.get("SLURM_JOB_ID")}
+
+
+def log_start(kind: str, job: dict[str, Any]) -> None:
+    """One line per job start in job["starts_log"], so a policy trained twice (a relaunch after a lost job, which
+    leaves no errors.jsonl row) is visible as retried (A29; prereg_E4b.md addendum 1, D7)."""
+    if not job.get("starts_log"):
+        return
+    name = job.get("run_name") or f"{job['method']}:{job['seeds'][0]}"
+    with open(job["starts_log"], "a", encoding="utf-8") as handle:
+        handle.write(json.dumps({"kind": kind, "run_name": name, "time": time.time(), **host_stamp()}) + "\n")
 
 
 def run_job(kind: str, job: dict[str, Any]) -> Any:
-    """Entry point for one worker process: E4's frozen code for job["code"] == "e4", version 2 otherwise."""
+    """Entry point for one worker process: E4's frozen code for job["code"] == "e4", version 2 otherwise.
+
+    E4's records get the host and Slurm job id here, since leaguetst/architect/llm.py is frozen (D4).
+    """
+    log_start(kind, job)
     if job.get("code") == "e4":
         from leaguetst.architect.llm import run_job as run_e4
 
-        return run_e4(kind, job)
+        result = run_e4(kind, job)
+        records = [result] if isinstance(result, dict) else result
+        for record in records:
+            record.setdefault("env", {}).update(host_stamp())
+        return result
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     try:
         result = train(job) if kind == "train" else search(job)
@@ -289,5 +314,5 @@ def run_job(kind: str, job: dict[str, Any]) -> Any:
 
             Path(job["out_dir"], "provenance.json").write_text(json.dumps(provenance(job)))
     except Exception as error:  # reported back to the driver, which logs it
-        return {"error": repr(error), "kind": kind, "job": {k: v for k, v in job.items() if k != "rows"}}
+        return {"error": repr(error), "kind": kind, "job": {k: v for k, v in job.items() if k != "rows"}, "env": host_stamp()}
     return result

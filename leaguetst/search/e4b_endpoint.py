@@ -44,19 +44,28 @@ def method_runs(runs: list[dict[str, Any]], method: str) -> dict[int, dict[str, 
     return out
 
 
-def endpoint(run: dict[str, Any], table: Table, fresh: dict[str, float], budgets: Iterable[int] = BUDGETS) -> float:
-    """Mean over budgets of the pick's fresh-seed value; refuses a pick without fresh seeds."""
+def endpoint(run: dict[str, Any], table: Table, fresh: dict[str, float], budgets: Iterable[int] = BUDGETS) -> float | None:
+    """Mean over budgets of the pick's fresh-seed value; None when a pick has no fresh seeds yet (K-E4b-4 then
+    counts that seed as missing, D13)."""
     values = []
     for b in budgets:
         cid = run_pick(run, table, b)
         if cid is None or cid not in fresh:
-            raise ValueError(f"{run['method']} seed {run['seed']}: pick {cid} at {b} has no fresh-seed runs")
+            return None
         values.append(fresh[cid])
     return float(np.mean(values))
 
 
 def picks_of(run: dict[str, Any], table: Table, budgets: Iterable[int] = BUDGETS) -> list[str]:
     return [c for c in (run_pick(run, table, b) for b in budgets) if c is not None]
+
+
+def arm_values(table: Table, runs: list[dict], fresh: dict[str, float], method: str, seeds: Iterable[int],
+               budgets: Iterable[int] = BUDGETS) -> dict[int, float]:
+    """Endpoint of every registered seed the arm ran and whose picks have fresh seeds."""
+    by_seed = method_runs(runs, method)
+    values = {s: endpoint(by_seed[s], table, fresh, tuple(budgets)) for s in sorted(set(seeds)) if s in by_seed}
+    return {s: v for s, v in values.items() if v is not None}
 
 
 def paired_values(table: Table, runs_a: list[dict], runs_b: list[dict], pick_rows: Iterable[dict], method: str,
@@ -68,9 +77,7 @@ def paired_values(table: Table, runs_a: list[dict], runs_b: list[dict], pick_row
 def paired_from_fresh(table: Table, runs_a: list[dict], runs_b: list[dict], fresh: dict[str, float], method: str,
                       baseline: str, seeds: Iterable[int], budgets: Iterable[int] = BUDGETS) -> tuple[list[float], list[float], list[int]]:
     """As :func:`paired_values`, from fresh-seed means already computed."""
-    budgets = tuple(budgets)
-    a_runs, b_runs = method_runs(runs_a, method), method_runs(runs_b, baseline)
-    common = [s for s in sorted(set(seeds)) if s in a_runs and s in b_runs]
-    a = [endpoint(a_runs[s], table, fresh, budgets) for s in common]
-    b = [endpoint(b_runs[s], table, fresh, budgets) for s in common]
-    return a, b, common
+    a_vals = arm_values(table, runs_a, fresh, method, seeds, budgets)
+    b_vals = arm_values(table, runs_b, fresh, baseline, seeds, budgets)
+    common = sorted(set(a_vals) & set(b_vals))
+    return [a_vals[s] for s in common], [b_vals[s] for s in common], common
