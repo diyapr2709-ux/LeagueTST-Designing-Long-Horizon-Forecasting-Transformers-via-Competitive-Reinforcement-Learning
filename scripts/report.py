@@ -321,9 +321,11 @@ def e4b_section() -> list[str]:
         for dataset in ("ILI", "ETTh1"):
             entry = power.get(dataset)
             if entry:
-                parts.append(f"{dataset}: smallest detectable paired difference {entry['smallest_detectable_primary_sd_units']:.2f} "
-                             f"pooled seed SD at 20 pairs (simulated, 80% power, first Holm level), against a largest observed "
-                             f"gap of {entry['largest_observed_gap_random_re_tpe_sd_units']:.2f} among random search, RE and TPE")
+                detectable = [v["detectable_primary_n20_sd_units"] for v in entry["pairs"].values()]
+                parts.append(f"{dataset}: detectable paired difference {min(detectable):.2f} to {max(detectable):.2f} pooled "
+                             f"seed SD at 20 pairs, by pair SD (simulated, 80% power, first Holm level), against a largest "
+                             f"observed gap of {entry['largest_observed_gap_random_re_tpe_sd_units']:.2f} among random search, "
+                             "RE and TPE")
         lines += ["Before any run (results/e4b/power.json): " + "; ".join(parts) + ". E4b cannot detect a difference of "
                   "the size that separates random search, RE and TPE on this endpoint; a non-rejection against RE or TPE "
                   "is expected whatever the method's merit and is not evidence of equivalence.", ""]
@@ -336,17 +338,18 @@ def e4b_section() -> list[str]:
               "Holm within each registered family; a win needs a rejection, a lower mean and an interval below 0. An ILI-only "
               "rejection is a rejection on the robustness table (A11).", "",
               "| comparison | family | pairs | mean diff [95%] | p | Holm | win | Wilcoxon p | negative pairs | worst-case p | "
-              "random vs same comparator |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+              "random vs same comparator | detectable, own pair SD (seed SD) |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for c in analysis["claims"]:
         if c.get("not_run"):
-            lines.append(f"| {c['name']} | {c['family']} | {len(c['seeds'])} | not run | 1 | no | no | | | | |")
+            lines.append(f"| {c['name']} | {c['family']} | {len(c['seeds'])} | not run | 1 | no | no | | | | | |")
             continue
         iv, rr = c["paired_interval"], c.get("random_row")
         random_cell = f"{rr['mean_diff']:+.4f} [{rr['low']:+.4f}, {rr['high']:+.4f}]" if rr else ""
+        detectable = f"{c['detectable_sd_units']:.2f}" if "detectable_sd_units" in c else ""
         lines.append(f"| {c['name']} | {c['family']} | {len(c['seeds'])} | {iv['mean_diff']:+.4f} [{iv['low']:+.4f}, "
                      f"{iv['high']:+.4f}] | {c['p']:.4g} | {'reject' if c['rejected_after_holm'] else 'no'} | "
                      f"{'yes' if c['claims_win'] else 'no'} | {c['wilcoxon_p']:.3g} | {c['negative_pairs']} | "
-                     f"{c['worst_case']['p']:.4g} | {random_cell} |")
+                     f"{c['worst_case']['p']:.4g} | {random_cell} | {detectable} |")
     return lines
 
 

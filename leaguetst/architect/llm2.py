@@ -210,7 +210,7 @@ def train(job: dict[str, Any], loaded=None) -> dict[str, Any]:
             "invalid": log.invalid, "duplicates": log.duplicates, "distinct": len({c for c in cids if c}),
             "rivals": len(rivals), "rival_reward_mean": float(np.mean([r for _, r in rivals])) if rivals else None,
             "rivals_changed": info["rivals_changed"], "rivals_corr": info["rivals_corr"], "zero_variance": info["zero_variance"],
-            "advantages": [round(float(a), 6) for a in info["advantages"]],
+            "advantages": [round(float(a), 6) for a in info["advantages"]], "advantage_sd": float(np.std(info["advantages"])),
             "proposals": [[c, (round(math.exp(-r), 8) if r is not None else None)] for c, r in zip(cids, rewards)],
             "rival_ids": [[c, round(math.exp(-r), 8)] for c, r in rivals],
             "best_in_history": min(history.values()) if history else None, "unseen": len(trie.ids),

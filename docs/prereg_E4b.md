@@ -313,3 +313,35 @@ with league2), so 10% is added. Pick reseeds run on MIG slices: at most the boun
   exceeds 1,300 SU, cut in that order before the full launch and record it in a dated addendum.
 
 Code digests: docs/e4b.sha256, regenerated for this addendum.
+
+## Addendum 2, 30 Nov 2026, after the critic's second review (REVISE on B8) and the verifier's PASS, before any E4b run
+
+* B8, cuts. The only edit allowed to the registration after the smoke is a cut, written in the committed file
+  docs/e4b_cuts.json (arm, seeds removed, date, SU numbers). leaguetst/search/e4b_registry.py build() reads it: a
+  cut arm's registered seeds shrink (none2 or norelabel2 to none, league_e4 to 0 to 9), the families stay 8 and 6,
+  and a test left without runs is emitted as not run at p 1. build() refuses a cut outside the cut order (none2,
+  norelabel2, league_e4 seeds 10 to 19), of seeds the arm lacks, or without a date and SU numbers. The cut and the
+  regenerated docs/e4b_registration.json go in one dated commit before any record exists under
+  results/e4b/search/. A cut changes nothing else. Code digests do not change with a cut (only the two JSON files).
+* N11: the report prints the detectable-difference range per table and, beside each test, the difference that test
+  detects from its own pair SD (results/e4b/power.json scenarios).
+* N12: wave 2 (seeds 10 to 19) is queued as soon as the SU commitment allows; no record under results/e4b/search/
+  is read before then, and the only reason not to queue it is K-E4b-3.
+* N13: "the first deployment record" means the first record under results/e4b/search/; the smoke writes under
+  results/e4b/smoke/ and is not one.
+* N14: the norelabel2 prediction and the mechanism predictions count as supported only when their interval lies
+  entirely on the predicted side, refuted when it lies entirely on the other side, and undecided otherwise.
+* N15: norelabel2 against league_e4 is added as a descriptive row (22 descriptive comparisons).
+* N16: docs/e4_rerun.sha256 is restored to the E4 launch digests and docs/e4_current.sha256 holds the current ones
+  (note in docs/prereg_E4.md).
+* N17: each training step logs the SD of its advantages; the analysis prints the per-arm mean beside league2 against
+  none2, whose rivals' wins widen league2's advantages even at an equal group-part scale.
+* N18: a deployment started twice is not flagged as retried. Deployment changes no policy; a relaunch reruns the
+  frozen adapter on the same seed, and run_plan writes only the finished record, so there is no choice between
+  outcomes.
+* N19: collect may run for one target once that target's registered runs are done or failed (listing picks reads no
+  value); analyze still waits for both targets.
+* Adapters on Zaratan go to node-local storage (scripts/e4b_run.py --adapters), so zrun's fetch does not copy about
+  70 MB per policy. Deployment runs in the same task right after training; a relaunch after a lost task retrains a
+  policy whose deployment had not finished, and that policy counts as retried (A29, starts.jsonl). Adapters are not
+  used after deployment.

@@ -136,10 +136,12 @@ def onpolicy_stops(reg: dict, dataset: str) -> dict[str, Any]:
     return {m: {"stops": sorted(counts.get(m, set())), "passes": len(counts.get(m, set())) <= 2} for m in arms}
 
 
-def missing_runs(reg: dict) -> list[str]:
-    """Registered E4b runs that neither exist nor failed."""
+def missing_runs(reg: dict, datasets: list[str] | None = None) -> list[str]:
+    """Registered E4b runs that neither exist nor failed (on ``datasets``, or every target)."""
     missing = []
     for dataset, target in reg["targets"].items():
+        if datasets and dataset not in datasets:
+            continue
         runs = load_dirs(reg, dataset)
         for method, arm in target["arms"].items():
             if not arm["e4b"]:
@@ -149,9 +151,12 @@ def missing_runs(reg: dict) -> list[str]:
     return missing
 
 
-def refuse_interim_look(reg: dict, now: datetime | None, step: str) -> None:
-    """Critic B2: no pick training and no analysis while registered runs are still out, before the deadline."""
-    missing = missing_runs(reg)
+def refuse_interim_look(reg: dict, now: datetime | None, step: str, datasets: list[str] | None = None) -> None:
+    """Critic B2: no pick training and no analysis while registered runs are still out, before the deadline.
+
+    collect may run per target once that target's runs are done (N19): listing picks reads no value; analyze
+    always needs every target."""
+    missing = missing_runs(reg, datasets)
     now = now or datetime.now(timezone.utc)
     if missing and now < e4b_registry.deadline(reg, "deadline_deployments"):
         raise SystemExit(f"{step} refused: {len(missing)} registered E4b runs neither finished nor failed (first: "
@@ -310,6 +315,8 @@ def training_summary(reg: dict, dataset: str) -> dict[str, Any]:
         if logs and "zero_variance" in logs[0]:
             entry.update({"zero_variance_share": float(np.mean([s["zero_variance"] for s in logs])),
                           "rivals_changed_share": float(np.mean([s["rivals_changed"] for s in logs])),
+                          "advantage_sd_mean": float(np.mean([s["advantage_sd"] for s in logs if "advantage_sd" in s]))
+                          if any("advantage_sd" in s for s in logs) else None,
                           "rivals_corr_mean": (float(np.mean([s["rivals_corr"] for s in logs if s.get("rivals_corr") is not None]))
                                                if any(s.get("rivals_corr") is not None for s in logs) else None),
                           "invalid": int(np.sum([s["invalid"] for s in logs])),
@@ -390,10 +397,12 @@ def bridge(pick_rows: list[dict], old_rows: list[dict], table: Table) -> dict[st
     return out
 
 
-def collect(now: datetime | None = None) -> int:
+def collect(now: datetime | None = None, dataset_only: str | None = None) -> int:
     reg = registration()
-    refuse_interim_look(reg, now, "collect")
+    refuse_interim_look(reg, now, "collect", [dataset_only] if dataset_only else None)
     for dataset, target in reg["targets"].items():
+        if dataset_only and dataset != dataset_only:
+            continue
         horizon = target["horizon"]
         table = Table(ledger("E1", dataset, horizon))
         runs = load_dirs(reg, dataset)
@@ -485,6 +494,23 @@ def analyze(now: datetime | None = None) -> int:
         entry_out["mechanism_predictions"] = mechanism_predictions(reg, dataset, entry_out["mechanism"], entry_out["training"])
         entry_out["pick_backend_bridge"] = bridge(pick_rows, ledger("PICK", dataset, horizon), table)
         result["targets"][dataset] = entry_out
+    power_file = OUT / "power.json"
+    scenarios = json.loads(power_file.read_text())["scenarios"] if power_file.exists() else {}
+    for c in claims:
+        if c.get("not_run"):
+            continue
+        dataset = c["source"]["dataset"]
+        sigma = Table(ledger("E1", dataset, reg["targets"][dataset]["horizon"])).seed_sd()
+        d = np.array(c["a_values"]) - np.array(c["b_values"])
+        key = "primary_n20" if c["family"] == e4b_registry.PRIMARY else "attribution_n10"
+        if key in scenarios and len(d) > 1:
+            # N11: the difference this test detects with 80% power, from its own pair SD (pre-run simulation).
+            c["detectable_sd_units"] = float(scenarios[key]["detectable_sd_diff"] * d.std(ddof=1) / sigma)
+        if "none2" in c["source"]["baseline"]:
+            # N17: league2 and none2 share the group part's scale; the rivals' wins still widen league2's advantages.
+            training = result["targets"][dataset]["training"]
+            c["advantage_sd_mean"] = {m: training.get(m, {}).get("advantage_sd_mean")
+                                      for m in (c["source"]["method"], c["source"]["baseline"])}
     assign_wins(claims)
     result["claims"] = claims
     OUT.mkdir(parents=True, exist_ok=True)
@@ -613,9 +639,10 @@ def power() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("collect", "analyze", "power"))
+    parser.add_argument("--dataset", choices=("ILI", "ETTh1"), help="collect: one target, once its runs are done")
     args = parser.parse_args()
     if args.command == "collect":
-        return collect()
+        return collect(dataset_only=args.dataset)
     if args.command == "power":
         return power()
     return analyze()

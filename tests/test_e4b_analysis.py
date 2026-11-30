@@ -128,7 +128,7 @@ def test_collect_analyze_and_gates(tmp_path, monkeypatch):
     for c in claims:
         assert c["claims_win"] is False or (c["rejected_after_holm"] and c["paired_interval"]["high"] < 0)
     analysis = json.loads((tmp_path / "results" / "e4b" / "analysis.json").read_text())
-    assert len(analysis["descriptive"]) == 20
+    assert len(analysis["descriptive"]) == 22
     mech = analysis["targets"]["ILI"]["mechanism"]
     assert {"grpo_league2_from_ETTh1", "re", "qwen_prompted_v2", "random", "asha"} <= set(mech)
     assert 0.0 <= mech["re"]["near_repeat_share"] <= 1.0
@@ -291,3 +291,59 @@ def test_after_the_picks_deadline_missing_picks_are_missing_seeds(tmp_path, monk
     tpe = [c for c in analysis["claims"] if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50"][0]
     assert 4 not in tpe["seeds"] and 4 in tpe["worst_case"]["failed_or_missing"]["test"]
     assert analysis["targets"]["ILI"]["picks_without_fresh_seeds"]
+
+
+def write_cuts(path: Path, cuts: list[dict]) -> Path:
+    path.write_text(json.dumps({"note": "test", "cuts": cuts}))
+    return path
+
+
+def test_a_registered_cut_shrinks_seeds_and_keeps_the_families(tmp_path, monkeypatch):
+    """B8: a cut in docs/e4b_cuts.json removes the arm's seeds from the registration, so the guard does not wait
+    for runs that will never come; the families stay 8 and 6 and the cut test is not run at p 1."""
+    cuts = [{"arm": "none2", "seeds_removed": list(range(10)), "date": "2026-12-01", "su": {"projected": 1350}},
+            {"arm": "league_e4", "seeds_removed": list(range(10, 20)), "date": "2026-12-01", "su": {"projected": 1350}}]
+    reg = e4b_registry.build(write_cuts(tmp_path / "cuts.json", cuts))
+    assert reg["families"] == {"E4b primary": 8, "E4b attribution": 6} and len(reg["claims"]) == 14
+    ili = {c["baseline"]: c for c in reg["claims"] if c["dataset"] == "ILI"}
+    assert ili["grpo_none2_from_ETTh1"]["seeds"] == [] and ili["grpo_league_e4_from_ETTh1"]["seeds"] == list(range(10))
+    assert ili["tpe"]["seeds"] == list(range(20)) and reg["cuts"] == cuts
+    for bad in ({"arm": "league2", "seeds_removed": [19], "date": "x", "su": {}},
+                {"arm": "none2", "seeds_removed": [12], "date": "x", "su": {}},
+                {"arm": "norelabel2", "seeds_removed": [1], "su": {}}):
+        with pytest.raises(ValueError):
+            e4b_registry.build(write_cuts(tmp_path / "bad.json", [bad]))
+
+    tables = build_repo(tmp_path / "repo", ("ILI", "ETTh1"))
+    root = tmp_path / "repo"
+    for dataset in HORIZON:  # the cut arms never ran
+        for shard in ("s0-9", "s10-19"):
+            folder = root / "results" / "e4b" / "search" / f"{dataset}_T{HORIZON[dataset]}" / shard
+            (folder / f"grpo_none2_from_{SOURCE[dataset]}_runs.jsonl").unlink(missing_ok=True)
+            if shard == "s10-19":
+                (folder / f"grpo_league_e4_from_{SOURCE[dataset]}_runs.jsonl").unlink()
+    (root / "docs" / "e4b_registration.json").write_text(json.dumps(reg, indent=1))
+    point_at(root, monkeypatch)
+    e4b_analysis.collect(BEFORE_DEADLINE)  # not blocked by the cut seeds
+    add_pick_rows(root, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    claims = json.loads((root / "docs" / "claims" / "E4b.json").read_text())["claims"]
+    by_name = {c["name"]: c for c in claims}
+    assert by_name["ILI T24 grpo_league2_from_ETTh1 vs grpo_none2_from_ETTh1 fresh@25+50"]["not_run"]
+    assert by_name["ILI T24 grpo_league2_from_ETTh1 vs grpo_league_e4_from_ETTh1 fresh@25+50"]["seeds"] == list(range(10))
+    assert sum(c["family"] == "E4b primary" for c in claims) == 8
+    assert all("detectable_sd_units" not in c for c in claims)  # no power.json in this repository
+    ok, detail = gates.g4("E4b")
+    assert ok, detail
+
+
+def test_collect_runs_per_target_once_that_target_is_done(tmp_path, monkeypatch):
+    """N19: listing one target's picks needs only that target's runs; analyze still needs both."""
+    build_repo(tmp_path, ("ILI",))
+    point_at(tmp_path, monkeypatch)
+    e4b_analysis.collect(BEFORE_DEADLINE, dataset_only="ILI")
+    assert (tmp_path / "results" / "e4b" / "picks" / "ILI_T24_ids_1.txt").exists()
+    with pytest.raises(SystemExit):
+        e4b_analysis.collect(BEFORE_DEADLINE, dataset_only="ETTh1")
+    with pytest.raises(SystemExit):
+        e4b_analysis.analyze(BEFORE_DEADLINE)

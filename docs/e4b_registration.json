@@ -1,5 +1,6 @@
 {
  "note": "E4b registration (docs/prereg_E4b.md, addendum 1). scripts/e4b_analysis.py and gate G4 read this file. It changes only by a dated addendum, never after the first E4b deployment record exists.",
+ "cuts": [],
  "targets": {
   "ILI": {
    "horizon": 24,
@@ -998,6 +999,24 @@
    ]
   },
   {
+   "name": "ILI T24 grpo_norelabel2_from_ETTh1 vs grpo_league_e4_from_ETTh1 fresh@25+50",
+   "dataset": "ILI",
+   "method": "grpo_norelabel2_from_ETTh1",
+   "baseline": "grpo_league_e4_from_ETTh1",
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  },
+  {
    "name": "ILI T24 random vs grpo_league_e4_from_ETTh1 fresh@25+50",
    "dataset": "ILI",
    "method": "random",
@@ -1234,6 +1253,24 @@
    "dataset": "ETTh1",
    "method": "grpo_norelabel2_from_ILI",
    "baseline": "qwen_prompted_v2",
+   "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "name": "ETTh1 T336 grpo_norelabel2_from_ILI vs grpo_league_e4_from_ILI fresh@25+50",
+   "dataset": "ETTh1",
+   "method": "grpo_norelabel2_from_ILI",
+   "baseline": "grpo_league_e4_from_ILI",
    "seeds": [
     0,
     1,

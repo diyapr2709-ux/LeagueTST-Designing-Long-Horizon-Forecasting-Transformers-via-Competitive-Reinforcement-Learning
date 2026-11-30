@@ -370,3 +370,8 @@ scripts/picks.py: f2145f0c6fcb0331954d9e5a9c5c084ae3df7a0cce4353112bb662d98e484f
 ```
 
 The other eight entries are unchanged and still match. E4's code, claims and verdict are unchanged.
+
+Superseded the same day (E4b critic, N16): docs/e4_rerun.sha256 is restored to the digests at the E4 launch, so it
+again records the launched code (scripts/replay.py and scripts/picks.py differ from it since A31, A33 and the
+29 Nov note, as stated there). The current digests of the same ten files are in docs/e4_current.sha256, which
+`shasum -a 256 -c` checks.
