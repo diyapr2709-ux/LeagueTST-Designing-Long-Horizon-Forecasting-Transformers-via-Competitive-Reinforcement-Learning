@@ -43,7 +43,11 @@ def main() -> int:
     parser.add_argument("--with-checkpoints", action="store_true")
     parser.add_argument("--no-download", action="store_true", help="use records already in results/runs")
     parser.add_argument("--ledger", default=str(ROOT / "results" / "ledger.jsonl"))
+    parser.add_argument("--source", help="source label for runs not made on Modal (E4b: zaratan:<folder>); with "
+                                         "--no-download only")
     args = parser.parse_args()
+    if args.source and not args.no_download:
+        parser.error("--source labels local records; use it with --no-download")
 
     setting = f"{args.dataset}_T{args.horizon}_s{args.seed}"
     local = ROOT / "results" / "runs" / args.item / setting
@@ -55,7 +59,7 @@ def main() -> int:
         if args.with_checkpoints:
             fetch(args.profile, f"{remote}/ckpt", local)
     records = sorted((local / "records").glob("*.json"))
-    source = f"modal:{args.profile}:leaguetst-runs{remote}"
+    source = args.source or f"modal:{args.profile}:leaguetst-runs{remote}"
     rows = [row_from_record(json.loads(p.read_text()), source) for p in records]
     counts = append_rows(rows, args.ledger)
     print(f"{setting}: {len(records)} records, {counts['appended']} appended, {counts['skipped']} already in the ledger")

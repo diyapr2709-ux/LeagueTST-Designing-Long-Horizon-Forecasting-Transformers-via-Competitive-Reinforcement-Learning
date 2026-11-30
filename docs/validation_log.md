@@ -308,3 +308,27 @@ still apply to live code keep their regression tests in
 `tests/test_hardening.py` and `tests/test_trainer.py`, which now go through
 the table path (`leaguetst.table.run_entries`) and the checkpoint loader of
 the NumPy re-scorer.
+
+## E4b registration (2026-11-30, before any E4b run)
+
+### First pass
+
+* New tests: tests/test_e4b_league2.py (relabelling, unseen trie, rivals, rank advantages, scoring, a
+  deployment that never wastes a proposal), tests/test_e4b_plans.py (arms, the E4 arm's job equals E4's,
+  relaunch rules, exact paired test), tests/test_e4b_llm2.py (a tiny random Qwen2 model with the pinned
+  tokenizer trains four GRPO steps over two relabelled episodes and deploys on the CPU), and
+  tests/test_e4b_analysis.py (collect, analyze, claims that G4 and G5 recompute on a synthetic repository).
+* Full suite green. Two logging warnings in llm2.py (a scalar from a tensor with grad) fixed.
+
+### Second pass
+
+* Full suite: 340 passed, 4 skipped (the optional SMAC and ConfigSpace ablation tests).
+* scripts/e4b_diagnosis.py and scripts/e4b_analysis.py power regenerate results/e4b/diagnosis.json,
+  results/e4b/power.json and docs/E4b_diagnosis.md byte for byte.
+
+### Third pass
+
+* scripts/gates.py --item E4: G1 to G4 and G6 pass; G5 passes after scripts/replay.py --summarize-only
+  regenerates the ignored budget logs (summaries and docs/claims/E4.json byte-identical). E4's architect code
+  still matches docs/e4_rerun.sha256. G4 and G5 for E4b fail, as they must before any run.
+* No em dashes or TODO markers in the new files.

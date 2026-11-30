@@ -268,6 +268,8 @@ def claims_section() -> list[str]:
     """Every recorded comparison in docs/claims/, with Holm, the K7 fallback (A31) and E4's worst case (A26, A29)."""
     lines = []
     for path in sorted((ROOT / "docs" / "claims").glob("*.json")):
+        if path.stem == "E4b":
+            continue  # paired tests on its own endpoint: rendered by e4b_section
         claims = load(path)["claims"]
         lines += ["", f"## Recorded comparisons: {path.stem}", "",
                   "p is the registered permutation test (primary). For E4, beside it: the A26/A29 worst case (the "
@@ -295,6 +297,43 @@ def claims_section() -> list[str]:
         if path.stem == "E4":
             lines += e4_interpretation(claims)
             lines += bridge_lines(("ETTh1",))
+    return lines
+
+
+def e4b_section() -> list[str]:
+    """E4b beside E4 (docs/prereg_E4b.md): the diagnosis, the pre-run power, and the registered tests once run."""
+    lines = ["", "## E4b: league GRPO version 2 (registered in docs/prereg_E4b.md; E4 above is unchanged)", ""]
+    diagnosis = load(ROOT / "results" / "e4b" / "diagnosis.json")
+    if diagnosis:
+        t = diagnosis["tables"]
+        li = diagnosis["lookups"]["ILI"]
+        lines += [f"Diagnosis (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on "
+                  f"configs in {li['E4:grpo_league_from_ETTh1']['revin_on_share']:.2f} of lookups against prompted Qwen's "
+                  f"{li['E3:qwen_prompted']['revin_on_share']:.2f}; the tables' rankings correlate at Spearman "
+                  f"{t['spearman_overall']:.2f} overall and {t['spearman_architecture']['rho']:.2f} over architectures.", ""]
+    power = load(ROOT / "results" / "e4b" / "power.json")
+    if power:
+        lines += ["Detectable paired difference before any run (80% power at the first Holm threshold, from E3's picks; "
+                  "results/e4b/power.json): " + "; ".join(
+                      f"{d} {v['re - tpe']['detectable_20']:.4f} at 20 seeds ({v['re - tpe']['detectable_20'] / v['re - tpe']['pooled_seed_sd']:.2f} "
+                      f"pooled seed SD)" for d, v in power.items() if isinstance(v, dict) and "re - tpe" in v) + ".", ""]
+    analysis = load(ROOT / "results" / "e4b" / "analysis.json")
+    if not analysis:
+        lines.append("Not run yet.")
+        return lines
+    lines += ["Endpoint: mean over budgets 25 and 50 of the pick's validation MSE at fresh seeds 4001 and 4002 (item "
+              "PICK_E4B, one backend for every arm). Paired by search seed: sign-flip p, 95% bootstrap interval over seeds, "
+              "Holm within each family; a win needs a rejection, a lower mean and an interval below 0. Equal target epochs, "
+              "source training not charged (A12); not equal compute (A6).", "",
+              "| comparison | family | pairs | mean diff [95%] | p | Holm | win | worst-case p |", "|---|---|---|---|---|---|---|---|"]
+    for c in analysis["claims"]:
+        if c.get("not_run"):
+            lines.append(f"| {c['name']} | {c['family']} | 0 | not run | 1 | no | no | |")
+            continue
+        iv = c["paired_interval"]
+        lines.append(f"| {c['name']} | {c['family']} | {len(c['seeds'])} | {iv['mean_diff']:+.4f} [{iv['low']:+.4f}, "
+                     f"{iv['high']:+.4f}] | {c['p']:.4g} | {'reject' if c['rejected_after_holm'] else 'no'} | "
+                     f"{'yes' if c['claims_win'] else 'no'} | {c['worst_case']['p']:.4g} |")
     return lines
 
 
@@ -349,7 +388,7 @@ def main() -> int:
     else:
         lines += table_section(rows) + seed_section(rows)
         lines += resolution_section() + fidelity_section() + e3b_section() + replay_sections() + claims_section()
-        lines += picks_section() + e5_section() + anova_section()
+        lines += picks_section() + e4b_section() + e5_section() + anova_section()
         lines += arms_section(rows)
         lines += test_section()
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
