@@ -278,11 +278,13 @@ K4 fallback (A33; mixed backend: search on MPS), qwen_re against re, its own fam
 
 Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran on the Mac (MPS). Bridge, MPS minus Modal on 40 retrained pairs: +0.00080 [-0.00167, +0.00313] validation MSE, +0.082 seed SD (results/picks/mps_bridge.json).
 
-## E4b: league GRPO version 2 (registered in docs/prereg_E4b.md; E4 above is unchanged)
+## E4b: league GRPO version 2 (registered in docs/prereg_E4b.md; designed after E4's result was known; E4 above is unchanged)
 
-Diagnosis (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups against prompted Qwen's 0.45; the tables' rankings correlate at Spearman -0.21 overall and -0.40 over architectures.
+Third attempt at RQ1 (E4, K4F, E4b), with no adjustment across attempts. Version 2 has no league: its rivals are the policy's own earlier proposals in the episode. Equal target epochs, source training not charged (A12); not equal compute (A6).
 
-Detectable paired difference before any run (80% power at the first Holm threshold, from E3's picks; results/e4b/power.json): ETTh1 0.0119 at 20 seeds (0.90 pooled seed SD); ILI 0.0068 at 20 seeds (0.69 pooled seed SD).
+Diagnosis hypotheses (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups against prompted Qwen's 0.45; the tables' rankings correlate at Spearman -0.21 overall and -0.40 over architectures.
+
+Before any run (results/e4b/power.json): ILI: smallest detectable paired difference 0.74 pooled seed SD at 20 pairs (simulated, 80% power, first Holm level), against a largest observed gap of 0.33 among random search, RE and TPE; ETTh1: smallest detectable paired difference 0.85 pooled seed SD at 20 pairs (simulated, 80% power, first Holm level), against a largest observed gap of 0.05 among random search, RE and TPE. E4b cannot detect a difference of the size that separates random search, RE and TPE on this endpoint; a non-rejection against RE or TPE is expected whatever the method's merit and is not evidence of equivalence.
 
 Not run yet.
 

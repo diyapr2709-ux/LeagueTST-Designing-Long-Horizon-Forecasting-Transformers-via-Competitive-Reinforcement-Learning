@@ -1,9 +1,11 @@
-"""E4b analysis on a synthetic repository: pick lists, the registered tests, claims that gates G4 and G5 recompute."""
+"""E4b analysis on a synthetic repository: registration, interim-look guard, pick lists, the registered tests,
+claims that gates G4 and G5 recompute, and the full registered family when a target has no runs (critic B1)."""
 
 from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -12,13 +14,16 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from leaguetst.search import configs_by_id  # noqa: E402
+from leaguetst.search import configs_by_id, e4b_registry  # noqa: E402
 from leaguetst.search.replay import METHODS, Space, Table, run_method  # noqa: E402
 
 import e4b_analysis  # noqa: E402
 import gates  # noqa: E402
 
 HORIZON = {"ILI": 24, "ETTh1": 336}
+SOURCE = {"ILI": "ETTh1", "ETTh1": "ILI"}
+AFTER_DEADLINE = datetime.fromisoformat("2026-12-02T09:00:00-05:00")
+BEFORE_DEADLINE = datetime.fromisoformat("2026-12-01T09:00:00-05:00")
 
 
 def e1_rows(dataset: str, offset: float) -> list[dict]:
@@ -35,48 +40,45 @@ def e1_rows(dataset: str, offset: float) -> list[dict]:
     return rows
 
 
-def write_runs(path: Path, table: Table, arms: dict[str, str], seeds) -> list[dict]:
+def write_runs(path: Path, table: Table, arms: dict[str, str], seeds) -> None:
     space = Space(table.ids)
     path.mkdir(parents=True, exist_ok=True)
-    runs = []
     for name, method in arms.items():
+        runs = []
         for seed in seeds:
             oracle = run_method(METHODS[method](), table, space, 3000, seed)
             runs.append({"method": name, "seed": seed, "spent": oracle.spent, "trace": oracle.trace,
                          "charges": [list(c) for c in oracle.charges], "proposals": len(oracle.charged)})
-    by_method: dict[str, list] = {}
-    for run in runs:
-        by_method.setdefault(run["method"], []).append(run)
-    for name, group in by_method.items():
-        (path / f"{name}_runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in group))
-    return runs
+        (path / f"{name}_runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs))
 
 
-@pytest.fixture()
-def repo(tmp_path, monkeypatch):
+def build_repo(root: Path, targets_with_e4b: tuple[str, ...]) -> dict[str, Table]:
     ledger_rows = e1_rows("ILI", 0.2) + e1_rows("ETTh1", 1.0)
     tables = {d: Table([r for r in ledger_rows if r["dataset"] == d]) for d in HORIZON}
     for dataset, table in tables.items():
-        src = "ETTh1" if dataset == "ILI" else "ILI"
-        name = f"{dataset}_T{HORIZON[dataset]}"
-        e4b = tmp_path / "results" / "e4b" / "search" / name
-        write_runs(e4b / "s0-4", table, {f"grpo_league2_from_{src}": "re", f"grpo_league_e4_from_{src}": "random",
-                                         "qwen_prompted_v2": "random", f"grpo_none2_from_{src}": "random"}, range(0, 5))
-        write_runs(e4b / "s5-9", table, {f"grpo_league2_from_{src}": "re", f"grpo_league_e4_from_{src}": "random",
-                                         "qwen_prompted_v2": "random"}, range(5, 10))
-        write_runs(tmp_path / "results" / "search" / "E3" / name, table,
-                   {"re": "re", "tpe": "random", "qwen_prompted": "random"}, range(0, 12))
-        write_runs(tmp_path / "results" / "search" / "E4" / name, table, {f"grpo_league_from_{src}": "random"}, range(0, 10))
-    (tmp_path / "results").mkdir(exist_ok=True)
-    ledger = tmp_path / "results" / "ledger.jsonl"
-    ledger.write_text("".join(json.dumps(r) + "\n" for r in ledger_rows))
+        src, name = SOURCE[dataset], f"{dataset}_T{HORIZON[dataset]}"
+        if dataset in targets_with_e4b:
+            e4b = root / "results" / "e4b" / "search" / name
+            twenty = {f"grpo_league2_from_{src}": "re", f"grpo_league_e4_from_{src}": "random", "qwen_prompted_v2": "random"}
+            write_runs(e4b / "s0-9", table, {**twenty, f"grpo_none2_from_{src}": "random",
+                                             f"grpo_norelabel2_from_{src}": "random"}, range(0, 10))
+            write_runs(e4b / "s10-19", table, twenty, range(10, 20))
+        write_runs(root / "results" / "search" / "E3" / name, table,
+                   {"re": "re", "tpe": "random", "random": "random", "asha": "random", "qwen_prompted": "random"}, range(0, 21))
+        write_runs(root / "results" / "search" / "E4" / name, table, {f"grpo_league_from_{src}": "random"}, range(0, 10))
+    (root / "docs").mkdir(parents=True, exist_ok=True)
+    (root / "docs" / "e4b_registration.json").write_text(json.dumps(e4b_registry.build(), indent=1) + "\n")
+    (root / "results" / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in ledger_rows))
+    return tables
+
+
+def point_at(root: Path, monkeypatch) -> None:
     for module in (e4b_analysis, gates):
-        monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setattr(e4b_analysis, "OUT", tmp_path / "results" / "e4b")
-    monkeypatch.setattr(e4b_analysis, "CLAIMS", tmp_path / "docs" / "claims" / "E4b.json")
-    monkeypatch.setattr(gates, "LEDGER", ledger)
-    monkeypatch.setattr(gates, "SEARCH_ROOTS", {"E4b": tmp_path / "results" / "e4b" / "search"})
-    return tmp_path, tables
+        monkeypatch.setattr(module, "ROOT", root)
+    monkeypatch.setattr(e4b_analysis, "OUT", root / "results" / "e4b")
+    monkeypatch.setattr(e4b_analysis, "CLAIMS", root / "docs" / "claims" / "E4b.json")
+    monkeypatch.setattr(gates, "LEDGER", root / "results" / "ledger.jsonl")
+    monkeypatch.setattr(gates, "SEARCH_ROOTS", {"E4b": root / "results" / "e4b" / "search"})
 
 
 def add_pick_rows(root: Path, tables: dict[str, Table]) -> None:
@@ -86,67 +88,206 @@ def add_pick_rows(root: Path, tables: dict[str, Table]) -> None:
             for cid in path.read_text().split():
                 for seed in (4001, 4002):
                     rows.append({"item": "PICK_E4B", "dataset": dataset, "horizon": HORIZON[dataset], "config_id": cid,
-                                 "seed": seed, "best_val_mse": table.true_value(cid) + 0.001 * (seed - 4001)})
+                                 "seed": seed, "best_val_mse": table.true_value(cid) + 0.001 * (seed - 4001),
+                                 "device": "cuda", "gpu": "NVIDIA A100"})
     with open(root / "results" / "ledger.jsonl", "a") as handle:
         handle.write("".join(json.dumps(r) + "\n" for r in rows))
 
 
-def test_collect_then_analyze_then_gates(repo):
-    root, tables = repo
-    with pytest.raises(ValueError):  # no fresh seeds yet: the analysis refuses rather than drop picks
-        e4b_analysis.analyze(tuple(range(10)))
-    for dataset in HORIZON:
-        e4b_analysis.collect(dataset, tuple(range(10)))
-    listed = (root / "results" / "e4b" / "picks" / "ILI_T24_ids_1.txt").read_text().split()
-    assert listed and len(listed) == len(set(listed))
-    e4b_analysis.collect("ILI", tuple(range(10)))  # nothing new the second time
-    assert not (root / "results" / "e4b" / "picks" / "ILI_T24_ids_2.txt").exists()
-    add_pick_rows(root, tables)
-    assert e4b_analysis.analyze(tuple(range(10))) == 0
+def test_committed_registration_matches_its_builder():
+    committed = json.loads((ROOT / "docs" / "e4b_registration.json").read_text())
+    assert committed == e4b_registry.build()
+    assert committed["families"] == {"E4b primary": 8, "E4b attribution": 6}
+    assert len(committed["claims"]) == 14 and len({c["name"] for c in committed["claims"]}) == 14
+    primary = [c for c in committed["claims"] if c["family"] == "E4b primary"]
+    assert all(c["seeds"] == list(range(20)) for c in primary)
 
-    claims = json.loads((root / "docs" / "claims" / "E4b.json").read_text())["claims"]
-    names = [c["name"] for c in claims]
-    assert len(claims) == 12 and sum(c["family"] == "E4b primary" for c in claims) == 8
+
+def test_collect_analyze_and_gates(tmp_path, monkeypatch):
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as stop:  # no fresh seeds yet: no analysis before the picks deadline (B2, D13)
+        e4b_analysis.analyze(BEFORE_DEADLINE)
+    assert "PICK_E4B" in str(stop.value)
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    listed = (tmp_path / "results" / "e4b" / "picks" / "ILI_T24_ids_1.txt").read_text().split()
+    assert listed and len(listed) == len(set(listed))
+    e4b_analysis.collect(BEFORE_DEADLINE)  # nothing new the second time
+    assert not (tmp_path / "results" / "e4b" / "picks" / "ILI_T24_ids_2.txt").exists()
+    add_pick_rows(tmp_path, tables)
+    assert e4b_analysis.analyze(BEFORE_DEADLINE) == 0
+
+    claims = json.loads((tmp_path / "docs" / "claims" / "E4b.json").read_text())["claims"]
+    assert len(claims) == 14 and not any(c.get("not_run") for c in claims)
     ili = {c["source"]["baseline"]: c for c in claims if c["source"]["dataset"] == "ILI"}
-    assert set(ili) == {"grpo_league_e4_from_ETTh1", "qwen_prompted_v2", "re", "tpe", "qwen_prompted", "grpo_none2_from_ETTh1"}
-    assert ili["re"]["seeds"] == list(range(10)) and ili["qwen_prompted"]["seeds"] == list(range(10))
-    # none2 ran only seeds 0-4: the test uses those pairs, and the worst case imputes the missing 5-9 against league2.
-    none2 = ili["grpo_none2_from_ETTh1"]
-    assert none2["seeds"] == [0, 1, 2, 3, 4] and none2["worst_case"]["failed_or_missing"]["comparator"] == [5, 6, 7, 8, 9]
+    assert ili["re"]["seeds"] == list(range(20)) and ili["qwen_prompted"]["seeds"] == list(range(10))
     # league2 replays RE with the same seeds as E3's re: identical runs, zero differences, p 1.
     assert np.allclose(ili["re"]["a_values"], ili["re"]["b_values"]) and ili["re"]["p"] == 1.0
+    assert ili["re"]["random_row"]["pairs"] == 20 and "wilcoxon_p" in ili["tpe"] and "negative_pairs" in ili["tpe"]
+    assert set(ili["re"]["per_budget"]) == {"25", "50"}
     for c in claims:
         assert c["claims_win"] is False or (c["rejected_after_holm"] and c["paired_interval"]["high"] < 0)
-    analysis = json.loads((root / "results" / "e4b" / "analysis.json").read_text())
-    assert set(analysis["targets"]["ILI"]["mechanism"]) >= {"grpo_league2_from_ETTh1", "re", "qwen_prompted_v2"}
-    assert analysis["targets"]["ILI"]["pick_backend_bridge"]["configs"] == 0
+    analysis = json.loads((tmp_path / "results" / "e4b" / "analysis.json").read_text())
+    assert len(analysis["descriptive"]) == 20
+    mech = analysis["targets"]["ILI"]["mechanism"]
+    assert {"grpo_league2_from_ETTh1", "re", "qwen_prompted_v2", "random", "asha"} <= set(mech)
+    assert 0.0 <= mech["re"]["near_repeat_share"] <= 1.0
+    assert analysis["targets"]["ILI"]["pick_backend_bridge"]["pick_e4b_devices"] == ["cuda NVIDIA A100"]
+    assert "grpo_league2_from_ETTh1 minus qwen_prompted_v2" in analysis["targets"]["ILI"]["mechanism_predictions"]
 
-    ok, detail = gates.g4("E4b")
-    assert ok, detail
+    assert gates.g4("E4b") == (True, gates.g4("E4b")[1]), gates.g4("E4b")[1]
     ok, detail = gates.g5("E4b")
     assert ok, detail
-    # A claim edited by hand no longer recomputes.
-    claims[0]["a_values"][0] += 0.01
-    (root / "docs" / "claims" / "E4b.json").write_text(json.dumps({"claims": claims}))
+    # A claim edited by hand no longer recomputes; a dropped claim breaks the registered set.
+    edited = json.loads(json.dumps(claims))
+    edited[0]["a_values"][0] += 0.01
+    (tmp_path / "docs" / "claims" / "E4b.json").write_text(json.dumps({"claims": edited}))
     ok, detail = gates.g4("E4b")
     assert not ok and "differ" in detail
-    assert names[0] in detail
+    (tmp_path / "docs" / "claims" / "E4b.json").write_text(json.dumps({"claims": claims[:-1]}))
+    ok, detail = gates.g4("E4b")
+    assert not ok and "registration" in detail
 
 
-def test_report_renders_e4b_and_skips_it_in_the_e4_style_table(repo):
+def test_a_target_without_runs_keeps_the_registered_families(tmp_path, monkeypatch):
+    tables = build_repo(tmp_path, ("ILI",))
+    point_at(tmp_path, monkeypatch)
+    with pytest.raises(SystemExit) as stop:  # B2: no interim look while registered runs are out
+        e4b_analysis.analyze(BEFORE_DEADLINE)
+    assert "refused" in str(stop.value)
+    e4b_analysis.collect(AFTER_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(AFTER_DEADLINE)
+    claims = json.loads((tmp_path / "docs" / "claims" / "E4b.json").read_text())["claims"]
+    families = {f: [c for c in claims if c["family"] == f] for f in ("E4b primary", "E4b attribution")}
+    assert len(families["E4b primary"]) == 8 and len(families["E4b attribution"]) == 6
+    ett = [c for c in claims if c["source"]["dataset"] == "ETTh1"]
+    assert len(ett) == 7 and all(c["not_run"] and c["p"] == 1.0 for c in ett)
+    ok, detail = gates.g4("E4b")
+    assert ok, detail
+    # With p 0.01 on the four ILI primary tests, Holm over the registered eight does not reject (0.01 > 0.05/8).
+    for c in families["E4b primary"]:
+        if not c.get("not_run"):
+            c["p"] = 0.01
+    e4b_analysis.assign_wins(claims)
+    assert not any(c["rejected_after_holm"] for c in families["E4b primary"])
+
+
+def test_a_failed_run_counts_as_done_for_the_guard_and_as_worst_case(tmp_path, monkeypatch):
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    shard = tmp_path / "results" / "e4b" / "search" / "ILI_T24" / "s10-19"
+    path = shard / "grpo_league2_from_ETTh1_runs.jsonl"
+    runs = [json.loads(line) for line in path.read_text().splitlines()]
+    path.write_text("".join(json.dumps(r) + "\n" for r in runs if r["seed"] != 13))
+    with pytest.raises(SystemExit):
+        e4b_analysis.collect(BEFORE_DEADLINE)
+    (shard / "errors.jsonl").write_text(json.dumps({"phase": "train", "error": "RuntimeError('log-probabilities differ')",
+                                                    "run_names": ["grpo_league2_ETTh1_seed113"]}) + "\n")
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    claims = json.loads((tmp_path / "docs" / "claims" / "E4b.json").read_text())["claims"]
+    tpe = [c for c in claims if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50"][0]
+    assert 13 not in tpe["seeds"] and tpe["worst_case"]["failed_or_missing"]["test"] == [13]
+
+
+def test_report_renders_e4b_and_skips_it_in_the_e4_style_table(tmp_path, monkeypatch):
     import report
 
-    root, tables = repo
-    for dataset in HORIZON:
-        e4b_analysis.collect(dataset, tuple(range(10)))
-    add_pick_rows(root, tables)
-    e4b_analysis.analyze(tuple(range(10)))
-    original = report.ROOT
-    try:
-        report.ROOT = root
-        assert report.e4b_section()[-1].startswith("|")
-        assert not any("E4b" in line for line in report.claims_section())
-        (root / "results" / "e4b" / "analysis.json").unlink()
-        assert report.e4b_section()[-1] == "Not run yet."
-    finally:
-        report.ROOT = original
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    monkeypatch.setattr(report, "ROOT", tmp_path)
+    text = report.e4b_section()
+    assert text[-1].startswith("|") and any("random vs same comparator" in line for line in text)
+    assert not any("E4b" in line for line in report.claims_section())
+    (tmp_path / "results" / "e4b" / "analysis.json").unlink()
+    assert report.e4b_section()[-1] == "Not run yet."
+
+
+def test_worst_case_follows_the_registered_rule(tmp_path, monkeypatch):
+    """D5: real values stay where an arm has them; only missing, failed or retried seeds are imputed, with the worst
+    and best over every observed value of both arms."""
+    from leaguetst.eval.paired import paired_permutation_test
+    from leaguetst.search.e4b_endpoint import arm_values, load_runs_tree
+    from leaguetst.search.fresh import fresh_means
+
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    shard = tmp_path / "results" / "e4b" / "search" / "ILI_T24" / "s0-9"
+    errors = [{"phase": "train", "run_names": ["grpo_league2_ETTh1_seed102"],
+               "error": "RuntimeError('sampled and scored log-probabilities differ by 0.061')"}]
+    errors += [{"phase": "search", "error": "lost", "run_names": [f"grpo_none2_from_ETTh1:{s}"]} for s in range(5, 10)]
+    (shard / "errors.jsonl").write_text("".join(json.dumps(e) + "\n" for e in errors))
+    for name, keep in (("grpo_league2_from_ETTh1", lambda s: s != 2), ("grpo_none2_from_ETTh1", lambda s: s < 5)):
+        path = shard / f"{name}_runs.jsonl"
+        runs = [json.loads(line) for line in path.read_text().splitlines()]
+        path.write_text("".join(json.dumps(r) + "\n" for r in runs if keep(r["seed"])))
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    claims = json.loads((tmp_path / "docs" / "claims" / "E4b.json").read_text())["claims"]
+    rows = [json.loads(line) for line in (tmp_path / "results" / "ledger.jsonl").read_text().splitlines()]
+    fresh = fresh_means([r for r in rows if r["item"] == "PICK_E4B" and r["dataset"] == "ILI"])
+    e4b_runs = load_runs_tree(tmp_path / "results" / "e4b" / "search" / "ILI_T24")
+    none2 = [c for c in claims if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs grpo_none2_from_ETTh1 fresh@25+50"][0]
+    assert none2["seeds"] == [0, 1, 3, 4] and none2.get("not_run")  # four pairs, fewer than five (rule 6)
+    tpe = [c for c in claims if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50"][0]
+    a = arm_values(tables["ILI"], e4b_runs, fresh, "grpo_league2_from_ETTh1", range(20))
+    b = arm_values(tables["ILI"], load_runs_tree(tmp_path / "results" / "search" / "E3" / "ILI_T24"), fresh, "tpe", range(20))
+    seen = list(a.values()) + list(b.values())
+    wa = np.array([a[s] if s in a else max(seen) for s in range(20)])
+    wb = np.array([b[s] for s in range(20)])
+    assert tpe["worst_case"]["failed_or_missing"] == {"test": [2], "comparator": []}
+    assert np.isclose(tpe["worst_case"]["diff"], float(np.mean(wa - wb)))
+    assert np.isclose(tpe["worst_case"]["p"], paired_permutation_test(wa, wb)["p"])
+    # The comparator missing a seed never removes the test arm's real value there.
+    norelabel = [c for c in claims if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs grpo_norelabel2_from_ETTh1 fresh@25+50"][0]
+    assert norelabel["worst_case"]["failed_or_missing"] == {"test": [2], "comparator": []}
+
+
+def test_retried_policies_and_onpolicy_stops_are_counted(tmp_path, monkeypatch):
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    shard = tmp_path / "results" / "e4b" / "search" / "ILI_T24" / "s10-19"
+    starts = [{"kind": "train", "run_name": "grpo_league2_ETTh1_seed111", "time": t} for t in (1.0, 2.0)]
+    starts.append({"kind": "train", "run_name": "grpo_league2_ETTh1_seed112", "time": 3.0})
+    (shard / "starts.jsonl").write_text("".join(json.dumps(x) + "\n" for x in starts))
+    stops = [{"phase": "train", "error": "RuntimeError('sampled and scored log-probabilities differ by 0.07')",
+              "run_names": [f"grpo_league_e4_ETTh1_seed{100 + s}"]} for s in (10, 12, 14)]
+    (shard / "errors.jsonl").write_text("".join(json.dumps(x) + "\n" for x in stops))
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    analysis = json.loads((tmp_path / "results" / "e4b" / "analysis.json").read_text())
+    k2 = analysis["targets"]["ILI"]["k_e4b_2_onpolicy_stops"]
+    assert k2["grpo_league_e4_from_ETTh1"] == {"stops": [10, 12, 14], "passes": False}
+    assert k2["grpo_league2_from_ETTh1"]["passes"]
+    tpe = [c for c in analysis["claims"] if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50"][0]
+    assert 11 in tpe["seeds"] and tpe["worst_case"]["retried"]["test"] == [11]
+    assert tpe["worst_case"]["failed_or_missing"]["test"] == [11]
+
+
+def test_after_the_picks_deadline_missing_picks_are_missing_seeds(tmp_path, monkeypatch):
+    from leaguetst.search.e4b_endpoint import load_runs_tree, picks_of
+
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    run = [r for r in load_runs_tree(tmp_path / "results" / "e4b" / "search" / "ILI_T24")
+           if r["method"] == "grpo_league2_from_ETTh1" and r["seed"] == 4][0]
+    dropped = set(picks_of(run, tables["ILI"]))
+    rows = [json.loads(line) for line in (tmp_path / "results" / "ledger.jsonl").read_text().splitlines()]
+    kept = [r for r in rows if not (r["item"] == "PICK_E4B" and r["dataset"] == "ILI" and r["config_id"] in dropped)]
+    (tmp_path / "results" / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in kept))
+    with pytest.raises(SystemExit):
+        e4b_analysis.analyze(BEFORE_DEADLINE)
+    e4b_analysis.analyze(datetime.fromisoformat("2026-12-02T15:00:00-05:00"))
+    analysis = json.loads((tmp_path / "results" / "e4b" / "analysis.json").read_text())
+    tpe = [c for c in analysis["claims"] if c["name"] == "ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50"][0]
+    assert 4 not in tpe["seeds"] and 4 in tpe["worst_case"]["failed_or_missing"]["test"]
+    assert analysis["targets"]["ILI"]["picks_without_fresh_seeds"]

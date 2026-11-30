@@ -8,14 +8,20 @@ page only motivates E4b (docs/prereg_E4b.md).
 Folder names: results/runs/E4/soumitra_ILI_T24/training.jsonl holds the policies trained on ETTh1 (deployed on
 ILI), and soumitra_ETTh1_T336 the policies trained on ILI.
 
-## Summary
+## Summary: hypotheses, not established causes
+
+The five items below are hypotheses from E4's logs, chosen after E4's result was known; E4b tests the first one
+directly (the norelabel2 arm) and the others only as part of a bundle. Two limits come first.
+
+- Ceiling: on fresh-seed picks no method has beaten random search. In the registered pick reseeds, 0 of 82 tests against random search reject in favour of the method after Holm, and 11 reject against it (grpo_league_from_ETTh1, grpo_none_from_ETTh1, grpo_none_from_ILI, portfolio_from_ETTh1, portfolio_from_ILI; results/picks/*_analysis.json), so even a repaired GRPO has little room to show an advantage on this endpoint.
+- Two observations cut against the account below: the trained policies repeated evaluated configs more often than the untrained model (D7), so the floor penalty did not stop repeats; and D3 is measured on the untrained model's lookups, not on the trained policies' groups, which E4 did not log.
 
 1. The RL worked on the source table and learned the wrong thing for the target. Trained policies put their
    lookups on the source table's preferred instance-norm value and architectures, which the target table ranks
    low: on ILI the ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups (prompted Qwen 0.45, TPE 0.85), and their lookups' median table rank was 1420, worse than random search's 1179.
 2. The two tables disagree, so a fixed preference cannot transfer: Spearman between their rankings is -0.21 overall, -0.15 and 0.01 within each instance-norm value, and -0.40 over the 74 architectures (p 0.0004).
 3. Wasted proposals cost signal: 0.24 to 0.32 of deployed E4 GRPO proposals repeated an evaluated config, and in training 0.58 (ETTh1) and 0.64 (ILI) of league updates had at least one, whose floor reward shrinks the spread of the valid proposals' advantages to a median 0.07 (ETTh1) and 0.13 (ILI) of its size without it.
-4. The league could not matter: rivals entered only the group mean and standard deviation, which leaves the expected update unchanged when each reward depends only on its own proposal (Gao et al. 2026, below); league and no-league training curves and deployments do not differ.
+4. The league could hardly matter: rivals entered only the group mean and standard deviation, which leaves the expected update approximately unchanged when each reward depends only on its own proposal (exactly for the mean, Gao et al. 2026, below); league and no-league training curves and deployments do not differ.
 5. No implementation bug was found in the reward sign, advantage, sampling, masking, KL or LoRA update. Zero-variance groups were rare and the policies did move, so more steps or a larger group are not supported by the evidence; the AB-G arms show more training made transfer worse.
 
 ## D1. How much RL the budget allowed
@@ -81,16 +87,17 @@ inside a group. Small as the KL is, it was enough to move the one decision that 
 Rivals entered the baseline in 0.93 (ETTh1-trained) and 0.95 (ILI-trained) of league updates (every step but the first of an
 episode). They were configs the same episode had evaluated, drawn by a past snapshot's probability, and they
 entered only the mean and standard deviation of the advantage. When a proposal's reward depends only on
-itself, a baseline built from other rewards changes variance but not the expected update (Gao et al. 2026), so
-the league could change at most the step size. The data agree:
+itself, subtracting a mean of other rewards lowers variance without changing the expected update (Gao et al.
+2026). E4 also divided by a standard deviation that includes the group's own rewards, so for E4 this holds only
+approximately: the league could change little beyond the step size. The data agree:
 
-| policies trained on | arm | mean reward, first episode | last complete episode | episode-best MSE, first episode | last complete episode |
+| policies trained on | arm | mean reward, first 8 steps of episode 1 | first 8 steps of the last episode with 8 | best MSE after 8 steps, episode 1 | last episode with 8 |
 |---|---|---|---|---|---|
-| ETTh1 | league | -0.0987 | -0.0927 | 1.0595 | 1.0613 |
-| ETTh1 | none | -0.0992 | -0.0901 | 1.0598 | 1.0584 |
-| ILI | league | 1.4887 | 1.4936 | 0.1974 | 0.1978 |
-| ILI | none | 1.4917 | 1.5010 | 0.1979 | 0.1973 |
-| ILI | uniform | 1.4853 | 1.4982 | 0.1970 | 0.2000 |
+| ETTh1 | league | -0.1018 | -0.0927 | 1.0611 | 1.0616 |
+| ETTh1 | none | -0.1038 | -0.0899 | 1.0635 | 1.0601 |
+| ILI | league | 1.4698 | 1.4924 | 0.2034 | 0.2032 |
+| ILI | none | 1.4851 | 1.4975 | 0.2021 | 0.1997 |
+| ILI | uniform | 1.4888 | 1.5004 | 0.2022 | 0.2013 |
 
 E4's registered league-against-none tests (docs/claims/E4.json):
 
@@ -100,19 +107,20 @@ E4's registered league-against-none tests (docs/claims/E4.json):
 
 ## D6. Did the policy improve on its own table
 
-Yes on the mean, not on the best: the mean reward of proposals rose from the first to the last complete
-episode for every arm of the D5 table, while the best MSE an episode found moved by at most 0.30 pooled seed SD, in both directions. The training objective
+On the mean, not on the best (compared over the first 8 steps of each episode, because the 60-step cut
+truncates the last episode and early steps see a short history): the mean reward of proposals rose from the
+first to the last such episode for every arm of the D5 table, while the best MSE after 8 steps moved by at most 0.26 pooled seed SD, in both directions. The training objective
 (mean -log MSE of proposals) and the endpoint (the incumbent, a minimum) disagree; learned black-box optimisers
 trained on observed improvement over the best so far beat those trained on the sum of observed values
 (Chen et al. 2017). AB-G arms trained on ETTh1 longer or with another KL weight:
 
-| AB-G arm | updates per policy | mean reward, first episode | last complete episode | episode best, first | last |
+| AB-G arm | updates per policy | mean reward, first 8 steps of episode 1 | last episode with 8 | best after 8 steps, episode 1 | last |
 |---|---|---|---|---|---|
-| ABL_G_steps30_local | 29.0 | -0.0989 | -0.0989 | 1.0576 | 1.0576 |
-| ABL_G_ref_local | 57.0 | -0.0986 | -0.0916 | 1.0590 | 1.0599 |
-| ABL_G_steps120_local | 113.1 | -0.0990 | -0.0895 | 1.0573 | 1.0582 |
-| ABL_G_beta0_local | 57.2 | -0.0971 | -0.0926 | 1.0565 | 1.0601 |
-| ABL_G_beta01_local | 57.0 | -0.0964 | -0.0898 | 1.0562 | 1.0610 |
+| ABL_G_steps30_local | 29.0 | -0.1003 | -0.0919 | 1.0595 | 1.0634 |
+| ABL_G_ref_local | 57.0 | -0.1003 | -0.0909 | 1.0600 | 1.0605 |
+| ABL_G_steps120_local | 113.1 | -0.1014 | -0.0880 | 1.0610 | 1.0594 |
+| ABL_G_beta0_local | 57.2 | -0.1001 | -0.0902 | 1.0602 | 1.0616 |
+| ABL_G_beta01_local | 57.0 | -0.1005 | -0.0892 | 1.0600 | 1.0618 |
 
 ## D7. Why it does not transfer
 

@@ -58,8 +58,12 @@ def architecture_groups(space: Space) -> dict[tuple, dict[tuple, str]]:
     return groups
 
 
-def relabelling(space: Space, rng: np.random.Generator) -> dict[str, str]:
-    """A random bijection of the feasible set: config c shows the observations of config mapping[c]."""
+def relabelling(space: Space, rng: np.random.Generator, swap_instance_norm: bool | None = None) -> dict[str, str]:
+    """A random bijection of the feasible set: config c shows the observations of config mapping[c].
+
+    ``swap_instance_norm`` fixes the instance-norm map (True: on shows off's observations and the reverse;
+    False: unchanged); training alternates it across episodes (prereg_E4b.md addendum 1, N2). None draws it.
+    """
     groups = architecture_groups(space)
     archs = sorted(groups)
     arch_map = {arch: archs[j] for arch, j in zip(archs, rng.permutation(len(archs)))}
@@ -67,6 +71,8 @@ def relabelling(space: Space, rng: np.random.Generator) -> dict[str, str]:
     for f in FREE_FIELDS:
         domain = space.domains[f]
         value_maps[f] = {v: domain[j] for v, j in zip(domain, rng.permutation(len(domain)))}
+    if swap_instance_norm is not None:
+        value_maps["instance_norm"] = {False: bool(swap_instance_norm), True: not swap_instance_norm}
     mapping = {}
     for arch, members in groups.items():
         target = groups[arch_map[arch]]
@@ -207,11 +213,28 @@ def rank_advantages(scores: np.ndarray) -> np.ndarray:
 
 
 def group_advantages(own_rewards: list[float | None], rivals: list[float]) -> dict[str, Any]:
-    """Advantages of one group and what the rivals did to them (logged for the diagnosis of E4b)."""
-    with_rivals = rank_advantages(pooled_rank_scores(own_rewards, rivals))
+    """Advantages of one group, and what the rivals did to them (logged for the analysis of E4b).
+
+    Scores count wins over the rest of the pool divided by (group size - 1), not by (pool size - 1), so the
+    group-against-group part has the same scale with or without rivals and league2 and none2 differ only in
+    the rivals' wins (prereg_E4b.md addendum 1). Inside one group the rivals can never reorder the proposals
+    (a better proposal beats everything a worse one beats); they change only the spacing. ``rivals_corr`` is
+    the correlation of the advantages with and without rivals, and ``rivals_changed`` says the spacing
+    changed beyond a uniform rescaling.
+    """
+    group = len(own_rewards)
+    if group < 2:
+        zero = np.zeros(group)
+        return {"advantages": zero, "zero_variance": True, "rivals_changed": False, "rivals_corr": None}
+    pool = group + len(rivals)
+    with_rivals = rank_advantages(pooled_rank_scores(own_rewards, rivals) * (pool - 1) / (group - 1))
     alone = rank_advantages(pooled_rank_scores(own_rewards, []))
-    return {"advantages": with_rivals, "zero_variance": bool(np.allclose(with_rivals, 0.0)),
-            "rivals_changed": bool(len(rivals) > 0 and not np.allclose(with_rivals, alone))}
+    corr = None
+    if rivals and with_rivals.std() > 0 and alone.std() > 0:
+        corr = float(np.corrcoef(with_rivals, alone)[0, 1])
+    changed = bool(rivals) and (corr is None and not np.allclose(with_rivals, alone) or (corr is not None and corr < 1 - 1e-9))
+    return {"advantages": with_rivals, "zero_variance": bool(np.allclose(with_rivals, 0.0)), "rivals_changed": changed,
+            "rivals_corr": corr}
 
 
 @dataclass
@@ -221,6 +244,7 @@ class SearchLog:
     duplicates: int = 0
     invalid: int = 0
     reasons: dict[str, int] = field(default_factory=dict)
+    groups: list[list] = field(default_factory=list)  # the proposed config ids of every step, in order
 
 
 def score_proposals(oracle: Oracle, cids: list[str | None], history: dict[str, float], log: SearchLog) -> list[float | None]:
@@ -264,6 +288,7 @@ def run_search(oracle: Oracle, space: Space, dataset: str, horizon: int, propose
         while idle < max_idle_steps and len(history) < len(space.ids):
             messages = build_messages(dataset, horizon, space, list(history.items()), anonymous)
             cids = propose(messages, group, set(history))
+            log.groups.append(list(cids))
             before = len(history)
             rewards = score_proposals(oracle, cids, history, log)
             for reward, cid in zip(rewards, cids):

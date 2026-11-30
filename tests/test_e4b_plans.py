@@ -17,6 +17,24 @@ from leaguetst.eval.paired import paired_bootstrap, paired_permutation_test
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_e4_records_get_host_and_every_start_is_logged(monkeypatch, tmp_path):
+    """D4 and D7: the wrapper stamps E4's records without touching llm.py, and logs each job start."""
+    pytest.importorskip("torch")
+    from leaguetst.architect import llm, llm2
+
+    monkeypatch.setenv("SLURM_JOB_ID", "4242")
+    monkeypatch.setattr(llm, "run_job", lambda kind, job: [{"method": job["method"], "seed": 0, "env": {"git_hash": "x"}}]
+                        if kind == "search" else {"adapter": "a", "env": {"git_hash": "x"}})
+    starts = tmp_path / "starts.jsonl"
+    out = llm2.run_job("search", {"code": "e4", "method": "grpo_league_e4_from_ETTh1", "seeds": [0], "starts_log": str(starts)})
+    assert out[0]["env"]["slurm_job_id"] == "4242" and out[0]["env"]["host"] and out[0]["env"]["git_hash"] == "x"
+    rec = llm2.run_job("train", {"code": "e4", "run_name": "grpo_league_e4_ETTh1_seed100", "starts_log": str(starts)})
+    assert rec["env"]["slurm_job_id"] == "4242"
+    lines = [json.loads(line) for line in starts.read_text().splitlines()]
+    assert [(x["kind"], x["run_name"]) for x in lines] == [("search", "grpo_league_e4_from_ETTh1:0"),
+                                                           ("train", "grpo_league_e4_ETTh1_seed100")]
+
+
 def plan(**kw):
     rows = [{"x": 1}]
     args = dict(adapters_root="/scratch/adapters", per_gpu=2, backend="test", device="cuda", rows_source=rows,
@@ -63,9 +81,47 @@ def test_unknown_arm_and_smoke_overrides():
     assert {j["budget"] for j in p["search_jobs"]} == {300}
 
 
-def test_git_hash_override(monkeypatch):
-    monkeypatch.setenv("LEAGUETST_GIT_HASH", "abc123")
-    assert {j["git_hash"] for j in plan()["train_jobs"]} == {"abc123"}
+def test_git_hash_is_checked(monkeypatch, tmp_path):
+    """D1: no empty, malformed or disagreeing hash reaches a record; -dirty stays visible."""
+    from leaguetst.utils.githash import checked_git_hash
+
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    monkeypatch.delenv("LEAGUETST_GIT_HASH", raising=False)
+    label = checked_git_hash(ROOT, ("leaguetst", "scripts"))
+    assert label.split("-")[0] == head
+    assert {j["git_hash"] for j in plan()["train_jobs"]} == {label}
+    other = head[:-1] + ("0" if head[-1] != "0" else "1")
+    for bad in ("abc123", "z" * 40, other):
+        monkeypatch.setenv("LEAGUETST_GIT_HASH", bad)
+        with pytest.raises(SystemExit):
+            checked_git_hash(ROOT, ("leaguetst",))
+    monkeypatch.setenv("LEAGUETST_GIT_HASH", head)
+    assert checked_git_hash(ROOT, ("leaguetst",)).split("-")[0] == head
+    # A copy without .git: the given commit is used, and nothing is accepted without one.
+    assert checked_git_hash(tmp_path, ("leaguetst",)) == head
+    monkeypatch.delenv("LEAGUETST_GIT_HASH")
+    with pytest.raises(SystemExit):
+        checked_git_hash(tmp_path, ("leaguetst",))
+
+
+def test_norelabel2_runs_version_2_on_the_source_table_as_is():
+    p = e4b_plans.target_plan("ETTh1", ["norelabel2", "league2"], [0], False, adapters_root="/a", per_gpu=1, backend="t",
+                              device="cuda", rows_source=[], rows_target=[], noise_source=0.0, noise_target=0.01)
+    jobs = {j["run_name"]: j for j in p["train_jobs"]}
+    assert jobs["grpo_norelabel2_ILI_seed100"]["relabel"] is False and jobs["grpo_league2_ILI_seed100"]["relabel"] is True
+    assert jobs["grpo_norelabel2_ILI_seed100"]["rivals"] == "strength"
+    assert {j["method"] for j in p["search_jobs"]} == {"grpo_norelabel2_from_ILI", "grpo_league2_from_ILI"}
+
+
+def test_backend_and_source_labels_are_required():
+    """D2 and D3: no default backend, and local records always carry a source label."""
+    run = subprocess.run([sys.executable, str(ROOT / "scripts" / "e4b_run.py"), "run", "--target", "ILI"],
+                         capture_output=True, text=True)
+    assert run.returncode != 0 and "--backend" in run.stderr
+    collect = subprocess.run([sys.executable, str(ROOT / "scripts" / "collect_runs.py"), "--profile", "x", "--item", "PICK_E4B",
+                              "--dataset", "ILI", "--horizon", "24", "--seed", "4001", "--no-download"],
+                             capture_output=True, text=True)
+    assert collect.returncode != 0 and "--source" in collect.stderr
 
 
 def test_driver_relaunch_rules_hold_for_e4b_plans(tmp_path):

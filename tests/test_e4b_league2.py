@@ -193,3 +193,35 @@ def test_deployment_never_wastes_a_proposal_and_stays_in_budget(table, space):
     assert log.invalid == 0 and len(full) == len(set(full)) == len(oracle.charged)
     assert oracle.spent <= 1500 and sum(c[2] for c in oracle.charges) == oracle.spent
     assert log.proposals >= len(full) + log.duplicates
+
+
+def test_rivals_add_wins_without_rescaling_the_group_part():
+    """league2 and none2 share the scale of the group-against-group part (verifier's note)."""
+    own = [3.0, 1.0, 2.0, 0.5]
+    alone = league2.group_advantages(own, [])
+    weak = league2.group_advantages(own, [-10.0, -11.0])  # every proposal beats both: same advantages as alone
+    assert np.allclose(weak["advantages"], alone["advantages"]) and not weak["rivals_changed"]
+    assert np.isclose(weak["rivals_corr"], 1.0)
+    split = league2.group_advantages(own, [1.5])  # one rival between proposals: spacing changes, order does not
+    assert split["rivals_changed"] and split["rivals_corr"] < 1.0
+    assert list(np.argsort(split["advantages"])) == list(np.argsort(alone["advantages"]))
+
+
+def test_the_instance_norm_swap_can_be_fixed(space):
+    rng = np.random.default_rng(0)
+    for swap in (True, False):
+        mapping = league2.relabelling(space, rng, swap_instance_norm=swap)
+        for cid, image in list(mapping.items())[:50]:
+            assert (space.choices[image]["instance_norm"] != space.choices[cid]["instance_norm"]) == swap
+
+
+def test_deployments_log_every_group(table, space):
+    cache = league2.TokenCache(fake_encode, space, END)
+    rng = np.random.default_rng(1)
+
+    def propose(messages, n, seen):
+        trie = league2.UnseenTrie(cache, seen)
+        return [trie.ids[int(rng.integers(len(trie.ids)))] for _ in range(n)]
+
+    log = league2.run_search(Oracle(table, 900, seed=3), space, "ILI", 24, propose)
+    assert len(log.groups) >= log.steps and all(len(g) == 8 for g in log.groups)
