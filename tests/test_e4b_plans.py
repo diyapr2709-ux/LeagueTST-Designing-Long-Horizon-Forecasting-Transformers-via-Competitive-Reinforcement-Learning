@@ -180,3 +180,13 @@ def test_paired_bootstrap_resamples_seeds():
     assert out["mean_diff"] == 1.0 and out["low"] == out["high"] == 1.0
     wide = paired_bootstrap(np.array([0.0, 2.0, 0.0, 2.0]), np.ones(4))
     assert wide["low"] < 0.0 < wide["high"]
+
+
+def test_pick_parts_cover_every_config_once():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import e4b_pick_parts
+
+    ids = [f"c{i}" for i in range(23)]
+    parts = e4b_pick_parts.split(ids, 5)
+    assert len(parts) == 5 and sorted(x for p in parts for x in p) == sorted(ids)
+    assert e4b_pick_parts.split(ids[:3], 5) == [["c0"], ["c1"], ["c2"]]
