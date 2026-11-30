@@ -345,3 +345,27 @@ Code digests: docs/e4b.sha256, regenerated for this addendum.
   70 MB per policy. Deployment runs in the same task right after training; a relaunch after a lost task retrains a
   policy whose deployment had not finished, and that policy counts as retried (A29, starts.jsonl). Adapters are not
   used after deployment.
+
+## Addendum 3, 30 Nov 2026, after the smoke, before any record under results/e4b/search/ (no registered rule changes)
+
+* Smoke (zrun job rl-20261130-134316-e4b-smoke, Slurm 24332813, both targets, every arm; outputs fetched to
+  results/zaratan/rl-20261130-134316-e4b-smoke/, zrun verdict PASS, run manager PASS): K-E4b-1 passes. No error,
+  no invalid proposal, largest per-token on-policy gap 0.005, peak memory 5.2 GB per process, 6.99 SU used.
+* Timings: about 5.5 s per GRPO step with 2 processes per A100 in early steps. E4's own logs show steps getting about
+  2.0 times slower over a run as the prompt fills (first three steps against all steps), so the projection uses
+  11 s per step for every arm, and 1.2 times that for the E4 arm (its rival scoring, from E4's league and no-league
+  logs). Deployments: about 8.6 s per search step early, 1.5 times that over a run; prompted searches 3.6 s.
+* Projection (2 processes per GPU, about 30 s of process start and model load per batch, about 83 s of task start
+  and environment unpacking per task, 2 search seeds per task): league2 248, league_e4 312, none2 124, norelabel2
+  124, qwen_prompted_v2 32, task starts 22, smoke 7, pick reseeds 103; total about 972 SU, below the 1,300 cut
+  line. No cut: docs/e4b_cuts.json stays empty.
+* Waves: wave 1 is seeds 0 to 9 of every arm on both targets (10 tasks, 2 seeds each, time limit 1 h 45 min, about
+  1.3 h projected); wave 2 is seeds 10 to 19 of league2, league_e4 and qwen_prompted_v2 (10 tasks, time limit
+  1 h 10 min), queued as soon as zrun's commitment allows (N12); then the pick reseeds on MIG slices.
+* Operational (run manager): adapters go under $ZRUN_OUT/adapters in each task, so they travel with the job and a
+  relaunch finds them (about 70 MB per policy is fetched). This replaces node-local storage in addendum 2; no
+  registered rule changes.
+* Steps logged: a step whose group runs past its training episode's budget makes no update and logs nothing, and the
+  next episode starts (E4's rule, llm.py `train`; diagnosis D1). The smoke's 300-epoch episodes ended at step 2. In
+  the full runs each episode boundary costs one unlogged step, so a version-2 policy logs about 60 minus its
+  episode count, and the E4 arm about 57, as in E4.
