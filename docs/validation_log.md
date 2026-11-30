@@ -353,3 +353,9 @@ the NumPy re-scorer.
 
 * scripts/gates.py --item E4: all six gates pass (G1: 352 passed, 4 skipped). docs/e4b.sha256 and
   docs/e4_rerun.sha256 both check. No em dashes or TODO markers in the changed files.
+
+## E4b addendum 2 (2026-11-30, before any E4b run)
+
+* New tests: a registered cut shrinks seeds, keeps the families of 8 and 6, unblocks the guard and passes G4;
+  build() refuses cuts outside the cut order; collect per target; the logged advantage SD. Digests regenerated
+  (docs/e4b.sha256 holds code only, so a cut changes no digest). Full suite: 354 passed, 4 skipped.

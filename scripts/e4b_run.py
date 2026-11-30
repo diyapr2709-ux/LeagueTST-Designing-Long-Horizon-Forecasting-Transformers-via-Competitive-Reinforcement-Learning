@@ -10,7 +10,7 @@ process, ``--per-gpu`` at a time.
 
 Outputs, under --root (default results/e4b):
     search/<target>_T<h>/s<first>-<last>/   training.jsonl, errors.jsonl, *_runs.jsonl
-    adapters/<run name>/                    LoRA adapters (not committed)
+    adapters/<run name>/                    LoRA adapters (not committed; --adapters puts them elsewhere)
     smoke/...                               the smoke run (not used by the analysis)
 
 Examples:
@@ -70,7 +70,8 @@ def check_gpu(per_gpu: int, device: str) -> None:
 def build(args, seeds: list[int], arms: list[str], prompted: bool, root: Path, **overrides) -> dict:
     source = e4b_plans.other(args.target)
     rows_source, rows_target = runner.table_rows(source), runner.table_rows(args.target)
-    return e4b_plans.target_plan(args.target, arms, seeds, prompted, adapters_root=str(root / "adapters"),
+    adapters = Path(args.adapters) if args.adapters else root / "adapters"
+    return e4b_plans.target_plan(args.target, arms, seeds, prompted, adapters_root=str(adapters),
                                  per_gpu=args.per_gpu, backend=args.backend, device=args.device, rows_source=rows_source,
                                  rows_target=rows_target, noise_source=runner.noise_sd(rows_source),
                                  noise_target=runner.noise_sd(rows_target), **overrides)
@@ -87,6 +88,8 @@ def main() -> int:
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--backend", required=True, help="where this runs, recorded in every job (Zaratan: zaratan)")
     parser.add_argument("--root", default=str(ROOT / "results" / "e4b"))
+    parser.add_argument("--adapters", help="where LoRA adapters go (default <root>/adapters; on Zaratan node-local "
+                                           "storage, so the fetch does not copy about 70 MB per policy)")
     args = parser.parse_args()
     check_gpu(args.per_gpu, args.device)
     root = Path(args.root)

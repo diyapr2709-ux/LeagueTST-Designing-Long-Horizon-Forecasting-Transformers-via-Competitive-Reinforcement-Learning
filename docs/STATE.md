@@ -4,6 +4,11 @@ Updated by every loop iteration. Newest first.
 
 ## 2026-11-30 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
+* Second review of 9a98b347: verifier PASS; critic REVISE on B8 only (a cut must reach the registration). Fixed
+  before any run (docs/prereg_E4b.md addendum 2): docs/e4b_cuts.json, read by the registry, shrinks a cut arm's
+  seeds with the families kept at 8 and 6; collect per target; detectable difference per test; advantage SD logged;
+  docs/e4_rerun.sha256 restored to the launch digests with docs/e4_current.sha256 beside it; adapters on node-local
+  storage on Zaratan. Next: the Zaratan smoke through zrun.
 * Review of 809c84e2: critic REVISE, verifier FAIL. Every item applied before any run (docs/prereg_E4b.md
   addendum 1): registration file docs/e4b_registration.json with fixed families (8 and 6) read by the analysis
   and G4; no interim look before every shard is done or the deadline; norelabel2 arm; no league claim; simulated

@@ -284,7 +284,7 @@ Third attempt at RQ1 (E4, K4F, E4b), with no adjustment across attempts. Version
 
 Diagnosis hypotheses (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups against prompted Qwen's 0.45; the tables' rankings correlate at Spearman -0.21 overall and -0.40 over architectures.
 
-Before any run (results/e4b/power.json): ILI: smallest detectable paired difference 0.74 pooled seed SD at 20 pairs (simulated, 80% power, first Holm level), against a largest observed gap of 0.33 among random search, RE and TPE; ETTh1: smallest detectable paired difference 0.85 pooled seed SD at 20 pairs (simulated, 80% power, first Holm level), against a largest observed gap of 0.05 among random search, RE and TPE. E4b cannot detect a difference of the size that separates random search, RE and TPE on this endpoint; a non-rejection against RE or TPE is expected whatever the method's merit and is not evidence of equivalence.
+Before any run (results/e4b/power.json): ILI: detectable paired difference 0.59 to 1.11 pooled seed SD at 20 pairs, by pair SD (simulated, 80% power, first Holm level), against a largest observed gap of 0.33 among random search, RE and TPE; ETTh1: detectable paired difference 0.85 to 2.91 pooled seed SD at 20 pairs, by pair SD (simulated, 80% power, first Holm level), against a largest observed gap of 0.05 among random search, RE and TPE. E4b cannot detect a difference of the size that separates random search, RE and TPE on this endpoint; a non-rejection against RE or TPE is expected whatever the method's merit and is not evidence of equivalence.
 
 Not run yet.
 
