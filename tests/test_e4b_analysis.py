@@ -347,3 +347,21 @@ def test_collect_runs_per_target_once_that_target_is_done(tmp_path, monkeypatch)
         e4b_analysis.collect(BEFORE_DEADLINE, dataset_only="ETTh1")
     with pytest.raises(SystemExit):
         e4b_analysis.analyze(BEFORE_DEADLINE)
+
+
+def test_report_page_is_generated_from_the_analysis(tmp_path, monkeypatch):
+    import e4b_report
+
+    tables = build_repo(tmp_path, ("ILI", "ETTh1"))
+    point_at(tmp_path, monkeypatch)
+    e4b_analysis.collect(BEFORE_DEADLINE)
+    add_pick_rows(tmp_path, tables)
+    e4b_analysis.analyze(BEFORE_DEADLINE)
+    monkeypatch.setattr(e4b_report, "ROOT", tmp_path)
+    monkeypatch.setattr(e4b_report, "OUT", tmp_path / "docs" / "E4b_REPORT.md")
+    assert e4b_report.main() == 0
+    text = (tmp_path / "docs" / "E4b_REPORT.md").read_text()
+    assert "## Registered readings" in text and "On ILI (the robustness table, A11)" in text
+    assert text.count("| ILI T24 grpo_league2_from_ETTh1 vs") >= 6 and "third attempt at RQ1" in text
+    assert e4b_report.interval_side(0.1, 0.2, True) == "supported" and e4b_report.interval_side(-0.2, -0.1, True) == "refuted"
+    assert e4b_report.interval_side(-0.1, 0.1, False) == "undecided"
