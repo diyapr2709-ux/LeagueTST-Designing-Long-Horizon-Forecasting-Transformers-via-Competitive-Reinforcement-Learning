@@ -4,6 +4,13 @@ Updated by every loop iteration. Newest first.
 
 ## 2026-11-30 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
+* E4b launched on Zaratan after the verifier's PASS and the critic's ACCEPT on B8 (code e7d4e3f4). Smoke
+  rl-20261130-134316-e4b-smoke (Slurm 24332813) passed K-E4b-1, 6.99 SU; projection about 972 SU, no cut
+  (addendum 3). Wave 1 (seeds 0 to 9, every arm): rl-20261130-135124-e4b-w1-ILI (Slurm 24332902) and
+  rl-20261130-135218-e4b-w1-ETTh1 (24332903), 5 tasks each, 1 h 45 min limit. Wave 2 (seeds 10 to 19, league2,
+  league_e4, qwen_prompted_v2): rl-20261130-135237-e4b-w2-ILI (24332907) and rl-20261130-135239-e4b-w2-ETTh1
+  (24332908), 5 tasks each, limit 1 h 05 min (not the 1 h 10 min of addendum 3, so both waves fit zrun's
+  commitment under the cap at once). Committed 1,367 of 1,400 SU at submission; picks follow the deployments.
 * Second review of 9a98b347: verifier PASS; critic REVISE on B8 only (a cut must reach the registration). Fixed
   before any run (docs/prereg_E4b.md addendum 2): docs/e4b_cuts.json, read by the registry, shrinks a cut arm's
   seeds with the families kept at 8 and 6; collect per target; detectable difference per test; advantage SD logged;
