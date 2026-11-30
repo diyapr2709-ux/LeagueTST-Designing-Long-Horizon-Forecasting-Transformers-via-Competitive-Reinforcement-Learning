@@ -278,6 +278,14 @@ K4 fallback (A33; mixed backend: search on MPS), qwen_re against re, its own fam
 
 Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran on the Mac (MPS). Bridge, MPS minus Modal on 40 retrained pairs: +0.00080 [-0.00167, +0.00313] validation MSE, +0.082 seed SD (results/picks/mps_bridge.json).
 
+## E4b: league GRPO version 2 (registered in docs/prereg_E4b.md; E4 above is unchanged)
+
+Diagnosis (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups against prompted Qwen's 0.45; the tables' rankings correlate at Spearman -0.21 overall and -0.40 over architectures.
+
+Detectable paired difference before any run (80% power at the first Holm threshold, from E3's picks; results/e4b/power.json): ETTh1 0.0119 at 20 seeds (0.90 pooled seed SD); ILI 0.0068 at 20 seeds (0.69 pooled seed SD).
+
+Not run yet.
+
 ## E5: does the referee's ranking hold on the architect's proposals
 
 Kendall tau (referee vs true table mean) on proposals, and the difference against matched random configs with its interval; non-inferior uses the registered margin.

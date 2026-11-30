@@ -44,6 +44,8 @@ record, commit. No pushes to GitHub; the owner pushes.
           against the portfolio and warm-started TPE controls (A12, A13).
           Secondary: within-table league, no league and 4 random-config
           rivals, 10 seeds each (A5); Qwen with anonymised field names (A4).
+- [ ] E4b League GRPO version 2 (A34): diagnosis of E4 (docs/E4b_diagnosis.md), fixes, and a new
+          registered transfer experiment on Zaratan (docs/prereg_E4b.md) beside E4, which is unchanged.
 - [ ] E5  Referee audits on the table: Kendall tau and top-2 regret on
           architect proposals against random configs.
 - [x] Pick reseeds (27 Nov): every method's picks at the 25 and 50 budget
@@ -404,3 +406,17 @@ The report writes no test number beside a search method's name.
   shown", with the intervals; a negative RQ1 result, not a failed fallback
   (A33), so BLOCKED.md is not written. Mixed backend: searches and batch-3
   picks on MPS (A32 bridge beside it).
+
+## Amendment A34, 30 Nov, before any E4b run
+
+* E4b is registered in docs/prereg_E4b.md, from the diagnosis in docs/E4b_diagnosis.md (scripts/e4b_diagnosis.py):
+  E4's policies learned the source table's fixed preferences, which run against the target; repeats and the
+  floor reward squeezed the learning signal; rivals in the baseline could not change the expected update.
+  Version 2 relabels the source table per training episode, decodes onto unseen configs only, puts
+  strength-weighted rivals into the reward through pooled ranks, and drops the per-group SD. Its arms: version 2
+  with and without rivals, E4's league arm re-run with E4's frozen code, and the base model with version 2's
+  decoding, against E3's RE and TPE; paired by search seed, sign-flip test, bootstrap interval over seeds, Holm.
+* E4b is a new experiment reported beside E4. E4's registration, claims, verdict and wording limits are unchanged.
+* Backend (owner's decision, 30 Nov): every E4b GPU job runs on Zaratan (Slurm account msai635-class, A100,
+  cap 1.4 kSU), through the run-manager's zrun; nothing on Modal or the Mac's MPS. E4b's GPU work starts only
+  after an independent verifier and critic have reviewed the registration.

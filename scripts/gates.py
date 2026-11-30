@@ -45,9 +45,11 @@ from leaguetst.ledger import read_rows  # noqa: E402
 LEDGER = ROOT / "results" / "ledger.jsonl"
 TOLERANCE = 1e-6
 TOP_ROWS = 20
-ROW_ITEMS = ("E1", "E3b", "E6", "PICK")
-CLAIM_ITEMS = ("E3", "E4")
-SEARCH_ITEMS = ("E3", "E4")
+ROW_ITEMS = ("E1", "E3b", "E6", "PICK", "PICK_E4B")
+CLAIM_ITEMS = ("E3", "E4", "E4b")
+SEARCH_ITEMS = ("E3", "E4", "E4b")
+# E4b keeps its runs out of results/search/, which scripts/picks.py and scripts/e5_referee.py read in full.
+SEARCH_ROOTS = {"E4b": ROOT / "results" / "e4b" / "search"}
 
 
 def sha(path: Path) -> str:
@@ -138,6 +140,28 @@ def g4(item: str) -> tuple[bool, str]:
                                  and int(r["horizon"]) == key[2]])
         try:
             metric = source.get("metric", source.get("budget"))
+            if source.get("test") == "paired_signflip":
+                # E4b (docs/prereg_E4b.md): arms paired by search seed, endpoint from leaguetst.search.e4b_endpoint.
+                from leaguetst.eval.paired import paired_permutation_test
+                from leaguetst.search.e4b_endpoint import load_runs_tree, paired_values
+
+                pick_key = (source["pick_item"], key[1], key[2])
+                if pick_key not in picks:
+                    picks[pick_key] = [r for r in read_rows(LEDGER) if r["item"] == pick_key[0] and r["dataset"] == key[1]
+                                       and int(r["horizon"]) == key[2]]
+                a, b, seeds = paired_values(tables[key], load_runs_tree(ROOT / source["runs_dir_a"]),
+                                            load_runs_tree(ROOT / source["runs_dir_b"]), picks[pick_key], source["method"],
+                                            source["baseline"], source["seeds"])
+                if seeds != claim.get("seeds"):
+                    problems.append(f"{claim['name']}: paired seeds differ from the recomputation")
+                if len(a) != len(claim["a_values"]) or not (np.allclose(a, claim["a_values"]) and np.allclose(b, claim["b_values"])):
+                    problems.append(f"{claim['name']}: values differ from the recomputation")
+                if len(a) < 5:
+                    problems.append(f"{claim['name']}: fewer than 5 paired seeds")
+                    continue
+                p_values[claim["name"]] = paired_permutation_test(a, b)["p"]
+                claim["_diff"] = float(np.mean(a) - np.mean(b))
+                continue
             if is_fresh_metric(metric):
                 pick_key = (source.get("pick_item", "PICK"), key[1], key[2])
                 if pick_key not in picks:
@@ -175,9 +199,11 @@ def g4(item: str) -> tuple[bool, str]:
 
 
 def g5(item: str) -> tuple[bool, str]:
-    paths = sorted((ROOT / "results" / "search" / item).glob("*/budget.json"))
+    root = SEARCH_ROOTS.get(item, ROOT / "results" / "search" / item)
+    paths = sorted(root.glob("*/budget.json"))
     if not paths:
-        return (item not in SEARCH_ITEMS), (f"no budget log under results/search/{item}/" if item in SEARCH_ITEMS else "item runs no search")
+        where = root.relative_to(ROOT) if root.is_relative_to(ROOT) else root
+        return (item not in SEARCH_ITEMS), (f"no budget log under {where}/" if item in SEARCH_ITEMS else "item runs no search")
     results = [g5_one(path) for path in paths]
     return all(ok for ok, _ in results), "; ".join(detail for _, detail in results)
 

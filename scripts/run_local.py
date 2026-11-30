@@ -13,6 +13,7 @@ empty gpu name, so a reader can always tell these runs from the Modal ones.
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -23,6 +24,9 @@ sys.path.insert(0, str(ROOT))
 
 
 def git_hash() -> str:
+    """HEAD (with -dirty when leaguetst/ or configs/ changed); a cluster copy without .git passes LEAGUETST_GIT_HASH."""
+    if os.environ.get("LEAGUETST_GIT_HASH"):
+        return os.environ["LEAGUETST_GIT_HASH"]
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
     dirty = subprocess.run(["git", "status", "--porcelain", "--", "leaguetst", "configs"], cwd=ROOT,
                            capture_output=True, text=True).stdout.strip()
