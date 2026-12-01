@@ -222,7 +222,7 @@ the other table.
   if either lies entirely on the other side; undecided otherwise or with fewer than 5 pairs. Predicted side: predicted_sign of "grpo_norelabel2_from_<src> minus qwen_prompted_v2" for the share; paired_interval.low > 0 for the row "<t> T<h> grpo_norelabel2_from_<src> vs qwen_prompted_v2 fresh@25+50".
 - WC(t, c): `worst_case.win` of a W entry; it fails when false and never changes the branch.
 - A test or row recorded as not run (fewer than 5 pairs) is neither W nor L; its sentence becomes "<name> was not run (fewer than 5 completed pairs)".
-- H(t): AB7's class at the E4b endpoint, from results/ablations/AB7-headroom.json after T1-2's re-score (the one input not from the two files above). It fills N1 only and never chooses a branch. If T1-2 is not done, N1 is omitted and N-PLAIN's title ends at "Tables"; if T1-4 is not done, S-COST omits the T1-4 sentence; the report says so.
+- H(t): AB7's class at the E4b endpoint, from results/ablations/AB7-headroom.json after T1-2's re-score (with S-COST's T1-4 sentence, from results/ablations/AB7-breakeven.json, and its SU per arm, from zrun, the only inputs not from the two files above). It fills N1 only and never chooses a branch. If T1-2 is not done, N1 is omitted (with N-MECH's "and [N1]" and the release sentence's "and the headroom test") and N-PLAIN's title ends at "Tables"; if T1-4 is not done, S-COST omits the T1-4 sentence; the report says so.
 
 **Branch.**
 - **Gate**: if G4 fails or the re-score disagrees, no E4b result sentence is written and the report says so. CLAUDE.md
@@ -243,7 +243,7 @@ the other table.
   credited to relabelling, rank advantages or rivals separately.
 - **S-ILI**, for c in {qwen_prompted_v2, re, tpe}: "On the robustness table (ILI), version 2's picks were better than c's (a rejection on the robustness
   table, not an RQ1 result)", for each W(ILI, c). Never "win" on ILI.
-- **S-LOSS**: "c's picks were better than version 2's on t", for each L(t, c).
+- **S-LOSS**: "c's picks were better than version 2's on t", for each L(t, c), c other than qwen_prompted_v2.
 - **S-WC**: add "not robust to the registered worst case" where WC fails.
 - **S-COST**: every E4b sentence carries "Equal target epochs, source training not charged (A12); not equal compute
   (A6)", with SU per arm and the T1-4 sentence.
@@ -265,7 +265,7 @@ the other table.
   there"; undecided: "A registered arm trained on the source table as is neither clearly showed nor ruled out the
   predicted negative transfer on t".
 - **E4b block**, in every branch and in this order: S-E4 with S-RL per target, S-ILI, S-LOSS, S-WC, S-POW, S-REL or
-  S-NOREL, S-RIV, S-DEC, S-COST, S-ATT. On ILI every rejection sentence adds "(a rejection on the robustness table)"
+  S-NOREL, S-RIV, S-DEC, S-COST, S-ATT. On ILI every rejection sentence other than S-ILI (which already carries it) adds "(a rejection on the robustness table)"
   (B4). Two targets give two chances to reach N-MECH; the report says so. Each sentence is emitted once; on ILI a W
   against qwen_prompted_v2 appears only as S-ILI.
 - **N1**, per table. Exists: "the table's near-best configs beat random search's picks on fresh seeds by more than E4b's registered
@@ -286,7 +286,7 @@ secondary registered test the trained policies searched a second table worse tha
 bijection of its feasible set in every episode, decodes only configurations not yet evaluated, and rewards each proposal
 by its rank against its group and strength-weighted earlier configurations, without per-group normalization. [If W(ETTh1, re) or W(ETTh1, tpe): "Trained on one table and then frozen, version 2's picks were better than those of
 <each such c> on ETTh1 at equal target epochs." Otherwise: ETTh1's S-RL verbatim plus "at equal target epochs", and
-S-RL is not repeated in the E4b block.] Picks were scored on fresh seeds with a paired sign-flip test, Holm correction, a bootstrap interval over
+ETTh1's S-RL is not repeated in the E4b block; ILI's stays.] Picks were scored on fresh seeds with a paired sign-flip test, Holm correction, a bootstrap interval over
 search seeds, the registered worst case and an independent re-score. [The E4b block.] [NR sentence for each target.] [N1.]
 
 Venue: ICML 2027 General, or TMLR.

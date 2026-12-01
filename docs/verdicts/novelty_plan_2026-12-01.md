@@ -86,3 +86,31 @@ Optional:
 - A(t) is defined but never used.
 
 No E4b value was read. I opened no forbidden path, and for E3b and E6 I counted rows, seeds, fields and devices without printing any values.
+
+## Final narrow check of 08ea3c5a, 1 Dec 2026, before E4b is read
+
+Both required one-clause fixes and the three optional items were applied verbatim in the next commit; no further
+review round. This is the critic's final verdict on the plan.
+
+Critic's final verdict, verbatim:
+
+Verdict: REVISE (two one-clause fixes; everything else passes).
+
+Check 1: all 8 required changes are in 08ea3c5a word for word. These are the S-E4 caveat with "under version 2's decoding" and "on t", the six output names, the not-run rule, the H source with the T1-2 and T1-4 cut rules, the NR supported and refuted wording, "E4b's registered primary test(s)" in N1, the WIN slot and the N-PLAIN splice. "Each sentence is emitted once" was added. A(t) is gone and nothing else refers to it. The device item is not in the text, and the diff does not touch docs/prereg_ablations.md.
+
+Check 2: I found no never-use wording. The one "RL helps" has both the decoding clause and the per-target scope, and "negative transfer" is not on the list. The branches are still exhaustive and mutually exclusive. I found two problems, both caused by the diff.
+
+1. Undefined input (from my own change 4). The H line says AB7-headroom.json is "the one input not from the two files above". That is false. S-COST's T1-4 sentence comes from results/ablations/AB7-breakeven.json, which the AB7 Part 2 header names, and its SU per arm comes from zrun. Section 5 names neither source.
+   Old: "(the one input not from the two files above)"
+   New: "(with S-COST's T1-4 sentence, from results/ablations/AB7-breakeven.json, and its SU per arm, from zrun, the only inputs not from the two files above)"
+
+2. Gap in the WIN slot (also my wording). The slot says "S-RL is not repeated", and that can be read as dropping ILI's S-RL. ILI's S-RL may hold a loss or a null interval that must be shown.
+   Old: "S-RL is not repeated in the E4b block.]"
+   New: "ETTh1's S-RL is not repeated in the E4b block; ILI's stays.]"
+
+Optional (none of these came from this diff):
+- For c = qwen_prompted_v2, S-LOSS repeats S-RL's L sentence. Fix: S-LOSS "for each L(t, c), c other than qwen_prompted_v2".
+- On ILI, S-ILI already contains "(a rejection on the robustness table, ...)", so the block rule adds it a second time. Exempt S-ILI from the block rule.
+- If T1-2 is not done, drop N-MECH's "and [N1]" and "and the headroom test" from the release sentence too.
+
+I read no E4b value and opened no forbidden path. I read only the diff, the verdict file, the never-use list, N14, the AB7 Part 2 header and a grep of scripts/e4b_analysis.py.
