@@ -44,7 +44,7 @@ record, commit. No pushes to GitHub; the owner pushes.
           against the portfolio and warm-started TPE controls (A12, A13).
           Secondary: within-table league, no league and 4 random-config
           rivals, 10 seeds each (A5); Qwen with anonymised field names (A4).
-- [ ] E4b League GRPO version 2 (A34): diagnosis of E4 (docs/E4b_diagnosis.md), fixes, and a new
+- [x] E4b League GRPO version 2 (A34; recorded 1 Dec, docs/verdicts/E4b.md): diagnosis of E4 (docs/E4b_diagnosis.md), fixes, and a new
           registered transfer experiment on Zaratan (docs/prereg_E4b.md) beside E4, which is unchanged.
 - [ ] E5  Referee audits on the table: Kendall tau and top-2 regret on
           architect proposals against random configs.
