@@ -1,0 +1,44 @@
+{
+  "job": "rl-20261130-135237-e4b-w2-ILI",
+  "runs": [
+    "rl-20261130-135237-e4b-w2-ILI"
+  ],
+  "slurm_ids": [
+    "24332907"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-11-30T19:52:29+00:00",
+  "ckpt_items": "*",
+  "su_used": 134.92000000000002,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 llm env-llm-py31213-torch2150cu132-tf5240-20261130.tar unpacked in 39 s; task_1 llm env-llm-py31213-torch2150cu132-tf5240-20261130.tar unpacked in 39 s; task_2 llm env-llm-py31213-torch2150cu132-tf5240-20261130.tar unpacked in 39 s; task_3 llm env-llm-py31213-torch2150cu132-tf5240-20261130.tar unpacked in 39 s; task_4 llm env-llm-py31213-torch2150cu132-tf5240-20261130.tar unpacked in 39 s"
+    },
+    {
+      "result": "WARN",
+      "detail": "records: no table records (records/*.json) in this job; record checks not applicable"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 0 checkpoint and per-window SHA-256 values match their files on Zaratan; 0 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say a100 on cuda from a probed host; git_hash is e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2 in every record and in all 70 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 134.92 SU over 1 run(s) (worst case 260.00); rl 1039.57 of 1400.0; LeagueTST 1044.70 of 4000"
+    }
+  ]
+}

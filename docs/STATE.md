@@ -2,6 +2,24 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-01 (E4b branch, worktree agent-a9239ab6172aeee2a)
+
+* E4b waves 1 and 2 fetched with zrun, all four jobs verified PASS (exit codes, git_hash e7d4e3f4 in every
+  record, a100 labels, trainval link, SU), and placed under results/e4b/search/ (35, 35, 25 and 25 files).
+  An independent verifier agent re-checked every LeagueTST job on Zaratan read-only: the 12 registered jobs
+  are COMPLETED (one registered cancel), registry, sacct, job folders and local copies agree, every non-adapter
+  file's SHA-256 matches Zaratan, and nothing is running or queued. All 480 adapter files (kept out of git)
+  also match Zaratan's SHA-256.
+* E4b completeness, counted from method and seed only (no value read; no interim look): on each target,
+  league2, league_e4 and qwen_prompted_v2 have seeds 0 to 19 once each, none2 and norelabel2 seeds 0 to 9 once
+  each (80 of 80 runs), with no error, on-policy stop or retry. The last deployment ended 30 Nov 15:28 ET,
+  before K-E4b-4's 2 Dec 08:00 ET deadline.
+* SU from zrun: rl 745.45 of 1,400, LeagueTST 750.58 of 4,000, nothing committed beyond that.
+* Two minor findings logged in docs/ISSUES.md (league_e4 records without env.device; zt-msml612 group on the
+  Zaratan files). 356 tests pass, 4 skipped.
+* Next: scripts/e4b_analysis.py collect, then the PICK_E4B reseeds at 4001 and 4002 on MIG slices
+  (scripts/e4b_pick_parts.py) before 2 Dec 14:00 ET, then analyze, verifier and critic.
+
 ## 2026-11-30 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
 * E4b launched on Zaratan after the verifier's PASS and the critic's ACCEPT on B8 (code e7d4e3f4). Smoke
