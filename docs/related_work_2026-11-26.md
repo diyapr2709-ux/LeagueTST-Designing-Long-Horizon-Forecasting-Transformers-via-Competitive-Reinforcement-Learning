@@ -1,5 +1,10 @@
 # LeagueTST: related work and where the project stands (lit-scout, 2026-11-26)
 
+> Correction, 1 Dec 2026 (judge of the novelty arena, docs/novelty_plan_2026-12-01.md section 8): this note calls
+> arXiv 2611.12791 "LM-Searcher". Its title is "Large Language Models as a Universal Searcher for Open-World Automated
+> Machine Learning"; LM-Searcher is 2509.05657 (EMNLP 2025), its predecessor. The details attributed to 2611.12791
+> here are correct per its full text; only the name is wrong. The text below is kept as written.
+
 Scope: every paper below was opened in this session (arXiv abstract page, arXiv/ar5iv HTML, or the named
 venue page) on 2026-11-26. Rule 9: only these may be cited. Entries marked [HTML] had their full text
 opened and the quoted number or sentence read there; entries without it rest on the abstract page.
