@@ -60,3 +60,29 @@ Optional:
 - At K = 1, Delta* needs random replays of about 290 to 374 full-run equivalents beyond budget b (E4 D1). State the harness cap.
 - Two targets give two chances to reach N-MECH; say so. The +1.59 SD interval is a Welch t interval, not a paired block bootstrap; label it in the abstracts.
 - T2 item 6: "4,736" is not in docs/prereg_E4b.md. ETTh1's top 100 already have seeds 2022 and 2023 (PLAN E1), so the count is 2,268 x 2 = 4,536.
+
+## Re-review of the committed plan (7c9049e0), 1 Dec 2026, before E4b is read
+
+Applied mechanically in the next commit, with the optional items "each sentence emitted once" and "A(t) unused"
+(A(t) removed). The optional item on devices for both sides of X is passed to the AB7 build as a reporting addition;
+the AB7 registration text is unchanged, as the critic required. Line numbers refer to the committed plan.
+
+Critic's final verdict, verbatim:
+
+Verdict: REVISE. All 18 required changes are in the plan. Changes 15 to 18 also appear in AB7, and the plan and AB7 match clause for clause. Dropping the trailing " E4b" was right: the registered names end in "fresh@25+50" and analyze writes them unchanged. Every field the plan uses exists in the output: claims_win, rejected_after_holm, paired_interval.low, high and n, worst_case.win, mechanism_predictions (with predicted_sign and n), and targets.<t>.source_epochs. The source files check out too. power.json has six pairs, matching REPORT_DRAFT's printed range. ST-power gives detectable_80 in raw MSE. E3b has 64 configs at seed 3001, and E6 has seeds 2021 to 2030 with val_curve. D1's 8,656 to 11,214 epochs divided by 30 give 289 to 374. The optional changes are correct: S-POW equals B6 word for word, the B3 caveat is verbatim, the K = 1 cap is there, and 4,536 = 2,268 x 2. The branches are still exhaustive and mutually exclusive. Line numbers below refer to the committed plan. AB7 needs no edit.
+
+1. Never-use hit (bare "RL helps"). L237: "so it is not evidence that RL helps"" -> "so it is not evidence that, under version 2's decoding, RL helps on t"".
+2. Names that are not in the output. L218 "grpo_league2_from_src minus" -> "grpo_league2_from_<src> minus". L230 "W against grpo_league_e4 alone" -> "W(ETTh1, grpo_league_e4_from_<src>) alone". L235 "W(t, grpo_league_e4)" -> "W(t, grpo_league_e4_from_<src>)". L241 "W(t, norelabel2)" -> "W(t, grpo_norelabel2_from_<src>)". L257 "the league2 vs none2 entry" -> "the entry "<t> T<h> grpo_league2_from_<src> vs grpo_none2_from_<src> fresh@25+50"". L260 "if L, the reverse" -> "if L(t, dec), the reverse".
+3. Not-run tests have no sentence (S-RL "Neither" asks for an interval that does not exist). After L223 insert: "- A test or row recorded as not run (fewer than 5 pairs) is neither W nor L; its sentence becomes "<name> was not run (fewer than 5 completed pairs)"."
+4. H is not in the two input files, and T1-2 and T1-4 may be cut. L224 "AB7's class at the E4b endpoint." -> "AB7's class at the E4b endpoint, from results/ablations/AB7-headroom.json after T1-2's re-score (the one input not from the two files above)." Append to L224: "If T1-2 is not done, N1 is omitted and N-PLAIN's title ends at "Tables"; if T1-4 is not done, S-COST omits the T1-4 sentence; the report says so."
+5. NR wording. L261-262 "kept its normalization choice and gave worse picks than the same model without RL on t"" -> "kept the source table's normalization choice and gave worse picks than the same model without RL on t (descriptive interval, no registered test)"". L263 "did not show the predicted negative transfer on t" -> "showed the opposite of the predicted <normalization choice | picks | normalization choice and picks, whichever interval lies on the other side> on t". The old text is false when only the share is reversed and the picks were still worse.
+6. N1 follows PICK's "0 of 82 tests" but uses E4b's Y, so readers will tie it to the wrong tests. L269-270 "by more than the registered test detects" -> "by more than E4b's registered primary test detects". L271 "by less than the registered tests detect" -> "by less than E4b's registered primary tests detect".
+7. The WIN slot puts a whole sentence after "those of", which invites "RL helps" without the decoding clause. Replace L285-287 from "Trained on one table" through "target epochs." with: [If W(ETTh1, re) or W(ETTh1, tpe): "Trained on one table and then frozen, version 2's picks were better than those of <each such c> on ETTh1 at equal target epochs." Otherwise: ETTh1's S-RL verbatim plus "at equal target epochs", and S-RL is not repeated in the E4b block.]
+8. N-PLAIN. Two N-MECH sentences mention the untrained model, and the current text drops the AB-P caveat that any loss to qwen_prompted_v2 needs. L316-317 "the N-MECH abstract through the sentence on the untrained model, then: [NR sentence for each target.] Then the M-sentence, the E4b block and the release sentence." -> "the N-MECH abstract through "... worse than the untrained model [q: docs/ablations.md].", then: [NR sentence for each target.] Then the M-sentence, the E4b block with N-MECH's "Relabelling also removes ..." sentence before S-COST, and the release sentence."
+
+Optional:
+- "devices reported" covers only random's PICK rows (cuda and mps). The E3b near-oracle ran on cuda A10 and A10G, so report devices for both sides of X.
+- On ILI, S-ILI already says "(a rejection on the robustness table)", and a W against qwen_prompted_v2 now prints twice (as S-RL and as S-ILI). Emit each sentence once.
+- A(t) is defined but never used.
+
+No E4b value was read. I opened no forbidden path, and for E3b and E6 I counted rows, seeds, fields and devices without printing any values.

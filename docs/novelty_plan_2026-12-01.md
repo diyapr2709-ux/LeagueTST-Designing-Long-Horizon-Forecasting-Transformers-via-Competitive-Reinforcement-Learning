@@ -1,6 +1,7 @@
 # Novelty plan, 1 Dec 2026 (judge of the three-scout arena)
 
-Revised before commit with the critic's required changes (REVISE, 1 Dec 2026, 17:20 ET; claim names checked against
+Revised twice with the critic's required changes (REVISE, then REVISE on wording after the re-review; both verdicts
+verbatim in docs/verdicts/novelty_plan_2026-12-01.md), before E4b is read. First revision: (REVISE, 1 Dec 2026, 17:20 ET; claim names checked against
 docs/e4b_registration.json). No E4b value had been read by the judge, the critic or the committing session.
 
 Written by the independent judge, read-only, at repo commit 705e70fd, from the three scout reports of 1 Dec and the
@@ -214,31 +215,31 @@ gated and each needing the owner's approval.
 the other table.
 - W(t, c): `claims_win` of the entry "<t> T<h> grpo_league2_from_<src> vs <c> fresh@25+50", c in {qwen_prompted_v2, re, tpe, grpo_league_e4_from_<src>, grpo_none2_from_<src>, grpo_norelabel2_from_<src>}; W(t, dec) is that of "<t> T<h> qwen_prompted_v2 vs qwen_prompted fresh@25+50".
 - L(t, c): the same entry with `rejected_after_holm` true and `paired_interval.low` > 0 (rule 6 interval, as for W).
-- A(t): W, L or neither for c = grpo_norelabel2_from_<src>.
-- M(t): the N14 class (supported, refuted, undecided) of "grpo_league2_from_src minus qwen_prompted_v2" in
+- M(t): the N14 class (supported, refuted, undecided) of "grpo_league2_from_<src> minus qwen_prompted_v2" in
   `mechanism_predictions` (analysis.json targets.<t>): supported if predicted_sign is "+" and low > 0, or "-" and high < 0; refuted if the reverse; undecided otherwise, if the key is absent, or with fewer than 5 seed pairs (rule 6).
 - NR(t): from the norelabel2 instance-norm interval (minus qwen_prompted_v2) and the descriptive endpoint row
   "norelabel2 vs qwen_prompted_v2" (addendum 1 and N14). Supported if both lie entirely on the predicted side; refuted
   if either lies entirely on the other side; undecided otherwise or with fewer than 5 pairs. Predicted side: predicted_sign of "grpo_norelabel2_from_<src> minus qwen_prompted_v2" for the share; paired_interval.low > 0 for the row "<t> T<h> grpo_norelabel2_from_<src> vs qwen_prompted_v2 fresh@25+50".
 - WC(t, c): `worst_case.win` of a W entry; it fails when false and never changes the branch.
-- H(t): AB7's class at the E4b endpoint. It fills N1 only and never chooses a branch.
+- A test or row recorded as not run (fewer than 5 pairs) is neither W nor L; its sentence becomes "<name> was not run (fewer than 5 completed pairs)".
+- H(t): AB7's class at the E4b endpoint, from results/ablations/AB7-headroom.json after T1-2's re-score (the one input not from the two files above). It fills N1 only and never chooses a branch. If T1-2 is not done, N1 is omitted and N-PLAIN's title ends at "Tables"; if T1-4 is not done, S-COST omits the T1-4 sentence; the report says so.
 
 **Branch.**
 - **Gate**: if G4 fails or the re-score disagrees, no E4b result sentence is written and the report says so. CLAUDE.md
   applies (one fix and rerun; a second failure means docs/BLOCKED.md). The paper uses N-PLAIN, with the E4b block, the NR sentences and the M-sentence replaced by "E4b did not pass its gate and is not reported"; S-ATT stays.
 - **WIN** if W(ETTh1, c) for some c in {qwen_prompted_v2, re, tpe}. ILI-only W never gives WIN (addendum 1 B4), and
-  neither does W against grpo_league_e4 alone (B3).
+  neither does W(ETTh1, grpo_league_e4_from_<src>) alone (B3).
 - **N-MECH** if not WIN and NR(t) is supported on at least one target.
 - **N-PLAIN** otherwise.
 
 **Fixed sentences.**
-- **S-E4**: "Version 2 did not show E4's negative transfer on t", if and only if W(t, grpo_league_e4). It shares a
+- **S-E4**: "Version 2 did not show E4's negative transfer on t", if and only if W(t, grpo_league_e4_from_<src>). It shares a
   sentence with t's result against qwen_prompted_v2, and carries B3's caveat: "this contrast is expected to reject even
-  if version 2 only returns to the untrained model's behaviour, so it is not evidence that RL helps".
+  if version 2 only returns to the untrained model's behaviour, so it is not evidence that, under version 2's decoding, RL helps on t".
 - **S-RL**, from t's result against qwen_prompted_v2 (on ILI, W is S-ILI prefixed "Under version 2's decoding,", B4). W on ETTh1: "Under version 2's decoding, RL training gave better picks than
   the same model without RL on t". L: "The same model without RL gave better picks than version 2 on t". Neither: "No
   difference was shown between version 2 and the same model without RL on t", with the interval.
-- **S-REL**: "Relabelling accounts for part of version 2's result on t", only if W(t, norelabel2). Otherwise nothing is
+- **S-REL**: "Relabelling accounts for part of version 2's result on t", only if W(t, grpo_norelabel2_from_<src>). Otherwise nothing is
   credited to relabelling, rank advantages or rivals separately.
 - **S-ILI**, for c in {qwen_prompted_v2, re, tpe}: "On the robustness table (ILI), version 2's picks were better than c's (a rejection on the robustness
   table, not an RQ1 result)", for each W(ILI, c). Never "win" on ILI.
@@ -254,21 +255,22 @@ the other table.
 - **S-NOREL**: if L(t, grpo_norelabel2_from_<src>): "The same code without relabelling gave better picks than version 2
   on t"; if neither W nor L: "The registered no-relabelling arm was not separated from version 2 on t, so nothing is
   credited to relabelling".
-- **S-RIV** (B5): if the league2 vs none2 entry has rejected_after_holm true: "On t, adding four strength-weighted
+- **S-RIV** (B5): if the entry "<t> T<h> grpo_league2_from_<src> vs grpo_none2_from_<src> fresh@25+50" has rejected_after_holm true: "On t, adding four strength-weighted
   earlier configs to the rank pool changed the picks"; else nothing.
 - **S-DEC**: if W(t, dec): "For the untrained model, version 2's decoding gave better picks than E4's on t (mixed LLM
-  backend)"; if L, the reverse; else nothing.
-- **NR sentence**, per target: supported: "A registered arm trained on the source table as is kept its normalization
-  choice and gave worse picks than the same model without RL on t"; refuted: "A registered arm trained on the source
-  table as is did not show the predicted negative transfer on t, so the diagnosis's first hypothesis is refuted
+  backend)"; if L(t, dec), the reverse; else nothing.
+- **NR sentence**, per target: supported: "A registered arm trained on the source table as is kept the source table's normalization
+  choice and gave worse picks than the same model without RL on t (descriptive interval, no registered test)"; refuted: "A registered arm trained on the source
+  table as is showed the opposite of the predicted <normalization choice | picks | normalization choice and picks, whichever interval lies on the other side> on t, so the diagnosis's first hypothesis is refuted
   there"; undecided: "A registered arm trained on the source table as is neither clearly showed nor ruled out the
   predicted negative transfer on t".
 - **E4b block**, in every branch and in this order: S-E4 with S-RL per target, S-ILI, S-LOSS, S-WC, S-POW, S-REL or
   S-NOREL, S-RIV, S-DEC, S-COST, S-ATT. On ILI every rejection sentence adds "(a rejection on the robustness table)"
-  (B4). Two targets give two chances to reach N-MECH; the report says so.
-- **N1**, per table. Exists: "the table's near-best configs beat random search's picks on fresh seeds by more than the
-  registered test detects at 80% power (descriptive, post hoc audit)". Absent: "even the table's near-best configs
-  beat random search's picks on fresh seeds by less than the registered tests detect, so even a near-perfect optimizer would have had under 80% power for a
+  (B4). Two targets give two chances to reach N-MECH; the report says so. Each sentence is emitted once; on ILI a W
+  against qwen_prompted_v2 appears only as S-ILI.
+- **N1**, per table. Exists: "the table's near-best configs beat random search's picks on fresh seeds by more than E4b's registered
+  primary test detects at 80% power (descriptive, post hoc audit)". Absent: "even the table's near-best configs
+  beat random search's picks on fresh seeds by less than E4b's registered primary tests detect, so even a near-perfect optimizer would have had under 80% power for a
   registered rejection at these budgets (descriptive, post hoc audit)". Undetermined: "the descriptive headroom audit cannot tell whether a near-perfect
   optimizer would have been detected".
 - **M-sentence**, about version 2 as a bundle, never about relabelling alone. Version 2 "moved the architect's
@@ -282,9 +284,9 @@ Abstract: Standard GRPO on one table taught a Qwen2.5-1.5B architect that table'
 secondary registered test the trained policies searched a second table worse than the untrained model
 [q: docs/ablations.md]. We registered a second version before running it. It relabels the source table by a random
 bijection of its feasible set in every episode, decodes only configurations not yet evaluated, and rewards each proposal
-by its rank against its group and strength-weighted earlier configurations, without per-group normalization. Trained on
-one table and then frozen, version 2's picks were better than those of [each c in {RE, TPE} with W(ETTh1, c); if none, ETTh1's S-RL instead] on ETTh1 at equal
-target epochs. Picks were scored on fresh seeds with a paired sign-flip test, Holm correction, a bootstrap interval over
+by its rank against its group and strength-weighted earlier configurations, without per-group normalization. [If W(ETTh1, re) or W(ETTh1, tpe): "Trained on one table and then frozen, version 2's picks were better than those of
+<each such c> on ETTh1 at equal target epochs." Otherwise: ETTh1's S-RL verbatim plus "at equal target epochs", and
+S-RL is not repeated in the E4b block.] Picks were scored on fresh seeds with a paired sign-flip test, Holm correction, a bootstrap interval over
 search seeds, the registered worst case and an independent re-score. [The E4b block.] [NR sentence for each target.] [N1.]
 
 Venue: ICML 2027 General, or TMLR.
@@ -313,8 +315,9 @@ Venue: ICML 2027 Negative Results, or TMLR.
 **N-PLAIN.** Title: "No Registered Win from an RL-Trained LLM Architect on Seeded Forecasting-Transformer Tables, and
 How Much Gain the Tables Could Show".
 
-Abstract: the N-MECH abstract through the sentence on the untrained model, then: [NR sentence for each target.] Then the M-sentence, the E4b block and the
-release sentence.
+Abstract: the N-MECH abstract through "... worse than the untrained model [q: docs/ablations.md].", then: [NR sentence for
+each target.] Then the M-sentence, the E4b block with N-MECH's "Relabelling also removes ..." sentence before S-COST,
+and the release sentence.
 
 Venue: ICML 2027 Datasets, Evaluations and Benchmarks (needs T2 item 1), or TMLR.
 
