@@ -24,6 +24,14 @@ Updated by every loop iteration. Newest first.
 * The teammates' handoff and leg plans (docs/HANDOFF_*, docs/LEG*_*, .md and .pdf) were removed on the owner's
   request (d4f2e698); they stay in the git history at e62beff9.
 * Next: fetch both pick jobs, append their ledger rows, analyze, verifier and critic, before 2 Dec 14:00 ET.
+* Before E4b is unblinded (T0 of docs/novelty_plan_2026-12-01.md): the novelty plan (three web scouts, an independent
+  judge that re-opened 57 abstract pages and 6 full texts, then the critic's REVISE applied mechanically, verdict verbatim
+  in docs/verdicts/novelty_plan_2026-12-01.md; sha256 be443a6da70798ce...) and amendment AB7 in docs/prereg_ablations.md (headroom
+  audit and break-even accounting, descriptive and post hoc; file sha256 2de4fc45700565fa...) are committed. At this commit no E4b
+  value has been read by anyone: no analyze run, no read of results/e4b/search/ or results/e4b/picks/ values, no PICK_E4B
+  ledger row (none appended yet). Plan section 5 fixes the framing branch (WIN, N-MECH, N-PLAIN) from registered outputs
+  only; after analyze it changes only by a dated note. docs/HANDOFF_2026-12-01.md (rough) hands the T1 and T2 items to
+  Soumitra and Anirudh. The LM-Searcher id mix-up (2611.12791 vs 2509.05657) has a dated correction note.
 
 ## 2026-11-30 (E4b branch, worktree agent-a9239ab6172aeee2a)
 

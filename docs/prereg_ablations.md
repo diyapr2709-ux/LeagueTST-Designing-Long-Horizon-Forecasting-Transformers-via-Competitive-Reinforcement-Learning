@@ -854,3 +854,58 @@ its author had seen no value. The registered secondary step analyses (i) to
 (iii) and the reading rule of 2ab29963 were thus registered after the runs and
 before any value was read by their author; they stay labelled as registered
 secondary analyses with this caveat. Nothing else in AB4, AB5 or AB6 changes.
+
+## Amendment AB7 (2026-12-01, Diya's session, before any AB7 value is computed and before any E4b value is read)
+
+Descriptive and post hoc: designed after E3, E4, K4F and the PICK reseeds were seen, from the judge's plan
+(docs/novelty_plan_2026-12-01.md, T0-2 and T0-3, revised with the critic's required changes). No claim under CLAUDE.md
+rule 6 rests on AB7. It carries out A3's registered but undone "noise-floor band from the table's best config on fresh
+seeds" (docs/PLAN.md, A3). Nothing in E4, E4b, their registrations or their wording limits changes. Part 1 never reads a
+PICK_E4B ledger row, results/e4b/search/ or results/e4b/picks/, and a test in tests/ fails if its code does. Part 2 reads
+results/e4b/analysis.json only after the registered E4b analysis (T1-1) is committed.
+
+### Part 1: headroom audit (scripts/ablations/headroom.py, output results/ablations/AB7-headroom.json)
+
+(a) X, per table t: the mean fresh-seed validation MSE of random search's picks (ledger item PICK only, seeds 4001 and
+4002; E3 random search seeds 0 to 29, picks at budgets 25 and 50 by scripts/picks.py's rule; devices reported) minus a
+near-oracle level, in pooled seed-SD units (ETTh1 0.0132, ILI 0.009787, as in docs/REPORT_DRAFT.md).
+Primary near-oracle: ledger item E3b, seed 3001: the mean over the 5 configs with the lowest E1 Table.true_value among
+the 64 with an E3b row (same recipe). Sensitivity reading: E6 table_best, the mean, over its E6 seeds other than 2021 to
+2023 (the seeds that selected it), of each seed's lowest val_curve value in epochs 1 to 30 (ledger item E6), labelled
+optimistic because it has no patience-10 stop. Endpoints: budget 25, budget 50 and their mean (the E4b endpoint).
+Interval: percentile bootstrap, 4000 resamples, seed 0, resampling random search's seeds and, independently, the 5
+configs (primary) or the E6 seeds (sensitivity).
+
+(b) Y, per table t: at the E4b endpoint, the range of detectable_primary_n20_sd_units over the six pairs of
+results/e4b/power.json[t].pairs (the range docs/REPORT_DRAFT.md prints); at budget 25 or 50, the range of
+detectable_80 divided by the pooled seed SD over the results/ablations/ST-power.json rows "<t> picks: <m> vs random
+@<b>". No other row enters.
+
+(c) Class, per table and endpoint: "exists" if X's lower end is at least the largest Y; "absent" if X's upper end is
+below the smallest Y; "undetermined" otherwise, or if the primary and sensitivity readings disagree. Fixed sentences:
+plan section 5, N1 (descriptive, post hoc audit).
+
+(d) ILI in-table, held out: near-oracles draw uniformly from the top q% (q = 1, 2.5, 5) by the mean of the other two
+seeds; random search is replayed on those seeds (30 search seeds, E3's noise rule, holdout_build in
+scripts/ablations/plateau.py) and scored on the held seed at budgets 25 and 50, each seed held out in turn. Reported:
+the simulated power of E3's permutation test at its Holm level (2,000 draws, seed 7) and the number of search seeds
+needed for 80% power.
+
+(e) Optional, only with the owner's approval and only after PICK_E4B is fetched: retrain each table's top 5 configs at
+seeds 4001 and 4002 under a new item ORACLE_AB7 on Zaratan MIG slices, recipe unchanged, ids listed and committed before
+any run, about 2 SU charged to the manager. Reported as a check on (a) only.
+
+### Part 2: break-even accounting (scripts/ablations/breakeven.py, output results/ablations/AB7-breakeven.json)
+
+S_g: the mean source-training epochs per policy of each GRPO arm (E4: docs/E4b_diagnosis.md, D1; E4b:
+targets.<t>.source_epochs of results/e4b/analysis.json, read only after T1-1). Delta*(t, b, K) = random search's mean
+incumbent regret at budget b minus its regret at b + S_g / (30 K) full-run equivalents, in pooled seed-SD units, E3
+harness, 30 search seeds; ILI held out, ETTh1 in-sample and labelled so; b in {25, 50}; K in {1, 10, 100}. Random search
+is replayed to b + S_g / (30 K) full-run equivalents (at K = 1 about 290 to 374 beyond b, docs/E4b_diagnosis.md D1),
+capped at the table's size, and a capped value is labelled. Beside it, from results/e4b/analysis.json only, the rows
+"<t> T<h> grpo_league2_from_<src> vs random fresh@25+50" (advantage = -mean_diff) and "<t> T<h> random vs
+grpo_league_e4_from_<src> fresh@25+50" (advantage = +mean_diff), over the pooled seed SD; none2 and norelabel2 have no
+registered row against random and get none; labelled "different endpoint, same unit". SU per policy from zrun, reported
+separately. Fixed sentence, per arm and target: "below the in-table break-even at every K (different endpoints,
+descriptive)" if the upper end of its advantage interval is below the mean over b in {25, 50} of Delta*(K = 100);
+otherwise the K values reached are listed.
