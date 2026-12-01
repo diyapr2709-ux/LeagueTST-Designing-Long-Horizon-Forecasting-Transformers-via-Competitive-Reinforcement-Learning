@@ -382,3 +382,24 @@ def test_mechanism_skips_runs_without_full_lookups():
     alone = e4b_analysis.mechanism(table, space, [runs["random"]])
     assert mixed is not None and mixed["runs"] == 1 and mixed == alone
 
+
+def test_report_sentences_read_a_rejection_against_version_2():
+    """Critic's E4b re-review: a Holm rejection with league2's mean higher is the comparator's, never "no difference"."""
+    import e4b_report
+
+    def c(baseline, mean, low, high, win, rejected):
+        return {"source": {"dataset": "ILI", "method": "grpo_league2_from_ETTh1", "baseline": baseline},
+                "paired_interval": {"mean_diff": mean, "low": low, "high": high},
+                "claims_win": win, "rejected_after_holm": rejected}
+
+    analysis = {"claims": [c("grpo_league_e4_from_ETTh1", 0.0100, 0.0020, 0.0200, False, True),
+                           c("qwen_prompted_v2", 0.0061, -0.0007, 0.0133, False, False),
+                           c("re", 0.0071, 0.0018, 0.0129, False, False),
+                           c("tpe", 0.0095, 0.0038, 0.0156, False, True)]}
+    text = " ".join(e4b_report.sentences(analysis))
+    assert ("On ILI (the robustness table, A11), league2 against TPE: +0.0095 [+0.0038, +0.0156], a Holm rejection in "
+            "TPE's favour (a rejection on the robustness table).") in text
+    assert "the re-run E4 league arm's picks were better than league2's after Holm (a rejection on the robustness table)" in text
+    assert "league2 against RE: +0.0071 [+0.0018, +0.0129], no difference shown" in text
+    assert "no difference shown" in text.split("league2 against TPE")[0]
+
