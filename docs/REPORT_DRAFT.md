@@ -282,11 +282,30 @@ Mixed backend (A32, A33): picks of batches 2 and 3 and every qwen_re search ran 
 
 Third attempt at RQ1 (E4, K4F, E4b), with no adjustment across attempts. Version 2 has no league: its rivals are the policy's own earlier proposals in the episode. Equal target epochs, source training not charged (A12); not equal compute (A6).
 
+The framing rule (docs/novelty_plan_2026-12-01.md section 5, final at b402985b, 17:32 ET) was committed after the E4b search records (e62beff9), from which the lookup shares behind M and the NR share are computed, and after zrun had fetched and parsed the ILI pick records (16:51 ET; no value printed, and the session states none was read), but before the ETTh1 pick records were fetched (17:42 to 17:49 ET) and before any PICK_E4B row entered the ledger (0723545c, 17:50 ET); AB7 (0fb867ba) reads no PICK_E4B record; the predicted signs and N14's classes were registered on 30 Nov (9a98b347, 56783363). Two targets give two chances to reach N-MECH.
+
 Diagnosis hypotheses (docs/E4b_diagnosis.md): on ILI, E4's ETTh1-trained league policies looked up instance-norm-on configs in 0.01 of lookups against prompted Qwen's 0.45; the tables' rankings correlate at Spearman -0.21 overall and -0.40 over architectures.
 
 Before any run (results/e4b/power.json): ILI: detectable paired difference 0.59 to 1.11 pooled seed SD at 20 pairs, by pair SD (simulated, 80% power, first Holm level), against a largest observed gap of 0.33 among random search, RE and TPE; ETTh1: detectable paired difference 0.85 to 2.91 pooled seed SD at 20 pairs, by pair SD (simulated, 80% power, first Holm level), against a largest observed gap of 0.05 among random search, RE and TPE. E4b cannot detect a difference of the size that separates random search, RE and TPE on this endpoint; a non-rejection against RE or TPE is expected whatever the method's merit and is not evidence of equivalence.
 
-Not run yet.
+Endpoint: mean over budgets 25 and 50 of the pick's validation MSE at fresh seeds 4001 and 4002 (item PICK_E4B, one backend for every arm). Paired by search seed: sign-flip p, 95% bootstrap interval over seeds, Holm within each registered family; a win needs a rejection, a lower mean and an interval below 0. An ILI-only rejection is a rejection on the robustness table (A11).
+
+| comparison | family | pairs | mean diff [95%] | p | Holm | win | Wilcoxon p | negative pairs | worst-case p | random vs same comparator | detectable, own pair SD (seed SD) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ILI T24 grpo_league2_from_ETTh1 vs grpo_league_e4_from_ETTh1 fresh@25+50 | E4b primary | 20 | -0.0041 [-0.0107, +0.0029] | 0.2629 | no | no | 0.312 | 14 | 0.2629 | -0.0106 [-0.0154, -0.0057] | 1.45 |
+| ILI T24 grpo_league2_from_ETTh1 vs qwen_prompted_v2 fresh@25+50 | E4b primary | 20 | +0.0061 [-0.0007, +0.0133] | 0.1062 | no | no | 0.189 | 9 | 0.1062 | -0.0004 [-0.0049, +0.0040] | 1.48 |
+| ILI T24 grpo_league2_from_ETTh1 vs re fresh@25+50 | E4b primary | 20 | +0.0071 [+0.0018, +0.0129] | 0.02025 | no | no | 0.0362 | 6 | 0.02025 | +0.0006 [-0.0031, +0.0045] | 1.17 |
+| ILI T24 grpo_league2_from_ETTh1 vs tpe fresh@25+50 | E4b primary | 20 | +0.0095 [+0.0038, +0.0156] | 0.004694 | reject | no | 0.0073 | 5 | 0.004694 | +0.0029 [-0.0011, +0.0066] | 1.25 |
+| ILI T24 qwen_prompted_v2 vs qwen_prompted fresh@25+50 | E4b attribution | 10 | +0.0010 [-0.0047, +0.0056] | 0.7734 | no | no | 0.432 | 3 | 0.7734 |  | 1.36 |
+| ILI T24 grpo_league2_from_ETTh1 vs grpo_none2_from_ETTh1 fresh@25+50 | E4b attribution | 10 | -0.0030 [-0.0130, +0.0064] | 0.5762 | no | no | 0.375 | 7 | 0.5762 |  | 2.44 |
+| ILI T24 grpo_league2_from_ETTh1 vs grpo_norelabel2_from_ETTh1 fresh@25+50 | E4b attribution | 10 | -0.0063 [-0.0163, +0.0036] | 0.2891 | no | no | 0.322 | 6 | 0.2891 |  | 2.60 |
+| ETTh1 T336 grpo_league2_from_ILI vs grpo_league_e4_from_ILI fresh@25+50 | E4b primary | 20 | -0.0224 [-0.0398, -0.0061] | 0.02271 | no | no | 0.0328 | 14 | 0.02271 | -0.0236 [-0.0358, -0.0125] | 2.74 |
+| ETTh1 T336 grpo_league2_from_ILI vs qwen_prompted_v2 fresh@25+50 | E4b primary | 20 | -0.0010 [-0.0074, +0.0057] | 0.7776 | no | no | 0.756 | 10 | 0.7776 | -0.0022 [-0.0112, +0.0066] | 1.03 |
+| ETTh1 T336 grpo_league2_from_ILI vs re fresh@25+50 | E4b primary | 20 | +0.0015 [-0.0081, +0.0115] | 0.7683 | no | no | 0.841 | 9 | 0.7683 | +0.0003 [-0.0043, +0.0057] | 1.54 |
+| ETTh1 T336 grpo_league2_from_ILI vs tpe fresh@25+50 | E4b primary | 20 | -0.0000 [-0.0064, +0.0065] | 0.9944 | no | no | 1 | 9 | 0.9944 | -0.0013 [-0.0072, +0.0051] | 1.04 |
+| ETTh1 T336 qwen_prompted_v2 vs qwen_prompted fresh@25+50 | E4b attribution | 10 | +0.0045 [-0.0062, +0.0156] | 0.4766 | no | no | 0.496 | 4 | 0.4766 |  | 2.06 |
+| ETTh1 T336 grpo_league2_from_ILI vs grpo_none2_from_ILI fresh@25+50 | E4b attribution | 10 | -0.0018 [-0.0145, +0.0097] | 0.7852 | no | no | 0.91 | 4 | 0.7852 |  | 2.29 |
+| ETTh1 T336 grpo_league2_from_ILI vs grpo_norelabel2_from_ILI fresh@25+50 | E4b attribution | 10 | -0.0252 [-0.0346, -0.0146] | 0.005859 | reject | yes | 0.00586 | 9 | 0.005859 |  | 1.89 |
 
 ## E5: does the referee's ranking hold on the architect's proposals
 

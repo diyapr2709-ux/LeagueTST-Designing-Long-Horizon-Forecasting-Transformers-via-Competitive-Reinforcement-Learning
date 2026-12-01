@@ -306,7 +306,14 @@ def e4b_section() -> list[str]:
                  "E4 above is unchanged)", "",
              "Third attempt at RQ1 (E4, K4F, E4b), with no adjustment across attempts. Version 2 has no league: its "
              "rivals are the policy's own earlier proposals in the episode. Equal target epochs, source training not "
-             "charged (A12); not equal compute (A6).", ""]
+             "charged (A12); not equal compute (A6).", "",
+             "The framing rule (docs/novelty_plan_2026-12-01.md section 5, final at b402985b, 17:32 ET) was committed after "
+             "the E4b search records (e62beff9), from which the lookup shares behind M and the NR share are computed, and "
+             "after zrun had fetched and parsed the ILI pick records (16:51 ET; no value printed, and the session states "
+             "none was read), but before the ETTh1 pick records were fetched (17:42 to 17:49 ET) and before any PICK_E4B row "
+             "entered the ledger (0723545c, 17:50 ET); AB7 (0fb867ba) reads no PICK_E4B record; the predicted signs and "
+             "N14's classes were registered on 30 Nov (9a98b347, 56783363). Two targets give two chances to reach N-MECH.",
+             ""]
     diagnosis = load(ROOT / "results" / "e4b" / "diagnosis.json")
     if diagnosis:
         t = diagnosis["tables"]
