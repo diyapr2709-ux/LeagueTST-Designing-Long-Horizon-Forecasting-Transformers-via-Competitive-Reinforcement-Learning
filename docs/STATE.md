@@ -17,8 +17,13 @@ Updated by every loop iteration. Newest first.
 * SU from zrun: rl 745.45 of 1,400, LeagueTST 750.58 of 4,000, nothing committed beyond that.
 * Two minor findings logged in docs/ISSUES.md (league_e4 records without env.device; zt-msml612 group on the
   Zaratan files). 356 tests pass, 4 skipped.
-* Next: scripts/e4b_analysis.py collect, then the PICK_E4B reseeds at 4001 and 4002 on MIG slices
-  (scripts/e4b_pick_parts.py) before 2 Dec 14:00 ET, then analyze, verifier and critic.
+* collect: 176 ILI and 198 ETTh1 distinct picks (results/e4b/picks/*_ids_1.txt, committed a91b2fda). PICK_E4B
+  reseeds at 4001 and 4002 queued on MIG 1g.5gb slices (N9) from code a91b2fda: rl-20261201-161944-pick-ETTh1
+  (Slurm 24375700, 40 tasks, 20 parts x 2 seeds, 1 h 30 min limit, worst case 420 SU) and
+  rl-20261201-162618-pick-ILI (24375701, 8 tasks, 45 min, worst case 42 SU); 10 slices run at once (QoS).
+* The teammates' handoff and leg plans (docs/HANDOFF_*, docs/LEG*_*, .md and .pdf) were removed on the owner's
+  request (d4f2e698); they stay in the git history at e62beff9.
+* Next: fetch both pick jobs, append their ledger rows, analyze, verifier and critic, before 2 Dec 14:00 ET.
 
 ## 2026-11-30 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
