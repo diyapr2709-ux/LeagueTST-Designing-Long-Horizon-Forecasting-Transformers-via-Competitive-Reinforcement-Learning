@@ -255,7 +255,7 @@ def assign_wins(claims: list[dict]) -> None:
                 c["worst_case"]["win"] = bool(worst[c["name"]] and c["worst_case"]["diff"] < 0)
 
 
-def mechanism(table: Table, space: Space, runs: list[dict]) -> dict[str, Any]:
+def mechanism(table: Table, space: Space, runs: list[dict]) -> dict[str, Any] | None:
     """Where an arm's lookups land: instance-norm share, table rank, architecture rank, waste, near-repeats (N3)."""
     values = {c: table.true_value(c) for c in table.ids}
     rank = {c: i for i, c in enumerate(sorted(table.ids, key=values.get))}
@@ -268,6 +268,9 @@ def mechanism(table: Table, space: Space, runs: list[dict]) -> dict[str, Any]:
     per_run = []
     for run in runs:
         full = [c[0] for c in run["charges"] if c[3] == "full"]
+        if not full:
+            # Addendum 4: a run with no full-fidelity lookup (ASHA charges only partial rungs) has no landing to describe.
+            continue
         seen, near = set(), 0
         for cid in full:
             choice = space.choices[cid]
@@ -284,6 +287,8 @@ def mechanism(table: Table, space: Space, runs: list[dict]) -> dict[str, Any]:
                         "wasted": run.get("repeats", 0) + run.get("invalid", 0) + run.get("repaired", 0),
                         "first_group_revin_on": (float(np.mean([space.choices[c]["instance_norm"] for c in first]))
                                                  if first else None)})
+    if not per_run:
+        return None
     keys = ("revin_on", "median_rank", "median_arch_rank", "lookups", "near_repeat_share")
     proposals = np.sum([r["proposals"] or 0 for r in per_run])
     return {"runs": len(per_run), "good_revin": good, **{k: float(np.mean([r[k] for r in per_run])) for k in keys},
@@ -486,7 +491,11 @@ def analyze(now: datetime | None = None) -> int:
             entry_out["in_table"][method] = {str(m): float(np.mean([run_metric(r, table, m, fallback, sigma) for r in chosen]))
                                              for m in (25, 50, "auc")}
             entry_out["in_table"][method]["seeds"] = len(chosen)
-            entry_out["mechanism"][method] = mechanism(table, space, chosen)
+            described = mechanism(table, space, chosen)
+            if described is None:
+                entry_out.setdefault("mechanism_not_applicable", []).append(method)
+            else:
+                entry_out["mechanism"][method] = described
         entry_out["training"] = training_summary(reg, dataset)
         entry_out["k_e4b_2_onpolicy_stops"] = onpolicy_stops(reg, dataset)
         entry_out["picks_without_fresh_seeds"] = [x for x in lacking if x.startswith(f"{dataset} ")]

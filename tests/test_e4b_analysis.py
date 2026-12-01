@@ -365,3 +365,20 @@ def test_report_page_is_generated_from_the_analysis(tmp_path, monkeypatch):
     assert text.count("| ILI T24 grpo_league2_from_ETTh1 vs") >= 6 and "third attempt at RQ1" in text
     assert e4b_report.interval_side(0.1, 0.2, True) == "supported" and e4b_report.interval_side(-0.2, -0.1, True) == "refuted"
     assert e4b_report.interval_side(-0.1, 0.1, False) == "undecided"
+
+
+def test_mechanism_skips_runs_without_full_lookups():
+    """Addendum 4: real ASHA runs charge only partial rungs, so the arm has no landing to describe."""
+    table = Table(e1_rows("ILI", 0.2))
+    space = Space(table.ids)
+    runs = {}
+    for name in ("asha", "random"):
+        oracle = run_method(METHODS[name](), table, space, 3000, 0)
+        runs[name] = {"method": name, "seed": 0, "spent": oracle.spent, "trace": oracle.trace,
+                      "charges": [list(c) for c in oracle.charges], "proposals": len(oracle.charged)}
+    assert not any(c[3] == "full" for c in runs["asha"]["charges"])
+    assert e4b_analysis.mechanism(table, space, [runs["asha"]]) is None
+    mixed = e4b_analysis.mechanism(table, space, [runs["asha"], runs["random"]])
+    alone = e4b_analysis.mechanism(table, space, [runs["random"]])
+    assert mixed is not None and mixed["runs"] == 1 and mixed == alone
+

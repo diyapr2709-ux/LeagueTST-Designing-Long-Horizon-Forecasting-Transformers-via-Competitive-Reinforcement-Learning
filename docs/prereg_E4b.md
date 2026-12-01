@@ -369,3 +369,20 @@ Code digests: docs/e4b.sha256, regenerated for this addendum.
   next episode starts (E4's rule, llm.py `train`; diagnosis D1). The smoke's 300-epoch episodes ended at step 2. In
   the full runs each episode boundary costs one unlogged step, so a version-2 policy logs about 60 minus its
   episode count, and the E4 arm about 57, as in E4.
+
+## Addendum 4, 1 Dec 2026, after the first analyze run crashed and before any E4b value was read (no registered rule changes)
+
+* What happened: `scripts/e4b_analysis.py analyze`, run once at 0723545c after every PICK_E4B row was appended,
+  stopped with ZeroDivisionError in `mechanism()` (the descriptive N3 summary of where an arm's lookups land), on
+  the ILI target. It had written only results/e4b/search/ILI_T24/budget.json (the G5 epoch accounting, no outcome
+  value); no analysis.json, summary.md or docs/claims/E4b.json exists. Nothing it printed was a result. A probe that
+  replaced `mechanism()` and blocked those three files printed only method names, seeds and counts of charge types:
+  the cause is the asha arm (all 40 runs, both targets), whose ASHA runs charge only partial-fidelity rungs, so
+  `mechanism()` divided by zero full lookups. Every other arm, every E4b arm and every input of N14's mechanism
+  predictions has full lookups. The synthetic test repository mapped "asha" to random search, so the tests missed it.
+* Change: `mechanism()` skips a run with no full-fidelity lookup and returns None when no run of the arm has one;
+  `analyze` then records the arm under `mechanism_not_applicable` instead of `mechanism`. Output for every arm with
+  full lookups is unchanged. No test, family, endpoint, seed, comparison or wording rule changes. A test with real
+  ASHA runs is added (tests/test_e4b_analysis.py).
+* Digests: docs/e4b.sha256 keeps the launch digests. scripts/e4b_analysis.py was d9697c2b3dfb8b4845f368ed41e7fc9017535c55c5870349061c0c5089fb60c5 at registration and at the
+  crash; its new digest is recorded in docs/STATE.md with the commit of this addendum.
