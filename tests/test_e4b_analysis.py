@@ -402,4 +402,7 @@ def test_report_sentences_read_a_rejection_against_version_2():
     assert "the re-run E4 league arm's picks were better than league2's after Holm (a rejection on the robustness table)" in text
     assert "league2 against RE: +0.0071 [+0.0018, +0.0129], no difference shown" in text
     assert "no difference shown" in text.split("league2 against TPE")[0]
+    analysis["claims"][1] = c("qwen_prompted_v2", 0.0120, 0.0030, 0.0200, False, True)
+    text = " ".join(e4b_report.sentences(analysis))
+    assert "(a Holm rejection in the untrained model's favour; a rejection on the robustness table)" in text
 

@@ -1,7 +1,7 @@
 """Write docs/E4b_REPORT.md from results/e4b/analysis.json and results/e4b/power.json (CLAUDE.md rule 5).
 
 Every number in the page comes from those files; the sentences that interpret a test are chosen by the rules fixed in
-docs/prereg_E4b.md (addenda 1 and 2), so no interpretation is typed by hand.
+docs/prereg_E4b.md (addenda 1 to 4), so no interpretation is typed by hand.
 
     python scripts/e4b_report.py
 """

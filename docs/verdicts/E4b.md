@@ -201,3 +201,27 @@ Verdict: REVISE. Your four earlier changes are in the filled framing word for wo
 4. The header still says work is pending. Old: "Pending: the verifier's independent re-score of every input below and the critic's check." New: "The verifier re-scored every input below (results/verify/E4b/README.md, PASS)."
 
 Optional: give the ILI shares of the untrained model (0.47) and the no-relabelling arm (0.42) beside 0.51 and 0.50. Put sign-flip p 0.067 beside the "worse than random search" row. Re-score every PICK_E4B row behind the ETTh1 rejection, since G2 sampled 115 of 748.
+
+## Critic's final check of the round-2 fixes, verbatim
+
+Its non-blocking notes were handled in the same commit as this record: the handoff's disclosure line aligned with the
+header; the docstring of scripts/e4b_report.py says "addenda 1 to 4"; the test now exercises the untrained-model loss
+branch; the SU-by-job and T1-4 statements, and the ETTh1 no-relabelling rejection in the registered readings, are
+listed in docs/HANDOFF_2026-12-01.md for the 3 Dec report.
+
+Verdict: ACCEPT
+
+I checked these myself, read-only. I edited and committed nothing, and I opened no test rows, results/final or vault.
+
+1. Change 1 holds. My "New" sentence appears exactly once in the header of docs/verdicts/E4b.md and once in the E4b section of docs/REPORT_DRAFT.md (compared with whitespace normalized). The old "before the fresh-seed endpoint existed" wording is gone from both. "Two targets give two chances to reach N-MECH" is in the draft. I ran report.e4b_section() alone, because test_section() would read results/final, and its output appears verbatim in the draft. The times check out: commits e62beff9 16:10, b402985b 17:32, 0fb867ba 17:45 and 0723545c 17:50. In zrun's log the ILI picks were fetched at 21:51:58Z (16:51 ET) and ETTh1 at 22:49:40Z (17:49 ET).
+2. Change 2 holds. loses() is exactly section 5's L: a Holm rejection with low > 0. It is applied to the untrained model, E4's arm, RE and TPE. I fed it a synthetic case where every comparator rejects on both targets, and all eight readings came out on the comparator's side, with the robustness tag on ILI only. tests/test_e4b_analysis.py passes, 13 of 13, the new test included. docs/E4b_REPORT.md is byte-identical to a fresh regeneration I wrote to scratch. Its ILI TPE line is my exact text and it says "addenda 1 to 4". No other line misreads a test: every "no difference shown" has rejected_after_holm false.
+3. Changes 3 and 4 hold. The replication check gives both tables with my exact text, and the numbers match the descriptive rows (-0.0088, 10 of 10; +0.0035, 6 of 10). "The verifier re-scored every input below (results/verify/E4b/README.md, PASS)." is in the header, and no "Pending" is left.
+4. The optional items hold. The ILI shares 0.47 and 0.42 and sign-flip p 0.067 match E4b_REPORT.md. The re-score JSON says 29 configs, 58 of 58 rows, worst gap 3.87e-08, none over 1e-6. The script selects exactly the picks behind the test: seeds 0 to 9, which are the test's seeds, and budgets 25 and 50. I re-derived the 29 picks from the stored traces with my own reader and got the same set. Those picks reproduce the test's a_values and b_values with zero difference, and they have only seeds 4001 and 4002.
+5. Section 5 and the never-use list still hold. The abstract follows N-MECH's slot order (the fills are at lines 76 to 110 of the verdict file). The banned terms appear only as section 5's required "not equal compute" and as internal "win" labels on the ETTh1 attribution row, not in the abstract.
+
+Not blocking:
+- docs/HANDOFF_2026-12-01.md lines 18 to 19 still say "only the fresh-seed endpoint was blind when the rule was fixed". For ILI that now rests on the session's word, so align it with the header.
+- The abstract says SU are "reported by job in the report", and section 5 says the report states that T1-4 was omitted. REPORT_DRAFT.md has neither yet; the 3 Dec report must.
+- The new test does not exercise the untrained-model loss branch.
+- The docstring of scripts/e4b_report.py still says "addenda 1 and 2".
+- The registered readings in E4b_REPORT.md leave out the ETTh1 no-relabelling rejection; it appears only in the table.

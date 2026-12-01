@@ -4,6 +4,18 @@ Updated by every loop iteration. Newest first.
 
 ## 2026-12-01 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
+* E4b recorded (docs/verdicts/E4b.md, critic ACCEPT after two REVISE rounds; verifier PASS, results/verify/E4b/). The
+  registered analysis ran at a84a4f86 (outputs 8721daf3); gates G1 to G5 PASS. Primary family (8 tests): no win on
+  either table; on ILI, TPE's picks were better than version 2's (a rejection on the robustness table). Attribution
+  family (6 tests): on ETTh1 the same code without relabelling gave worse picks than version 2 (10 pairs, holds in the
+  worst case); nothing else. Framing branch by the pre-committed rule: N-MECH; the filled abstract is in the verdict
+  file. Disclosure: the framing rule was final (b402985b, 17:32 ET) after the E4b search records (e62beff9) and after
+  zrun had fetched the ILI pick records (on disk from 16:51 ET; no value printed, none read), before the ETTh1 picks
+  were fetched and before any PICK_E4B row entered the ledger (0723545c, 17:50 ET). PICK_E4B: critic ACCEPT
+  (docs/verdicts/PICK_E4B.md); G2 re-scored 115 rows, and all 58 rows behind the ETTh1 rejection re-scored (worst gap
+  3.9e-08). scripts/e4b_report.py now reads a Holm rejection against version 2 as the comparator's (test). AB7 part 1
+  verified; part (d) open. Teammate handoff: docs/HANDOFF_2026-12-01.md. Next: the owner's test evaluation and push.
+
 * E4b analysis, first attempt: PICK_E4B fetched (both zrun verdicts PASS) and 748 rows appended (0723545c). analyze
   crashed in the descriptive mechanism() on the asha arm (ASHA charges only partial rungs; zero full lookups) before
   writing any result; no E4b value was read. Fixed by docs/prereg_E4b.md addendum 4 (skip runs without full lookups;
