@@ -4,6 +4,13 @@ Updated by every loop iteration. Newest first.
 
 ## 2026-12-01 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
+* E4b analysis, first attempt: PICK_E4B fetched (both zrun verdicts PASS) and 748 rows appended (0723545c). analyze
+  crashed in the descriptive mechanism() on the asha arm (ASHA charges only partial rungs; zero full lookups) before
+  writing any result; no E4b value was read. Fixed by docs/prereg_E4b.md addendum 4 (skip runs without full lookups;
+  an arm with none goes under mechanism_not_applicable), with a test on real ASHA runs; scripts/e4b_analysis.py
+  sha256 is now 12b8f5fcd3557b00cd73b2866ac9b195c6445b0abda1791d998406e837d3a649 (launch digest kept in docs/e4b.sha256). AB7 part 1 (a) to (c) computed (0fb867ba) and
+  re-scored by the verifier: PASS, identical to 2.2e-16; class undetermined on both tables at every endpoint.
+
 * E4b waves 1 and 2 fetched with zrun, all four jobs verified PASS (exit codes, git_hash e7d4e3f4 in every
   record, a100 labels, trainval link, SU), and placed under results/e4b/search/ (35, 35, 25 and 25 files).
   An independent verifier agent re-checked every LeagueTST job on Zaratan read-only: the 12 registered jobs
