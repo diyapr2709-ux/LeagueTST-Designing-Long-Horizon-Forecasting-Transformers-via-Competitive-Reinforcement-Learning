@@ -1,0 +1,44 @@
+{
+  "job": "rl-20261201-162618-pick-ILI",
+  "runs": [
+    "rl-20261201-162618-pick-ILI"
+  ],
+  "slurm_ids": [
+    "24375701"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-12-01T21:51:58+00:00",
+  "ckpt_items": "*",
+  "su_used": 12.360833333333334,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_1 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_2 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_3 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_4 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_5 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_6 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s; task_7 base env-py31213-torch2150cu132-20261130.tar unpacked in 44 s"
+    },
+    {
+      "result": "PASS",
+      "detail": "records: 352 parse with every ledger field"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 704 checkpoint and per-window SHA-256 values match their files on Zaratan; 704 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say mig-1g.5gb on cuda from a probed host; git_hash is a91b2fda49355bcaf6cac062482f62c5b780dca4 in every record and in all 352 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 12.36 SU over 1 run(s) (worst case 42.00); rl 1159.85 of 1400.0; LeagueTST 1164.98 of 4000"
+    }
+  ]
+}
