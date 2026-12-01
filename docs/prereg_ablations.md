@@ -909,3 +909,14 @@ registered row against random and get none; labelled "different endpoint, same u
 separately. Fixed sentence, per arm and target: "below the in-table break-even at every K (different endpoints,
 descriptive)" if the upper end of its advantage interval is below the mean over b in {25, 50} of Delta*(K = 100);
 otherwise the K values reached are listed.
+
+AB7 note (1 Dec 2026, written after parts (a) to (c) were computed into results/ablations/AB7-headroom.json and before
+any E4b value is read). Four points the text above left open were settled by the builder before that computation and
+are recorded here: (1) AB7 states no interval level; 95% was used, the repository's convention (docs/prereg_E4b.md,
+docs/PLAN.md A33). (2) The pooled SD constants are used as printed (0.0132, 0.009787); the exact table SD is stored
+beside them. (3) The E6 sensitivity reading uses each table's own horizon (ETTh1 T=336, ILI T=24), at the E6 seeds
+other than 2021 to 2023. (4) Bootstrap draws come from a fresh default_rng(0) per table and reading, search-seed draws
+first, shared by the three endpoints. Part (d) is not computed: its text leaves open the choices listed under part_d
+in the output (the noise rule against holdout_build, the top-q rounding, the content of one simulation draw, the Holm
+level and family, permutations per test, how the held-out seeds combine, the definition of seeds needed, and the
+endpoints). A dated note must fix them before (d) runs, and must say it was written after (a) to (c) were seen.
