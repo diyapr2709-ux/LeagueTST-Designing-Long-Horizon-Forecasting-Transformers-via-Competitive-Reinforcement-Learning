@@ -18,8 +18,9 @@ the same total number of training epochs; nothing else about cost is held
 equal.
 
 This repository is a team project by Diya (project owner), Soumitra Chavan
-and Anirudh Katupilla; who ran what is recorded in the commits and in
-docs/HANDOFF_*.md and docs/LEG*_*.md. The research questions, the build plan
+and Anirudh Katupilla; who ran what is recorded in the commits. The teammates'
+handoff and leg plans of 24 to 26 Nov were removed from docs/ on 1 Dec 2026 and
+stay in the git history (e62beff9 and earlier). The research questions, the build plan
 and every amendment are in [docs/PLAN.md](docs/PLAN.md), the current state
 in [docs/STATE.md](docs/STATE.md), and the working rules in
 [CLAUDE.md](CLAUDE.md).
