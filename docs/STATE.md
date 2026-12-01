@@ -26,7 +26,7 @@ Updated by every loop iteration. Newest first.
 * Next: fetch both pick jobs, append their ledger rows, analyze, verifier and critic, before 2 Dec 14:00 ET.
 * Before E4b is unblinded (T0 of docs/novelty_plan_2026-12-01.md): the novelty plan (three web scouts, an independent
   judge that re-opened 57 abstract pages and 6 full texts, then the critic's REVISE applied mechanically, verdict verbatim
-  in docs/verdicts/novelty_plan_2026-12-01.md; sha256 be443a6da70798ce...) and amendment AB7 in docs/prereg_ablations.md (headroom
+  in docs/verdicts/novelty_plan_2026-12-01.md; re-reviewed, wording REVISE applied; sha256 e8635b4195749818...) and amendment AB7 in docs/prereg_ablations.md (headroom
   audit and break-even accounting, descriptive and post hoc; file sha256 2de4fc45700565fa...) are committed. At this commit no E4b
   value has been read by anyone: no analyze run, no read of results/e4b/search/ or results/e4b/picks/ values, no PICK_E4B
   ledger row (none appended yet). Plan section 5 fixes the framing branch (WIN, N-MECH, N-PLAIN) from registered outputs
