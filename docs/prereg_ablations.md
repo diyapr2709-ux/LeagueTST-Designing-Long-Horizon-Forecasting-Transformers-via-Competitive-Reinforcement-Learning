@@ -920,3 +920,48 @@ first, shared by the three endpoints. Part (d) is not computed: its text leaves 
 in the output (the noise rule against holdout_build, the top-q rounding, the content of one simulation draw, the Holm
 level and family, permutations per test, how the held-out seeds combine, the definition of seeds needed, and the
 endpoints). A dated note must fix them before (d) runs, and must say it was written after (a) to (c) were seen.
+
+AB7 part 2 note (2 Dec 2026, Soumitra's session, T1-4, before any Delta* value is computed). Written after the
+registered E4b analysis was committed (T1-1, 8721daf3), after this session read the four E4b rows against random
+search and the source epochs that Part 2 uses (results/e4b/analysis.json; the rows are also printed in
+docs/E4b_REPORT.md since 1 Dec), and after one timing run that replayed random search to 430 full-run equivalents on
+both tables without computing any regret. No Delta* value, regret at an extended budget or SU per policy has been
+computed. The text of Part 2 leaves the points below open; they are fixed here.
+(1) Harness. "E3 harness" is scripts/replay.py's: the table is every E1 ledger row of the target and horizon (Table,
+Space), random search is run_method(random_search, ...) at search seeds 0 to 29 with scripts/replay.py's
+observation_noise (the exact table SD on ETTh1, 0 on ILI). Each seed is replayed once, to the largest budget its table
+needs, and every Delta* of that table reads that one trace. Random search's order does not depend on the budget, so
+each trace up to 100 full-run equivalents must equal E3's random run in results/search/E3/<t>/cpu_runs.jsonl (and its
+noise_sd must equal the one used); the script stops if either differs.
+(2) Regret. regret_from_trace with the run seed, as E3 scores it: on ILI the incumbent is scored on the table seeds
+that run never saw (held out); on ETTh1 a one-seed incumbent is scored on its only seed (in-sample, labelled so, by
+scripts/replay.py's rule), and the share of held-out incumbents is stored. Delta* is the mean over the 30 seeds of the
+per-seed difference, divided by the pooled SD constant of part 1 (0.0132, 0.009787; the exact table SD stored
+beside). The advantage rows use the same constant.
+(3) Budget. b x 30 + S_g / K epochs, not rounded; the incumbent at a budget is the last config whose full lookup ended
+at or below it. A value is "capped" when a run had looked up every config of the table before that budget; the
+number of capped seeds is stored.
+(4) Arms and S_g. E4: league and none trained on ETTh1 (target ILI); league, none and uniform trained on ILI (target
+ETTh1); S_g is training_epochs_per_policy in results/e4b/diagnosis.json, the file docs/E4b_diagnosis.md D1 is printed
+from. E4b: league2, league_e4, none2 and norelabel2 from targets.<t>.source_epochs. That dict's
+grpo_league_from_<src> is E4's league arm; the script stops unless it equals the diagnosis value. Every arm gets
+Delta*; only league2 and league_e4 have a registered row against random, so only they get an advantage and a sentence.
+(5) Advantage. Each row's committed paired_interval (seed-paired percentile bootstrap, 95%, 4,000 resamples, seed 0).
+"<t> T<h> grpo_league2_from_<src> vs random" gives -mean_diff with interval [-high, -low]; "<t> T<h> random vs
+grpo_league_e4_from_<src>" gives +mean_diff with [low, high]; both over the pooled SD constant, labelled "different
+endpoint, same unit".
+(6) Sentence. U is the upper end of the advantage interval and D(K) the mean over b in {25, 50} of the arm's
+Delta*(t, b, K). If U < D(100), the sentence is "below the in-table break-even at every K (different endpoints,
+descriptive)". Otherwise the K in {1, 10, 100} with U >= D(K) are listed, in "reaches the in-table break-even at K =
+<list> (different endpoints, descriptive)". If U < D(100) but U >= D(K) for a smaller K (possible only if Delta* is
+not monotone in K), the registered sentence stands and the output flags the case.
+(7) Delta*'s interval. Not registered. Beside each Delta*, a 95% percentile bootstrap over the 30 search seeds (4,000
+resamples, a fresh default_rng(0) per value) is shown for information; it enters no rule.
+(8) SU. From the cluster job manager's verified job records (su_used, one value per job), read from a folder given on
+the command line; jobs are named by their ids and the hardware is labelled "hpc". For each E4b deployment job, SU per
+policy is the job's SU divided by the GRPO policies trained in it, counted from results/e4b/search/<t>/*/training.jsonl
+by the job id in each record. The same tasks also deployed every policy and ran the prompted arm, so the figure is a
+job average, not split by arm. Jobs that trained no E4b policy (the smoke test, the pick reseeds) are listed per job
+only. E4 trained on Modal and has no SU.
+(9) Output. results/ablations/AB7-breakeven.json and a summary generated from it, results/ablations/AB7-breakeven.md.
+Descriptive and post hoc; no claim under CLAUDE.md rule 6 rests on it.
