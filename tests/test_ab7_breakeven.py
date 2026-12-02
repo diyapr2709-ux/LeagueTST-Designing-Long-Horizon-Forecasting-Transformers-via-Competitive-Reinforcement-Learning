@@ -226,11 +226,41 @@ def test_no_input_folder_name_reaches_the_outputs(fake_repo):
     assert all(breakeven.JOB_ID.fullmatch(job) for job in result["provenance"]["job_records_sha256"])
 
 
+def test_summary_carries_the_critic_caveats(fake_repo):
+    """Critic REVISE item 1: descriptive-row header with p, job-average SU header, per-arm and per-target lines."""
+    result = breakeven.compute(jobs_dir(fake_repo))
+    md = breakeven.summary_md(result)
+    assert breakeven.ADVANTAGE_HEADER in md and "| sign-flip p |" in md and breakeven.SU_HEADER in md
+    assert "registered E4b row" not in md
+    for table in result["tables"].values():
+        line = breakeven.target_line(table)
+        assert line in md and f"{table['random_search']['25']['regret_sd']:.3f} at 25" in line
+        for method, arm in table["arms"].items():
+            if arm["sentence"]:
+                assert f"{method}: point estimate {breakeven._f(arm['advantage']['sd_units']['value'])}" in md
+                assert f"upper end {breakeven._f(arm['sentence']['u'])} with D(K)" in md
+
+
+def test_sentence_lines_name_the_point_estimate_and_a_negative_break_even():
+    arm = {"sentence": {"u": 0.65}, "advantage": {"sd_units": {"value": -0.095}},
+           "d_mean_over_b": {"1": -0.08, "10": 0.06, "100": 0.043}}
+    assert breakeven.sentence_lines({"arms": {"grpo_x": arm, "grpo_y": {"sentence": None}}}) == [
+        "grpo_x: point estimate -0.095 is below D(K) at K = 1, 10, 100; the sentence compares only the interval's "
+        "upper end +0.650 with D(K).",
+        "D(K) is negative at K = 1: any upper end above it reaches that K, even when the whole interval lies below zero.",
+    ]
+    arm["advantage"]["sd_units"]["value"], arm["d_mean_over_b"]["1"] = 0.07, 0.10
+    assert breakeven.sentence_lines({"arms": {"grpo_x": arm}}) == [
+        "grpo_x: point estimate +0.070 is below D(K) at K = 1; the sentence compares only the interval's upper end "
+        "+0.650 with D(K)."]
+
+
 def test_main_writes_both_outputs(fake_repo):
     assert breakeven.main(["--jobs", str(jobs_dir(fake_repo))]) == 0
     result = json.loads((fake_repo / breakeven.OUTPUT).read_text())
     assert result["descriptive"] is True and result["post_hoc"] is True
-    assert (fake_repo / breakeven.SUMMARY).read_text().startswith("# AB7 part 2")
+    summary = (fake_repo / breakeven.SUMMARY).read_text()
+    assert summary.startswith("# AB7 part 2") and summary == breakeven.summary_md(result)  # regenerable from the JSON
 
 
 # the stops
