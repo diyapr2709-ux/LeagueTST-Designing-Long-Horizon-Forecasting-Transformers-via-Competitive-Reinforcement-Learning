@@ -2,7 +2,7 @@
 
 Ledger item PICK_E4B: 748 rows appended at 0723545c from zrun jobs rl-20261201-162618-pick-ILI (Slurm 24375701) and
 rl-20261201-161944-pick-ETTh1 (Slurm 24375700), code a91b2fda. Verifier: gate G2 re-scored 115 rows, worst gap 3.6e-08
-(results/verify/E4b/gates_PICK_E4B.log); every one of the 58 rows behind the ETTh1 attribution rejection re-scored,
+(results/verify/E4b/gates_PICK_E4B.txt); every one of the 58 rows behind the ETTh1 attribution rejection re-scored,
 worst gap 3.9e-08 (results/verify/E4b/rescore_etth1_attribution.json). Checkpoints are kept out of git
 (results/runs/PICK_E4B/**/*.pt in .gitignore) and stay on this machine and on Zaratan.
 
