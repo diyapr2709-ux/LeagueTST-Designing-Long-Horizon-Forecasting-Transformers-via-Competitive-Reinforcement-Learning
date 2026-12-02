@@ -402,7 +402,7 @@ def summary_md(result: dict[str, Any]) -> str:
             adv = arm["advantage"]["sd_units"]
             su = arm["su"]["su_per_policy"] if arm["su"] else None
             lines.append(f"| {method} | {_f(adv['value'])} [{_f(adv['low'])}, {_f(adv['high'])}] | "
-                         f"{arm['advantage']['p']:.3f} | {arm['sentence']['text']} | {'' if su is None else f'{su:.2f}'} |")
+                         f"{arm['advantage']['p']:.2g} | {arm['sentence']['text']} | {'' if su is None else f'{su:.2f}'} |")
         lines += ["", *sentence_lines(table), ""]
     lines += ["## SU by job (hardware label: hpc)", "", result["su"]["su_per_policy_rule"] + ".", "",
               "| job id | SU | E4b policies trained | SU per policy |", "|---|---|---|---|"]
