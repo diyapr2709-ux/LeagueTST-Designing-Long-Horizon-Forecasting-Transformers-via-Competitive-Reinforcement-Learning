@@ -19,4 +19,4 @@ Notes:
   abstract's ILI NR sentence restored to its fixed wording; the abstract's S-RL intervals added.
 
 Files: rescore.py, rescore.json, branch.py, addendum4_check.py, addendum4_check.json, gates_wrapper.py,
-gates_PICK_E4B.log, gates_E4b.log, verify_out.json.
+gates_PICK_E4B.txt, gates_E4b.txt (gate logs; final runs in gates_*_final.txt), verify_out.json.

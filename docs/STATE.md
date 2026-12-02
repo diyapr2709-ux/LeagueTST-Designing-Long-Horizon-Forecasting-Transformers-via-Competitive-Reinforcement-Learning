@@ -15,6 +15,8 @@ Updated by every loop iteration. Newest first.
   (docs/verdicts/PICK_E4B.md); G2 re-scored 115 rows, and all 58 rows behind the ETTh1 rejection re-scored (worst gap
   3.9e-08). scripts/e4b_report.py now reads a Holm rejection against version 2 as the comparator's (test). AB7 part 1
   verified; part (d) open. Teammate handoff: docs/HANDOFF_2026-12-01.md. Next: the owner's test evaluation and push.
+* Gates after the record (scripts/gates.py through results/verify/E4b/gates_wrapper.py, which points G2's re-score at
+  the main checkout's data/trainval): E4b ALL GATES PASS (371 tests), PICK_E4B ALL GATES PASS (logs in results/verify/E4b/).
 
 * E4b analysis, first attempt: PICK_E4B fetched (both zrun verdicts PASS) and 748 rows appended (0723545c). analyze
   crashed in the descriptive mechanism() on the asha arm (ASHA charges only partial rungs; zero full lookups) before
