@@ -2,6 +2,16 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-02, history note (Soumitra's session)
+
+* History note: commit messages from e6ce92f2 on were rewritten to drop co-author trailers (25 of
+  Soumitra's commits, 24 to 27 Nov; same practice as the 2026-11-23 note below). Only messages changed:
+  all 163 rewritten commits keep the same tree, author, committer, dates and parent structure as the
+  originals (checked one by one). The GitHub-signed merge of PR #1 (70461a82) loses its signature.
+  Ledger rows, docs and verifier files keep the original hashes. Those still resolve through the tags
+  archive/2026-12-02/main, archive/2026-12-02/soumitra-leg2 and archive/2026-12-02/anirudh-ablations,
+  and docs/history_rewrite_2026-12-02.tsv maps every old hash to its new one. The ledger is untouched.
+
 ## 2026-12-02 (T1-4, branch soumitra-ab7-breakeven from main 24e4575a, Soumitra's session)
 
 * AB7 part 2, break-even accounting (T1-4 of docs/HANDOFF_2026-12-01.md; descriptive, post hoc, no claim under rule
