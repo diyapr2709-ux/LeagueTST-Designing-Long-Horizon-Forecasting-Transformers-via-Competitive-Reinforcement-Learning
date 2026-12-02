@@ -2,6 +2,52 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-02 (T1-4, branch soumitra-ab7-breakeven from main 24e4575a, Soumitra's session)
+
+* AB7 part 2, break-even accounting (T1-4 of docs/HANDOFF_2026-12-01.md; descriptive, post hoc, no claim under rule
+  6). Dated note 5a796ec0 (fixes only what Part 2 left open; written after the four E4b rows against random search and
+  the source epochs were read, before any Delta*), code 38a11070, output a4dd930f; critic REVISE item 1 applied to the
+  summary only (fcde93af, ec165040) and re-run at ec165040: results/ablations/AB7-breakeven.json differs from a4dd930f's
+  only in provenance (git_hash, script_sha256); summary results/ablations/AB7-breakeven.md. Verifier: independent
+  re-score PASS (results/verify/AB7/part2/README.md: 909 values, largest difference 7.1e-15, every replayed trace equal
+  to E3's random runs). Critic: docs/verdicts/AB7_part2.md.
+* Registered sentences (results/ablations/AB7-breakeven.json, tables.*.arms.*.sentence.text), verbatim: ETTh1
+  league_e4, ILI league2 and ILI league_e4: "below the in-table break-even at every K (different endpoints,
+  descriptive)"; ETTh1 league2: "reaches the in-table break-even at K = 1, 10, 100 (different endpoints, descriptive)".
+  Caveats that go beside them (critic, docs/verdicts/AB7_part2.md, blocking item 2, verbatim):
+  (A) "Descriptive and post hoc; no claim under rule 6. Delta* is random search's in-table regret change on the E3
+  harness (ILI held out; ETTh1 mostly in-sample); the advantage is an E4b descriptive row on fresh seeds (no test):
+  different endpoints, same unit. Across all arms, budgets and K, Delta* lies between -0.164 and +0.172 pooled seed
+  SDs, is not monotone in K and is negative in some cells. Random search's in-table regret does not fall from 25 to 50
+  full-run equivalents (ETTh1 1.462, 1.530; ILI 1.392, 1.417). The break-even is therefore close to zero, and each
+  sentence is decided by the sign of the advantage interval, not by the size of the training cost."
+  (B) ETTh1 league2: "'Reaches' means only that the interval's upper end (+0.650) is at or above D(K). The point
+  estimate (-0.095) is below D(K) at every K, and the interval includes zero. D(1) is negative (-0.080), so K = 1 is
+  reached by any upper end above -0.080, even for an interval lying entirely below zero. This is not evidence that
+  league2 beats random search or pays back its training."
+  (C) ILI league2: "The 'below' sentence rests on an upper end of -0.040 against D(100) = -0.017, which is negative on
+  ILI. The row is descriptive, sign-flip p 0.067."
+  (D) SU: "SU are reported by job (handoff R1), not per arm. The per-policy figure is a job average: each job's SU
+  divided by all E4b policies trained in it, every arm, including deployment of every policy and the prompted arm's
+  searches. Per-arm values differ only by which jobs ran the arm's policies. E4 trained on Modal and has no SU.
+  Hardware: hpc."
+* Timing (critic item 3): no regret or Delta* value existed before the note commit 5a796ec0 (14:11:54 ET). Before it,
+  only a timing replay of random search (no regret computed) and main's own test suite (no break-even test;
+  breakeven.py did not exist yet) ran. tests/test_ab7_breakeven.py, whose repository test computes every Delta* in
+  memory without printing any, first ran after 5a796ec0, then the full suite (388 passed) before the code commit.
+* Builder's choices beyond the note (critic non-blocking 1; verifier notes 3 and 4): the per-arm SU per policy is the
+  mean over the arm's policies of their job's SU per policy, not total SU over total policies; "capped" uses a strict
+  comparison (no run exhausted the table); E4's league S_g is matched with math.isclose (the values are exactly equal);
+  the SU reader does not require a PASS line in the job record (all seven are PASS).
+* ETTh1 is scored mostly in-sample (held-out share of incumbents per cell in the JSON, heldout_share). The verifier
+  calls ILI league2's "below" fragile (results/verify/AB7/part2/README.md). Never compare arms by Delta*, never read
+  Delta*'s seed intervals as tests, and present C3 as an accounting method that comes out near zero on these tables.
+* SU come from the cluster job manager's verified records (one per job), read from a folder given on the command line;
+  jobs are named by id and the hardware is labelled hpc. Text and files that predate this branch name the cluster and
+  its tool; logged in docs/ISSUES.md for the owner.
+* Report: the critic's allowed wording and never-write list are in docs/verdicts/AB7_part2.md (for R1). Next: the
+  owner pushes soumitra-ab7-breakeven (not main) and merges.
+
 ## 2026-12-01 (E4b branch, worktree agent-a9239ab6172aeee2a)
 
 * E4b recorded (docs/verdicts/E4b.md, critic ACCEPT after two REVISE rounds; verifier PASS, results/verify/E4b/). The
