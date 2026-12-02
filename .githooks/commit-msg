@@ -1,0 +1,10 @@
+#!/bin/sh
+# Removes AI-assistant attribution from every commit message before the commit is made,
+# so only the team's own names appear as authors and contributors (docs/STATE.md, 2 Dec 2026).
+# Enable once per clone:  git config core.hooksPath .githooks
+perl -0777 -i -pe '
+  s/^co-authored-by:[^\n]*(claude|anthropic)[^\n]*\n?//gim;
+  s/^[^\n]*generated with \[?claude[^\n]*\n?//gim;
+  s/^claude-session:[^\n]*\n?//gim;
+  s/\n+\z/\n/;
+' "$1"

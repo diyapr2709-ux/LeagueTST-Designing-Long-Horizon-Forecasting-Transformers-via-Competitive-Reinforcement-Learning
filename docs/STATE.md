@@ -11,6 +11,9 @@ Updated by every loop iteration. Newest first.
   Ledger rows, docs and verifier files keep the original hashes. Those still resolve through the tags
   archive/2026-12-02/main, archive/2026-12-02/soumitra-leg2 and archive/2026-12-02/anirudh-ablations,
   and docs/history_rewrite_2026-12-02.tsv maps every old hash to its new one. The ledger is untouched.
+* To keep it from recurring: .claude/settings.json (checked in) turns off Claude Code's commit and PR
+  attribution for every session in this repo, and .githooks/commit-msg strips any AI co-author line
+  from a commit message. Each clone enables the hook once with: git config core.hooksPath .githooks
 
 ## 2026-12-02 (T1-4, branch soumitra-ab7-breakeven from main 24e4575a, Soumitra's session)
 
