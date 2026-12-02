@@ -10,7 +10,7 @@ Updated by every loop iteration. Newest first.
   summary only (fcde93af, ec165040) and re-run at ec165040: results/ablations/AB7-breakeven.json differs from a4dd930f's
   only in provenance (git_hash, script_sha256); summary results/ablations/AB7-breakeven.md. Verifier: independent
   re-score PASS (results/verify/AB7/part2/README.md: 909 values, largest difference 7.1e-15, every replayed trace equal
-  to E3's random runs). Critic: docs/verdicts/AB7_part2.md.
+  to E3's random runs). Critic: REVISE, then ACCEPT on ce66be6c (both verbatim in docs/verdicts/AB7_part2.md).
 * Registered sentences (results/ablations/AB7-breakeven.json, tables.*.arms.*.sentence.text), verbatim: ETTh1
   league_e4, ILI league2 and ILI league_e4: "below the in-table break-even at every K (different endpoints,
   descriptive)"; ETTh1 league2: "reaches the in-table break-even at K = 1, 10, 100 (different endpoints, descriptive)".

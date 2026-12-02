@@ -123,3 +123,34 @@ All non-blocking:
 8. **Note-before-Delta* cannot be fully checked.** The bytecode cache of breakeven.py is dated 14:14:24, between
    the note and the code commit, which fits the declared order. That no Delta* was computed before the note rests on
    the note's own disclosure (one timing replay, no regret). Commit times cannot show it.
+
+## Re-check (2 Dec 2026, after the summary-only revision; HEAD ce66be6c)
+
+Confirmed.
+
+1. **results/ablations/AB7-breakeven.json at ce66be6c differs from a4dd930f's only in provenance.git_hash and
+   provenance.script_sha256.**
+   - Checked two ways: a textual diff (two lines) and a parsed leaf-by-leaf comparison.
+   - The new git_hash is ec16504043d11da912b472fee7513eb205027f88, without "-dirty".
+   - The new script_sha256 equals the sha256 of scripts/ablations/breakeven.py at ec165040.
+   - I re-ran verify.py's comparison against the ce66be6c JSON, writing its output outside the repository so the
+     committed verify_out.json stays the record of the first check. Again 909 values with no mismatch, the same
+     largest difference (7.1e-15), and the same four sentences.
+2. **compute() and everything it calls are unchanged between 38a11070 and ec165040.**
+   - `git diff 38a11070 ec165040 -- scripts/ablations/breakeven.py` touches only lines from 332 on: new summary
+     helpers (ADVANTAGE_HEADER, SU_HEADER, _ks, sentence_lines, target_line), summary_md() and main().
+   - Everything compute() calls is defined above line 332 and is untouched: source_epochs, harness, replay, check_e3,
+     regrets, capped, delta_star, advantage, sentence, find_row, job_records, trained_policies, su_section and
+     target_result.
+   - No other file under scripts/ or leaguetst/ changed between 38a11070 and ce66be6c (common.py, headroom.py,
+     picks.py and replay.py included).
+   - main() now builds the summary from the JSON as written.
+
+Side effects:
+- **Finding 1 above is resolved.** The committed .md now equals summary_md() run on the committed JSON, byte for byte.
+- tests/test_ab7_breakeven.py: 20 passed.
+- Privacy, for all 11 files changed since origin/main: no line this branch added contains the job-record folder
+  name, the host domain, the cluster path prefix or the cluster name. The only hits are the test's decoy
+  scratch-style prefix (finding 6).
+- docs/STATE.md, docs/ISSUES.md and docs/prereg_ablations.md contain the cluster name only in lines already on
+  origin/main (finding 7, pre-existing).
