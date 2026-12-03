@@ -313,7 +313,7 @@ def picks_section() -> list[str]:
 
 def e5_section() -> list[str]:
     """E5 referee audits on architect proposals (RQ2); wording per docs/verdicts/E5_e4b.md."""
-    files = [load(p) for p in sorted((ROOT / "results" / "e5").glob("*.json"))]
+    files = [load(p) for p in sorted((ROOT / "results" / "e5").glob("*.json")) if "_epochk_" not in p.name]
     files = [e for e in files if e]
     if not files:
         return []
@@ -359,6 +359,32 @@ def e5_section() -> list[str]:
                          f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | "
                          f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} | "
                          f"{t2['proposals']:.2f}, {t2['matched']['diff']:+.2f} [{t2['matched']['low']:+.2f}, {t2['matched']['high']:+.2f}] |")
+    return lines
+
+
+def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
+    """A24 addendum 3: the referee against plain epoch-k ranking on the same proposal sets (RQ2); descriptive."""
+    e5_dir = e5_dir or ROOT / "results" / "e5"
+    files = [load(p) for p in sorted(e5_dir.glob("*_epochk_*.json"))]
+    files = [e for e in files if e]
+    if not files:
+        return []
+    lines = ["", "## A24 addendum 3: the referee against epoch-k ranking on the same proposals", "",
+             "On each run's proposals (the sets E5 scored, the same referee and pool), Kendall tau against the true "
+             "table mean of the referee's prediction and of the epoch-k value (best validation MSE in epochs 1 to k of "
+             "the seed-2021 curve, k the table's chosen screening epoch), with the mean difference referee minus "
+             "epoch-k over runs and its t interval over runs at level 1 - 0.05/k, k the methods in the file; "
+             "'referee above epoch-k' is yes when that interval lies above 0, with no margin and no claim beyond the "
+             "interval.", "",
+             "| setting (tag) | method | runs | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |",
+             "|---|---|---|---|---|---|---|"]
+    for e in files:
+        setting = f"{e['dataset']} T={e['horizon']} ({e['tag']}, k={e['k']})"
+        for method, v in sorted(e["methods"].items()):
+            s = v["summary"]
+            lines.append(f"| {setting} | {method} | {s['runs']} | {s['referee_tau']:.3f} | {s['epochk_tau']:.3f} | "
+                         f"{s['diff']:+.3f} [{s['low']:+.3f}, {s['high']:+.3f}] | "
+                         f"{'yes' if s['referee_above_epochk'] else 'no'} |")
     return lines
 
 
@@ -552,7 +578,8 @@ def main() -> int:
     else:
         lines += table_section(rows) + seed_section(rows)
         lines += resolution_section() + fidelity_section() + e3b_section() + replay_sections() + claims_section()
-        lines += picks_section() + e4b_section() + e5_section() + anova_section(rows) + revin_section(rows)
+        lines += picks_section() + e4b_section() + e5_section() + e5_epochk_section()
+        lines += anova_section(rows) + revin_section(rows)
         lines += arms_section(rows)
         lines += test_section()
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
