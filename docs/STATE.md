@@ -2,6 +2,19 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (RQ3C recorded; owner's session)
+
+* RQ3C job arch-20261203-170450-rq3c-etth1-mig (Slurm 24405724): 8 of 8 tasks COMPLETED 0:0 on MIG 1g.5gb slices,
+  1 h 13 to 1 h 18 each against the 1 h 40 limit, 70.7 SU (worst case 93.3); watched by the monitor agent (14 polls, no
+  alert). zrun fetch verdict PASS on all seven checks; zrun place put 80 records, 80 checkpoints and 80 per-window files
+  under results/runs/RQ3C (0 failed); 80 ledger rows appended (0 clashes, E6's training dict, git 40a6d054) at e99c797d.
+* Report: new section "RQ3C (A35)", validation only, computed by report.py from the ledger (the backend offset against
+  E6's PatchTST/42 and the RevIN-off arm against the same-device bridge, per horizon and on the four-horizon endpoint).
+  Values are in the report, not here. The registered reading stays the test (A35 addendum 1).
+* A35 addendum 1 fallback check (every RQ3C checkpoint re-scores its validation MSE within 1e-6 through the eval_test
+  preflight's NumPy path, else final_v2 is not built): scripts/rq3c_val_check.py written and committed (3e602c13) before
+  it ran; running. Gates G1 to G6 for RQ3C running. Verifier and critic follow.
+
 ## 2026-12-03 (deep-reasoning analyses, A24 addendum 3, A36; owner's session)
 
 * Owner's scope for the rest of the session: RQ2 and RQ3 only; the RQ3C job (Slurm 24405724) running on the MIG slices,

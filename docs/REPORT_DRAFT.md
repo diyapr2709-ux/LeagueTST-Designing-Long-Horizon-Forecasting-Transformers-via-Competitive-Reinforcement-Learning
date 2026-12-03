@@ -440,6 +440,19 @@ Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at 
 | ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 | 0.2861 | 0.2274 |
 | ILI | 60 | table_best | 10 | 0.2080 | 0.0069 | 0.2377 | 0.2083 |
 
+## RQ3C (A35): PatchTST/42 with instance norm off, validation only, before the test
+
+Validation MSE (the selection split, val.mse), means over seeds 2021 to 2030. The bridge is PatchTST/42 itself retrained on the same device as the RevIN-off arm (40 on NVIDIA A100-SXM4-40GB MIG 1g.5gb); E6's PatchTST/42 ran 25 on NVIDIA A10, 15 on NVIDIA A10G, so 'bridge minus E6' is the backend offset, which mixes device and job type (E6: three concurrent workers, one thread each; RQ3C: one process, four threads). 'RevIN-off minus bridge' is on one device and the same ten seeds. Neither RQ3C arm was chosen on these windows, so neither carries the selection optimism of table_best (shown for reference, E6). Descriptive only: the registered reading is the one-sided exact permutation on the test split, once, under A35 addendum 1, and none of its outcomes licenses 'the architecture contributes'; these numbers change no rule.
+
+| T | bridge | E6 PatchTST/42 | bridge minus E6 | RevIN-off | RevIN-off minus bridge | seeds with RevIN-off lower | table_best (E6) |
+|---|---|---|---|---|---|---|---|
+| 96 | 0.6761 | 0.6761 | -0.00005 | 0.6820 | +0.0059 | 2 of 10 | 0.6828 |
+| 192 | 0.9217 | 0.9218 | -0.00005 | 0.9093 | -0.0125 | 8 of 10 | 0.8958 |
+| 336 | 1.1652 | 1.1651 | +0.00004 | 1.0834 | -0.0818 | 10 of 10 | 1.0747 |
+| 720 | 1.4425 | 1.4425 | -0.00007 | 1.2118 | -0.2306 | 10 of 10 | 1.2044 |
+
+Four-horizon endpoint (per seed, the mean over T = 96, 192, 336, 720; then the mean over seeds): bridge 1.0513, E6 PatchTST/42 1.0514, RevIN-off 0.9716, table_best (E6) 0.9645. RevIN-off minus bridge per seed: mean -0.0797, 10 of 10 seeds lower, range -0.0941 to -0.0593. Validation only.
+
 ## Test evaluation (prereg/final_v1.json)
 
 Not run yet: the owner runs it once (scripts/owner_test_run.sh).
