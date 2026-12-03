@@ -530,3 +530,20 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
 * The bridge arm's label becomes a100 (zrun sets it from the device the task gets). The descriptive offset is therefore
   patchtst42_bridge (A100) minus E6's patchtst42 (25 A10 and 15 A10G runs), as in addendum 1 with the device name changed.
   No RQ3C value existed when this was written.
+
+## Amendment A35, addendum 3 (3 Dec, before any RQ3C run: device changed to the MIG slices, 8 seed-block tasks)
+
+* The A100 job arch-20261203-170200-rq3c-etth1-a100 (Slurm 24405708, 17:02 ET) was cancelled at 17:10 ET with no task
+  started (zero elapsed, no record): Slurm's start estimate was 6 Dec 21:00. Every A100 and H100 node was fully
+  allocated and the account's fair share is exhausted, while the MIG node gpu-b11-6 had 25 of 28 slices free.
+* The registered command becomes 8 tasks on `--gpu mig`, each one horizon and one block of five seeds (about 10 runs,
+  about 400 s each at the README's 3.99 s per epoch, plus the environment import), time limit 01:40:00:
+  `zrun submit --agent arch --worktree <main checkout> --gpu mig --array 8 --time 01:40:00 --name rq3c-etth1-mig --
+  'H=(96 192 336 720); S=(2021,2022,2023,2024,2025 2026,2027,2028,2029,2030); python scripts/rq3_control_run.py --item
+  RQ3C --arms-file configs/rq3_control_etth1.json --horizons ${H[$((ZRUN_TASK % 4))]} --seeds ${S[$((ZRUN_TASK / 4))]}
+  --device cuda'`. Worst case 8 x 100/60 h x 7 SU/h = 93.3 SU; expected about 60 SU. scripts/rq3_control_run.py gains
+  --seeds (a block of the arms' seeds; a seed no arm lists is refused; the two blocks partition the plan, tested);
+  docs/rq3c.sha256 regenerated. Everything else in A35 and addenda 1 and 2 stands; the bridge label becomes
+  mig-1g.5gb and the offset is patchtst42_bridge (MIG slice) minus E6's patchtst42 (25 A10 and 15 A10G runs).
+  PICK_E4B's 748 rows were trained on the same slices, so the device is a known quantity in this project.
+* No RQ3C value existed when this was written.

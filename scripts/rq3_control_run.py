@@ -60,11 +60,30 @@ def parse_horizons(text: str) -> list[int]:
     return horizons
 
 
-def plan(path: Path, dataset: str, horizons: list[int]) -> list[tuple[int, int, list[tuple[str, dict]]]]:
-    """(horizon, seed, entries) for every pair with at least one arm, horizons outer, seeds ascending."""
+def parse_seeds(text: str) -> list[int] | None:
+    """A comma-separated seed list, or None for every seed the arms list (A35 addendum 3: seed blocks per task)."""
+    if not text:
+        return None
+    seeds = [int(x) for x in text.split(",") if x.strip()]
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise SystemExit(f"--seeds must list distinct integers, got {text!r}")
+    return seeds
+
+
+def plan(path: Path, dataset: str, horizons: list[int],
+         seeds: list[int] | None = None) -> list[tuple[int, int, list[tuple[str, dict]]]]:
+    """(horizon, seed, entries) for every pair with at least one arm, horizons outer, seeds ascending.
+
+    ``seeds`` restricts the pairs to those seeds; a seed no arm lists is refused.
+    """
+    listed = arm_seeds(path)
+    if seeds is not None:
+        unknown = sorted(set(seeds) - set(listed))
+        if unknown:
+            raise SystemExit(f"--seeds names seeds no arm lists: {unknown}")
     out = []
     for horizon in horizons:
-        for seed in arm_seeds(path):
+        for seed in (sorted(seeds) if seeds is not None else listed):
             entries = arm_entries(path, dataset, seed)
             if entries:
                 out.append((horizon, seed, entries))
@@ -83,6 +102,7 @@ def main() -> int:
     parser.add_argument("--item", required=True)
     parser.add_argument("--arms-file", required=True)
     parser.add_argument("--horizons", required=True, help="comma-separated forecast horizons, e.g. 96,192")
+    parser.add_argument("--seeds", default="", help="comma-separated seeds to train (default: every seed the arms list)")
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--dry-run", action="store_true", help="print the plan and train nothing")
     args = parser.parse_args()
@@ -91,7 +111,7 @@ def main() -> int:
     dataset = json.loads(path.read_text())["dataset"]
     horizons = parse_horizons(args.horizons)
     epochs, patience = arm_recipe_args(path, 100, 100)
-    todo = plan(path, dataset, horizons)
+    todo = plan(path, dataset, horizons, parse_seeds(args.seeds))
     print(f"{args.item} {dataset}: {len(todo)} (horizon, seed) pairs, {sum(len(e) for _, _, e in todo)} runs, "
           f"epochs {epochs}, patience {patience}, device {args.device}", flush=True)
     if args.dry_run:

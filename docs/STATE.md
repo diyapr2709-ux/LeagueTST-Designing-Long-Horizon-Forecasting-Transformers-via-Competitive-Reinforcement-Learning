@@ -35,6 +35,9 @@ Updated by every loop iteration. Newest first.
 * Device change (A35 addendum 2, owner's choice 16:57 ET): the H100 job below never started (PENDING on priority for
   46 min, start estimate 21:00 to 17:40); cancelled with zrun, no task ran, no record written. Resubmitted with
   --gpu a100 (worst case 160 SU); job name and Slurm id in the next entry.
+* A100 job cancelled at 17:10 ET with no task started (Slurm estimate 6 Dec; A100 and H100 nodes fully allocated, fair
+  share exhausted; 25 of 28 MIG slices free). A35 addendum 3: 8 MIG tasks (horizon x seed block), 01:40:00 limit,
+  worst case 93.3 SU; driver gains --seeds; digests regenerated. Job id in the next entry.
 * RQ3C relaunched on A100: zrun job arch-20261203-170200-rq3c-etth1-a100 (Slurm 24405708), 4 tasks (one horizon
   each), 50 min limit, worst case 160 SU on the arch cap, code 28801445, the registered command with --gpu a100.
   No RQ3C value read at this commit. Owner's scope for the rest of the session: RQ2 and RQ3 only (no IS1 work).

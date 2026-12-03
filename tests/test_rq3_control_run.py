@@ -94,3 +94,16 @@ def test_pinned_run_local_is_unchanged() -> None:
     pinned = dict(line.split()[::-1] for line in (ROOT / "docs" / "is1.sha256").read_text().splitlines() if line.strip())
     digest = hashlib.sha256((ROOT / "scripts" / "run_local.py").read_bytes()).hexdigest()
     assert pinned["scripts/run_local.py"] == digest
+
+
+def test_seed_blocks_partition_the_plan(tmp_path: Path) -> None:
+    path = ROOT / "configs" / "rq3_control_etth1.json"
+    full = rq3.plan(path, "ETTh1", [96])
+    a = rq3.plan(path, "ETTh1", [96], rq3.parse_seeds("2021,2022,2023,2024,2025"))
+    b = rq3.plan(path, "ETTh1", [96], rq3.parse_seeds("2026,2027,2028,2029,2030"))
+    assert a + b == full and len(a) == 5 and len(b) == 5
+    assert rq3.parse_seeds("") is None
+    with pytest.raises(SystemExit, match="no arm lists"):
+        rq3.plan(path, "ETTh1", [96], [1999])
+    with pytest.raises(SystemExit, match="distinct"):
+        rq3.parse_seeds("2021,2021")
