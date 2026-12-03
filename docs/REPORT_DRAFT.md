@@ -331,7 +331,7 @@ Kendall tau (referee vs true table mean) on proposals, and the difference agains
 
 ## E6: final training, validation MSE by arm (test split not opened)
 
-Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best value in epochs 1 to 30 (A23), means over seeds.
+Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best value in epochs 1 to 30 (A23), means over seeds. RQ3C arms (A35) were trained outside Modal and carry their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run.
 
 | dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |
 |---|---|---|---|---|---|---|---|

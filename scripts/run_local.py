@@ -13,34 +13,12 @@ empty gpu name, so a reader can always tell these runs from the Modal ones.
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-
-
-def arm_entries(path: Path, dataset: str, seed: int) -> list[tuple[str, dict]]:
-    """The (name, model_config) pairs of every arm in ``path`` that lists ``seed``, in file order.
-
-    ``path`` has the layout modal_app.final reads: {"dataset", "epochs", "patience", "arms": [{"name",
-    "model_config", "seeds"}]}. Arm names are the record keys, so they must be distinct; the dataset must match.
-    """
-    spec = json.loads(Path(path).read_text())
-    if spec.get("dataset") != dataset:
-        raise SystemExit(f"{path}: dataset {spec.get('dataset')!r} is not {dataset!r}")
-    names = [arm["name"] for arm in spec["arms"]]
-    if len(set(names)) != len(names):
-        raise SystemExit(f"{path}: duplicate arm names")
-    return [(arm["name"], dict(arm["model_config"])) for arm in spec["arms"] if int(seed) in [int(s) for s in arm["seeds"]]]
-
-
-def arm_recipe_args(path: Path, epochs: int, patience: int) -> tuple[int, int]:
-    """The spec's epochs and patience when it gives them, else the command-line values."""
-    spec = json.loads(Path(path).read_text())
-    return int(spec.get("epochs", epochs)), int(spec.get("patience", patience))
 
 
 def git_hash() -> str:
@@ -56,9 +34,7 @@ def main() -> int:
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--horizon", type=int, required=True)
     parser.add_argument("--seed", type=int, required=True)
-    parser.add_argument("--ids-file", default="", help="table config ids to train (one per line)")
-    parser.add_argument("--arms-file", default="", help="named arms, the JSON layout of modal_app.final: "
-                        '{"dataset", "epochs", "patience", "arms": [{"name", "model_config", "seeds"}]}')
+    parser.add_argument("--ids-file", required=True)
     parser.add_argument("--limit", type=int, default=0, help="train only the first N ids (bridge checks)")
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--patience", type=int, default=10)
@@ -72,22 +48,14 @@ def main() -> int:
 
     if args.device == "mps" and not torch.backends.mps.is_available():
         raise SystemExit("MPS is not available on this machine")
-    if bool(args.ids_file) == bool(args.arms_file):
-        raise SystemExit("give exactly one of --ids-file (table configs) or --arms-file (named arms)")
-    if args.arms_file:
-        entries = arm_entries(Path(args.arms_file), args.dataset, args.seed)
-        args.epochs, args.patience = arm_recipe_args(Path(args.arms_file), args.epochs, args.patience)
-        if not entries:
-            raise SystemExit(f"no arm in {args.arms_file} lists seed {args.seed}")
-    else:
-        table = configs_by_id()
-        keys = [k.strip() for k in Path(args.ids_file).read_text().split() if k.strip()]
-        unknown = [k for k in keys if k not in table]
-        if unknown:
-            raise SystemExit(f"unknown config ids: {unknown[:5]}")
-        if args.limit:
-            keys = keys[: args.limit]
-        entries = [(k, table[k].to_dict()) for k in keys]
+    table = configs_by_id()
+    keys = [k.strip() for k in Path(args.ids_file).read_text().split() if k.strip()]
+    unknown = [k for k in keys if k not in table]
+    if unknown:
+        raise SystemExit(f"unknown config ids: {unknown[:5]}")
+    if args.limit:
+        keys = keys[: args.limit]
+    entries = [(k, table[k].to_dict()) for k in keys]
     out_dir = ROOT / "results" / "runs" / args.item / f"{args.dataset}_T{args.horizon}_s{args.seed}"
     (out_dir / "records").mkdir(parents=True, exist_ok=True)
     job = {"item": args.item, "dataset": args.dataset, "horizon": args.horizon, "seed": args.seed,

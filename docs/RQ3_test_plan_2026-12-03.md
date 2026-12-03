@@ -115,3 +115,17 @@ with PatchTST/64, not /42). The deck and the report use the registered wording f
 * interval below 0.95 on a dataset: "more than 5% lower test MSE than PatchTST/42 (registered secondary)";
 * lower but the interval reaches 0.95: "lower test MSE than PatchTST/42; the 5% margin is not shown";
 * not lower: reported as such, with the validation-to-test rank check beside it.
+
+## 7. Changes before the run, 3 Dec 2026 (Diya's session; no RQ3C value existed)
+
+* Backend: the owner chose Zaratan H100 (zrun, agent arch), not Modal A10G. The arms run as item RQ3C, separate from E6;
+  final_v2 adds them with scripts/build_prereg_spec.py --items E6,RQ3C.
+* Bridge at 10 seeds (2021 to 2030), not 3: the registered RevIN-off reading is against the same-device PatchTST/42
+  (patchtst42_bridge), paired by seed; the H100-to-A10G offset (bridge minus E6's patchtst42) is reported descriptively
+  per horizon. Reason in docs/PLAN.md Amendment A35.
+* Driver: scripts/rq3_control_run.py, one process per horizon, because scripts/run_local.py is pinned by docs/e4b.sha256
+  and docs/is1.sha256 (the 3 Dec change to it broke tests/test_is1.py::test_no_pinned_file_changed; the pinned file is
+  restored and the arm functions moved, tests with them) and because the cluster's Python environment imports once per
+  process (143 s cold from scratch storage).
+* Registration text: docs/PLAN.md Amendment A35; digests docs/rq3c.sha256. Phase 0 (scripts/ratio_test.py, the 5% rule)
+  and Phase 2 are unchanged and stay with their owners.

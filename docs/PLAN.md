@@ -424,3 +424,30 @@ The report writes no test number beside a search method's name.
   addendum 1. The registration moves to docs/e4b_registration.json (fixed families of 8 and 6, no interim look), a
   norelabel2 arm tests the diagnosis's first hypothesis, version 2 is declared to have no league, the power is
   simulated, the worst case follows the registered rule, and provenance is checked. Plan about 1,150 SU of 1,400 on Zaratan, submitted in waves.
+
+## Amendment A35, 3 Dec, before any RQ3C run (RQ3 control arm, Phase 1 of docs/RQ3_test_plan_2026-12-03.md)
+
+* Arms (configs/rq3_control_etth1.json, item RQ3C): patchtst42_revin_off, PatchTST/42's ETTh1 shape (patch 16, stride 8,
+  3 layers, 4 heads, width 16, ff ratio 8, dropout 0.3) with instance normalisation off, a shape outside the table's grid;
+  and patchtst42_bridge, PatchTST/42 itself. Each at seeds 2021 to 2030 and the four horizons (80 runs), the audited
+  recipe with epochs 100 and patience 100 as in E6 (leaguetst.table.recipe); nothing tuned per arm.
+* Change from the proposal: the bridge has 10 seeds, not 3, so the registered comparison sits on one device. Reason: the
+  E4b replication check found backend effects as large as the effects tested, and a 3-seed bridge cannot separate the
+  backend offset from the normalisation effect.
+* Backend (owner's choice, 3 Dec): Zaratan H100 through zrun, agent arch, one process per horizon
+  (scripts/rq3_control_run.py, which trains every seed of its horizon in turn; a record that exists is skipped).
+  scripts/run_local.py is pinned by E4b and IS1 and is not changed. Records carry device, GPU name, host and git hash;
+  checkpoints and per-window files are fetched and committed as E6's were. Plan: 4 tasks, 50 min limit each, worst case
+  480 SU, expected about 200 to 250 SU, on the arch cap of 2,500 (0 used).
+* Registered reading, test split, once, inside final_v2 (secondary): H1, patchtst42_revin_off has a lower 4-horizon mean
+  test MSE than patchtst42_bridge, paired by seed, one-sided seed permutation and the two-level bootstrap of
+  eval_test.py; the ratio interval by the Phase 0 rule beside it once scripts/ratio_test.py exists. No multiplicity
+  correction across secondaries (stated). Descriptive only: patchtst42_bridge minus E6's patchtst42 (A10G) per horizon,
+  validation and test, as the backend offset; table_best against patchtst42_revin_off. The primary comparisons of
+  final_v1 are unchanged; final_v2 is final_v1's arms plus the RQ3C arms (scripts/build_prereg_spec.py --items E6,RQ3C),
+  final_v1 withdrawn in the same dated amendment when the owner commits final_v2.
+* What each outcome says for RQ3 on ETTh1: RevIN-off PatchTST/42 lower than PatchTST/42 means the normalisation choice
+  carries the ETTh1 gain and the architecture claim rests on ILI; not lower means the architecture contributes. Both are
+  reported. Validation values of RQ3C are read after the run; they are not test values and change no rule above.
+* Digests of the arm file, the driver, the pinned run_local.py, the spec builder, the worker module and the recipe file:
+  docs/rq3c.sha256.

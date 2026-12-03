@@ -1,7 +1,7 @@
 """Assemble the prereg spec for the single test evaluation from the ledger.
 
-Every E6 arm becomes a prereg arm (its runs at every horizon and seed, with
-checkpoint path, digest and validation MSE from the ledger). Each E3b config
+Every arm of the listed items (--items, default E6; A35 adds RQ3C for final_v2) becomes a prereg arm
+(its runs at every horizon and seed, with checkpoint path, digest and validation MSE from the ledger). Each E3b config
 becomes a one-run arm, and each dataset's E3b arms form a rank check
 (validation against test Spearman, amendment A7). Only the primary
 comparisons are listed (each dataset's winner against PatchTST/42), because
@@ -46,11 +46,13 @@ def main() -> int:
     parser.add_argument("--id", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--winner-arm", default="winner", help="E6 arm name of each dataset's LeagueTST winner")
+    parser.add_argument("--items", default="E6", help="comma-separated ledger items whose arms enter the spec")
     args = parser.parse_args()
     rows = list(read_rows(ROOT / "results" / "ledger.jsonl"))
+    items = {i.strip() for i in args.items.split(",") if i.strip()}
     arms: dict[tuple, dict] = {}
     for row in rows:
-        if row["item"] != "E6":
+        if row["item"] not in items:
             continue
         key = (row["dataset"], row["config_id"])
         arm = arms.setdefault(key, {"name": f"{row['config_id']}_{row['dataset']}", "dataset": row["dataset"],

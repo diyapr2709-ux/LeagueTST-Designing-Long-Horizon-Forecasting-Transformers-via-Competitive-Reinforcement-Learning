@@ -359,3 +359,16 @@ the NumPy re-scorer.
 * New tests: a registered cut shrinks seeds, keeps the families of 8 and 6, unblocks the guard and passes G4;
   build() refuses cuts outside the cut order; collect per target; the logged advantage SD. Digests regenerated
   (docs/e4b.sha256 holds code only, so a cut changes no digest). Full suite: 354 passed, 4 skipped.
+
+## A35 RQ3C control arm (2026-12-03, before any RQ3C run)
+
+### First pass
+
+* Baseline on main 5e97caa1 before the change: the full suite stopped at tests/test_is1.py::test_no_pinned_file_changed
+  (scripts/run_local.py differed from the pinned digest). After restoring the pinned file and moving the arm logic to
+  scripts/rq3_control_run.py: full suite 530 passed, 4 skipped, 0 failed; tests/test_rq3_control_run.py and
+  tests/test_is1.py 29 passed together.
+* scripts/rq3_control_run.py --dry-run on the committed spec: 40 (horizon, seed) pairs, 80 runs, epochs 100, patience 100.
+* scripts/report.py regenerated docs/REPORT_DRAFT.md with one added sentence and no value change.
+* zrun submit --dry-run: 4 tasks on h100, 00:50:00 each, worst case 480.0 SU; the command passes zrun's path filter.
+* No em dashes or TODO markers in the changed files.

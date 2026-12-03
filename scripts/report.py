@@ -62,11 +62,14 @@ def seed_section(rows: list[dict]) -> list[str]:
     return lines
 
 
+ARM_ITEMS = ("E6", "RQ3C")  # E6: the Modal arms; RQ3C: the A35 control arms trained on the cluster (labelled by GPU)
+
+
 def arms_section(rows: list[dict]) -> list[str]:
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in rows:
-        if row["item"] == "E6":
-            groups[(row["dataset"], int(row["horizon"]), row["config_id"])].append(row)
+        if row["item"] in ARM_ITEMS:
+            groups[(row["dataset"], int(row["horizon"]), row["config_id"], row["item"])].append(row)
     if not groups:
         return []
     # A23: every E6 arm reports its epoch-30 validation MSE beside its final value, because selection used
@@ -74,10 +77,13 @@ def arms_section(rows: list[dict]) -> list[str]:
     # and the best value in epochs 1 to 30.
     lines = ["", "## E6: final training, validation MSE by arm (test split not opened)", "",
              "Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best "
-             "value in epochs 1 to 30 (A23), means over seeds.", "",
+             "value in epochs 1 to 30 (A23), means over seeds. RQ3C arms (A35) were trained outside Modal and carry "
+             "their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run.", "",
              "| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |",
              "|---|---|---|---|---|---|---|---|"]
-    for (dataset, horizon, arm), group in sorted(groups.items()):
+    for (dataset, horizon, arm, item), group in sorted(groups.items()):
+        gpus = sorted({r.get("gpu") or r.get("device") or "unknown" for r in group})
+        label = arm if item == "E6" else f"{arm} ({item}, {', '.join(gpus)})"
         values = [r["best_val_mse"] for r in group]
         sd = stdev(values) if len(values) > 1 else 0.0
         curves = [r.get("val_curve") or [] for r in group]
@@ -85,7 +91,7 @@ def arms_section(rows: list[dict]) -> list[str]:
         best30 = [min(c[:30]) for c in curves if c]
         cell30 = f"{mean(at30):.4f}" if len(at30) == len(group) else "n/a"
         cellb30 = f"{mean(best30):.4f}" if len(best30) == len(group) else "n/a"
-        lines.append(f"| {dataset} | {horizon} | {arm} | {len(values)} | {mean(values):.4f} | {sd:.4f} | {cell30} | {cellb30} |")
+        lines.append(f"| {dataset} | {horizon} | {label} | {len(values)} | {mean(values):.4f} | {sd:.4f} | {cell30} | {cellb30} |")
     return lines
 
 
