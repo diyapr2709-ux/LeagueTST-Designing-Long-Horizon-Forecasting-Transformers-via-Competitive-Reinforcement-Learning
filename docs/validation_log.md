@@ -372,3 +372,10 @@ the NumPy re-scorer.
 * scripts/report.py regenerated docs/REPORT_DRAFT.md with one added sentence and no value change.
 * zrun submit --dry-run: 4 tasks on h100, 00:50:00 each, worst case 480.0 SU; the command passes zrun's path filter.
 * No em dashes or TODO markers in the changed files.
+
+## E5 on the E4b proposals, A24 addendum 2 (2026-12-03)
+
+* tests/test_e5_referee.py 3 passed; default-path check reproduced the recorded ILI point estimates exactly (intervals
+  differ only through k, K4F's qwen_re now under results/search). Both tagged files written once at 62bf1346.
+* Verifier: independent re-score bit for bit on every field (results/verify/E5_e4b/). Critic: REVISE, REVISE (one typed
+  number), ACCEPT on f9869050 (docs/verdicts/E5_e4b.md). report.py regenerates the draft byte-identical.

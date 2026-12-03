@@ -71,3 +71,13 @@ Non-blocking: the caption's "about 30 s per table" and "reproduce byte for byte"
 Read-only; edited and committed nothing; opened no data/, results/final or results/revalidation.
 
 Applied in the next commit: the half-width sentence is computed from the files, the omitted closing line is appended above, and the reproduction clause is marked "(critic's re-run; verifier pending)".
+
+## Final re-review of f9869050 (verbatim)
+
+Verdict: ACCEPT
+
+Checked, read-only: report.e5_section() output is byte-identical to the draft's E5 section; the half-width sentence is computed from the files as specified (0.040 from qwen_prompted in the 27 Nov ETTh1 file, 0.090 from grpo_norelabel2 on ILI; my own recomputation over every 10-run arm in results/e5/*.json gives the same min and max); the reproduction clause cites results/verify/E5_e4b/, whose README states bit-for-bit agreement under the verifier's independent implementation and no non_inferior flag flips under another generator seed; report_table_check.txt confirms every e4b row against the JSON; the verifier's two disclosures (training-set proposals dropped before scoring; ETTh1 tau_true mostly the seed-2021 value) are in the caption; the omitted closing line and my re-review are in docs/verdicts/E5_e4b.md verbatim; the working tree is clean.
+
+Non-blocking, for the final report's prose: by the verifier's disclosure, on ETTh1 the headline tau_true is, for most configs, tau against the seed-2021 value, the seed the referee's features use, so there the headline and A24's "secondary" tau_final are nearly the same quantity. Any ETTh1 RQ2 sentence should say "against the table's recorded value (one seed for most configs)" rather than "against the multi-seed mean". The Allowed and Never-write blocks in docs/verdicts/E5_e4b.md stand unchanged.
+
+Edited and committed nothing; opened no data/, results/final or results/revalidation.

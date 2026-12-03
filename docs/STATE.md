@@ -17,6 +17,9 @@ Updated by every loop iteration. Newest first.
   (results/verify/E5_e4b/); two disclosures added to the report caption (training-set proposals dropped before
   scoring; ETTh1's tau_true is mostly the seed-2021 value). Critic re-review of 8d1a2ce6: REVISE on one typed
   number, now computed from the files (604a4e87); final re-review requested.
+* Critic final re-review of f9869050: ACCEPT (verbatim in docs/verdicts/E5_e4b.md). E5 on the E4b proposals is
+  recorded; the report's RQ2 prose must use the verdict's allowed wording and, on ETTh1, say "against the table's
+  recorded value (one seed for most configs)" rather than "against the multi-seed mean".
 
 ## 2026-12-03 (RQ3 control arm, Amendment A35; owner's session)
 
