@@ -2,6 +2,14 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (E5 on the E4b proposals, A24 addendum 2; owner's session)
+
+* RQ2 on the architect's current proposals: A24 addendum 2 committed (62bf1346) before any E4b proposal was scored, then
+  scripts/e5_referee.py --extra-root results/e4b/search --only-extra --tag e4b run once per table (1b06d72c):
+  results/e5/ETTh1_T336_e4b.json and results/e5/ILI_T24_e4b.json, five E4b methods each (k 5, level 0.99), tables in
+  docs/REPORT_DRAFT.md under E5 labelled "e4b arms". The 24 to 27 Nov files are untouched. Values are in the files and
+  the report, not here. Verifier re-score and critic requested; the verdict goes to docs/verdicts/E5_e4b.md.
+
 ## 2026-12-03 (RQ3 control arm, Amendment A35; owner's session)
 
 * main fast-forwarded to 5e97caa1 (Soumitra: docs/RQ3_test_plan_2026-12-03.md, configs/rq3_control_etth1.json, a
