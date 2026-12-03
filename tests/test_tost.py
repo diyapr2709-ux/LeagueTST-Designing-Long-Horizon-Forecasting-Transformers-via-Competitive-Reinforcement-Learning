@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -12,8 +13,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "ablations"))
 
-import report  # noqa: E402
 import tost  # noqa: E402
+
+# scripts/ablations/report.py is loaded under its own name: a plain "import report" collides with scripts/report.py,
+# which tests/test_report_test_section.py imports first in a full run.
+_spec = importlib.util.spec_from_file_location("ablations_report", ROOT / "scripts" / "ablations" / "report.py")
+report = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(report)
 
 from leaguetst.search import configs_by_id  # noqa: E402
 from leaguetst.search.replay import Table  # noqa: E402
