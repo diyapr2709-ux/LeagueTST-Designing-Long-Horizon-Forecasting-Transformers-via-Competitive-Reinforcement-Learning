@@ -9,6 +9,10 @@ Updated by every loop iteration. Newest first.
   results/e5/ETTh1_T336_e4b.json and results/e5/ILI_T24_e4b.json, five E4b methods each (k 5, level 0.99), tables in
   docs/REPORT_DRAFT.md under E5 labelled "e4b arms". The 24 to 27 Nov files are untouched. Values are in the files and
   the report, not here. Verifier re-score and critic requested; the verdict goes to docs/verdicts/E5_e4b.md.
+* Critic on 1b06d72c: REVISE, seven blocking items on presentation (the yes/no column read as inferiority, the
+  plain-random comparison missing from the table, no family-size, margin or registration disclosure, the handoff's
+  1d sentence), all applied in scripts/report.py and docs/HANDOFF_2026-12-01.md; report regenerated; allowed and
+  never-write wording in docs/verdicts/E5_e4b.md (verbatim). Re-review requested; verifier re-score pending.
 
 ## 2026-12-03 (RQ3 control arm, Amendment A35; owner's session)
 

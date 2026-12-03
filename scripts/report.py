@@ -209,23 +209,42 @@ def picks_section() -> list[str]:
 
 
 def e5_section() -> list[str]:
-    """E5 referee audits on architect proposals (RQ2)."""
-    lines = []
-    for path in sorted((ROOT / "results" / "e5").glob("*.json")):
-        e = load(path)
-        if not lines:
-            lines = ["", "## E5: does the referee's ranking hold on the architect's proposals", "",
-                     "Kendall tau (referee vs true table mean) on proposals, and the difference against matched "
-                     "random configs with its interval; non-inferior uses the registered margin. Each file is its own "
-                     "Bonferroni family (k = methods in the file); files tagged e4b hold the E4b arms (A24 addendum 2).", "",
-                     "| setting | method | runs | tau on proposals | diff vs matched [interval] | non-inferior |",
-                     "|---|---|---|---|---|---|"]
-        setting = f"{e['dataset']} T={e['horizon']}" + (f" ({e['tag']} arms, A24 addendum 2)" if e.get("tag") else "")
+    """E5 referee audits on architect proposals (RQ2); wording per docs/verdicts/E5_e4b.md."""
+    files = [load(p) for p in sorted((ROOT / "results" / "e5").glob("*.json"))]
+    files = [e for e in files if e]
+    if not files:
+        return []
+    ks = ", ".join(str(len(e["methods"])) for e in files)
+    lines = ["", "## E5: does the referee's ranking hold on the architect's proposals", "",
+             "Kendall tau (referee vs true table mean) on each run's proposals; the difference against quality-matched "
+             "random configs (A24's registered test) and against plain random configs (the comparison PLAN first "
+             "specified), each with its t interval over runs at level 1 - 0.05/k. 'Non-inferiority shown' is yes when "
+             "the matched interval's lower end is above the registered -0.05 margin; 'no' means not shown at that "
+             "margin, it is not a finding of inferiority. A 10-run arm has a half-width of about 0.06, so it can show "
+             "non-inferiority only when its mean drop is near zero. Runs are search seeds; a method's proposals overlap "
+             f"across runs. {len(files)} files, {len(files)} Bonferroni families (k = {ks}); no correction across files; "
+             "the E4 arms' rows are shown as recorded on 27 Nov and are not re-read (A24 addendum 2). The 0.05 margin "
+             "was set on 24 Nov after prompted Qwen's E4-era intervals were seen (A24 addendum); the GRPO arms of E4 "
+             "and E4b were scored after it; qwen_prompted_v2 is the same untrained model with new decoding, so its "
+             "pass is weaker evidence than the GRPO arms' and is reported, not credited. The E4b run files were "
+             "committed 1 Dec; the E5 extension (A24 addendum 2, 62bf1346) was committed 3 Dec about two minutes "
+             "before the scoring (1b06d72c), which takes about 30 s per table; the files reproduce byte for byte. The "
+             "matched test asks whether the proposals' quality band and instance-norm mix explain the referee's "
+             "accuracy on them, not whether the referee ranks the proposals as well as random configs; read the plain "
+             "column for the latter. An interval above zero is not a superiority finding (A24 registers "
+             "non-inferiority only).", "",
+             "| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
+             "non-inferiority shown |", "|---|---|---|---|---|---|---|"]
+    for e in files:
+        tag = e.get("tag")
+        setting = f"{e['dataset']} T={e['horizon']} " + (f"({tag} arms, A24 addendum 2)" if tag else
+                                                      "(E4 arms, as recorded 27 Nov)")
         for method, v in sorted(e["methods"].items()):
             s = v["summary"]
-            m = s["tau_true"]["matched"]
+            m, q = s["tau_true"]["matched"], s["tau_true"]["plain"]
             lines.append(f"| {setting} | {method} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
-                         f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} |")
+                         f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | "
+                         f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} |")
     return lines
 
 

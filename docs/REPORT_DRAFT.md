@@ -309,27 +309,27 @@ Endpoint: mean over budgets 25 and 50 of the pick's validation MSE at fresh seed
 
 ## E5: does the referee's ranking hold on the architect's proposals
 
-Kendall tau (referee vs true table mean) on proposals, and the difference against matched random configs with its interval; non-inferior uses the registered margin. Each file is its own Bonferroni family (k = methods in the file); files tagged e4b hold the E4b arms (A24 addendum 2).
+Kendall tau (referee vs true table mean) on each run's proposals; the difference against quality-matched random configs (A24's registered test) and against plain random configs (the comparison PLAN first specified), each with its t interval over runs at level 1 - 0.05/k. 'Non-inferiority shown' is yes when the matched interval's lower end is above the registered -0.05 margin; 'no' means not shown at that margin, it is not a finding of inferiority. A 10-run arm has a half-width of about 0.06, so it can show non-inferiority only when its mean drop is near zero. Runs are search seeds; a method's proposals overlap across runs. 4 files, 4 Bonferroni families (k = 4, 5, 3, 5); no correction across files; the E4 arms' rows are shown as recorded on 27 Nov and are not re-read (A24 addendum 2). The 0.05 margin was set on 24 Nov after prompted Qwen's E4-era intervals were seen (A24 addendum); the GRPO arms of E4 and E4b were scored after it; qwen_prompted_v2 is the same untrained model with new decoding, so its pass is weaker evidence than the GRPO arms' and is reported, not credited. The E4b run files were committed 1 Dec; the E5 extension (A24 addendum 2, 62bf1346) was committed 3 Dec about two minutes before the scoring (1b06d72c), which takes about 30 s per table; the files reproduce byte for byte. The matched test asks whether the proposals' quality band and instance-norm mix explain the referee's accuracy on them, not whether the referee ranks the proposals as well as random configs; read the plain column for the latter. An interval above zero is not a superiority finding (A24 registers non-inferiority only).
 
-| setting | method | runs | tau on proposals | diff vs matched [interval] | non-inferior |
-|---|---|---|---|---|---|
-| ETTh1 T=336 | grpo_league_from_ILI | 10 | 0.670 | -0.046 [-0.103, +0.011] | no |
-| ETTh1 T=336 | grpo_none_from_ILI | 10 | 0.635 | -0.053 [-0.115, +0.008] | no |
-| ETTh1 T=336 | grpo_uniform_from_ILI | 5 | 0.720 | -0.041 [-0.088, +0.006] | no |
-| ETTh1 T=336 | qwen_prompted | 10 | 0.733 | +0.020 [-0.021, +0.060] | yes |
-| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league2_from_ILI | 20 | 0.723 | -0.006 [-0.030, +0.018] | yes |
-| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ILI | 20 | 0.699 | -0.039 [-0.062, -0.015] | no |
-| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_none2_from_ILI | 10 | 0.742 | -0.014 [-0.075, +0.048] | no |
-| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ILI | 10 | 0.735 | -0.020 [-0.080, +0.040] | no |
-| ETTh1 T=336 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.772 | -0.002 [-0.025, +0.022] | yes |
-| ILI T=24 | grpo_league_from_ETTh1 | 10 | 0.507 | +0.072 [+0.003, +0.141] | yes |
-| ILI T=24 | grpo_none_from_ETTh1 | 10 | 0.520 | +0.115 [+0.063, +0.168] | yes |
-| ILI T=24 | qwen_prompted | 10 | 0.549 | +0.009 [-0.041, +0.059] | yes |
-| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league2_from_ETTh1 | 20 | 0.557 | +0.025 [-0.023, +0.074] | yes |
-| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ETTh1 | 20 | 0.531 | +0.089 [+0.047, +0.130] | yes |
-| ILI T=24 (e4b arms, A24 addendum 2) | grpo_none2_from_ETTh1 | 10 | 0.580 | +0.040 [-0.014, +0.094] | yes |
-| ILI T=24 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | +0.061 [-0.030, +0.151] | yes |
-| ILI T=24 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.553 | +0.018 [-0.009, +0.044] | yes |
+| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | non-inferiority shown |
+|---|---|---|---|---|---|---|
+| ETTh1 T=336 (E4 arms, as recorded 27 Nov) | grpo_league_from_ILI | 10 | 0.670 | -0.046 [-0.103, +0.011] | -0.161 [-0.237, -0.084] | no |
+| ETTh1 T=336 (E4 arms, as recorded 27 Nov) | grpo_none_from_ILI | 10 | 0.635 | -0.053 [-0.115, +0.008] | -0.195 [-0.311, -0.080] | no |
+| ETTh1 T=336 (E4 arms, as recorded 27 Nov) | grpo_uniform_from_ILI | 5 | 0.720 | -0.041 [-0.088, +0.006] | -0.110 [-0.151, -0.069] | no |
+| ETTh1 T=336 (E4 arms, as recorded 27 Nov) | qwen_prompted | 10 | 0.733 | +0.020 [-0.021, +0.060] | -0.095 [-0.141, -0.049] | yes |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league2_from_ILI | 20 | 0.723 | -0.006 [-0.030, +0.018] | -0.104 [-0.151, -0.057] | yes |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ILI | 20 | 0.699 | -0.039 [-0.062, -0.015] | -0.132 [-0.189, -0.074] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_none2_from_ILI | 10 | 0.742 | -0.014 [-0.075, +0.048] | -0.087 [-0.175, +0.001] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ILI | 10 | 0.735 | -0.020 [-0.080, +0.040] | -0.096 [-0.139, -0.054] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.772 | -0.002 [-0.025, +0.022] | -0.056 [-0.081, -0.032] | yes |
+| ILI T=24 (E4 arms, as recorded 27 Nov) | grpo_league_from_ETTh1 | 10 | 0.507 | +0.072 [+0.003, +0.141] | -0.061 [-0.139, +0.018] | yes |
+| ILI T=24 (E4 arms, as recorded 27 Nov) | grpo_none_from_ETTh1 | 10 | 0.520 | +0.115 [+0.063, +0.168] | -0.045 [-0.108, +0.019] | yes |
+| ILI T=24 (E4 arms, as recorded 27 Nov) | qwen_prompted | 10 | 0.549 | +0.009 [-0.041, +0.059] | -0.015 [-0.068, +0.037] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league2_from_ETTh1 | 20 | 0.557 | +0.025 [-0.023, +0.074] | -0.001 [-0.070, +0.068] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ETTh1 | 20 | 0.531 | +0.089 [+0.047, +0.130] | -0.034 [-0.090, +0.022] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_none2_from_ETTh1 | 10 | 0.580 | +0.040 [-0.014, +0.094] | +0.018 [-0.078, +0.114] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | +0.061 [-0.030, +0.151] | -0.085 [-0.137, -0.033] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.553 | +0.018 [-0.009, +0.044] | -0.012 [-0.040, +0.015] | yes |
 
 ## E8: where the variance is
 
