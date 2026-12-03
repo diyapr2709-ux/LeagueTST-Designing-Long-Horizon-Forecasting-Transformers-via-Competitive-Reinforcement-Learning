@@ -419,13 +419,14 @@ def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
             lows = [v["summary"]["low"] for v in e["methods"].values()]
             family_notes.append(f"{e['dataset']} {len(e['methods'])} methods against E5's {len(base['methods'])}"
                                 + (f" (extra: {', '.join(extra)})" if extra else "") + f", smallest lower end {min(lows):+.3f}")
-    fid_notes = []
+    fid_notes, fid_adv = [], {}
     for e in files:
         if e.get("tag") != "e4":
             continue
         f = load(ROOT / "results" / "fidelity" / f"{e['dataset']}_T{e['horizon']}.json")
         if f:
             at = f["k"][str(f["chosen_k"])]
+            fid_adv[e["dataset"]] = at["tau_referee_vs_true"] - at["tau_epoch_k_vs_true"]
             fid_notes.append(f"{e['dataset']} k = {f['chosen_k']}: epoch-k tau {at['tau_epoch_k_vs_true']:.3f}, referee "
                              f"{at['tau_referee_vs_true']:.3f}, advantage {at['tau_referee_vs_true'] - at['tau_epoch_k_vs_true']:.3f} "
                              f"on {f.get('n_eval', 'the')} random configs")
@@ -443,8 +444,12 @@ def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
             for seeds in duplicate_sets(v["runs"], key):
                 dup_notes.append(f"{e['dataset']} {m} ({e['tag']}): search seeds {seeds} proposed the identical set, so its runs "
                                  "count one set twice in the t interval")
-    e5_e4b = {e["dataset"]: load(e5_dir / f"{e['dataset']}_T{e['horizon']}_e4b.json") for e in files if e.get("tag") == "e4b"}
-    plain = [v["summary"]["tau_true"]["plain"]["diff"] for d in e5_e4b.values() if d for v in d["methods"].values()]
+    etth1_e4b = [load(e5_dir / f"{e['dataset']}_T{e['horizon']}_e4b.json") for e in files
+                 if e.get("tag") == "e4b" and e["dataset"] == "ETTh1"]
+    plain = [v["summary"]["tau_true"]["plain"]["diff"] for d in etth1_e4b if d for v in d["methods"].values()]
+    below = {ds: (sum(1 for e, _, s_, _ in rows if e["dataset"] == ds and s_["diff"] < adv),
+                  sum(1 for e, _, _, _ in rows if e["dataset"] == ds)) for ds, adv in fid_adv.items()}
+    below_text = " and ".join(f"{b} of {n} arms on {ds}" for ds, (b, n) in sorted(below.items()))
     lines = ["", "## A24 addendum 3: the referee against epoch-k ranking on the same proposals", "",
              "On each run's proposals (the same proposal sets, referee and pool as E5), Kendall tau against the table "
              "value of the referee's prediction and of the epoch-k value (best validation MSE in epochs 1 to k of the "
@@ -457,8 +462,9 @@ def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
              "the validation MSE after one epoch at the recipe's first-epoch rate eta/25, so 'above' is a cheap bar. On "
              f"random configs (A9, results/fidelity/): {'; '.join(fid_notes)}. On the proposals the mean epoch-k tau per arm "
              f"is {min(ek):.3f} to {max(ek):.3f} and the advantage {min(diffs):+.3f} to {max(diffs):+.3f}, above 0 for {flags} "
-             f"of {len(rows)} arms; the advantage is smaller on the proposals than on random configs for most arms, the "
-             "0.05 margin A24 derived from the random-config advantage was not re-derived, and no E5 flag depends on it. "
+             f"of {len(rows)} arms; the advantage is smaller on the proposals than on random configs for {below_text} (tau against "
+             "the table value; A24 cited the tau-vs-final figures 0.40 and 0.57), the 0.05 margin A24 derived from the "
+             "random-config advantage was not re-derived, and no E5 flag depends on it. "
              f"The e4 files hold every run file under results/search today, so they count {'; '.join(family_notes)}"
              + (f"; the extra method{'s' if len(extra_methods) > 1 else ''} ({', '.join(sorted(extra_methods))}) "
                 "was not scored by E5 and ran on a mixed backend (search on MPS, A33)" if extra_methods else "") + ". "

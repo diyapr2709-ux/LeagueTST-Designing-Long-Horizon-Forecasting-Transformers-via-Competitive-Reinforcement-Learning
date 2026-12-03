@@ -53,3 +53,25 @@ Never write
 - Any sentence citing this table outside it before results/verify/E5_epochk/ exists.
 
 Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or results/zaratan/arch-20261203-170450-rq3c-etth1-mig. Scratch outputs: /private/tmp/claude-501/s/867703060776/scratchpad/epochk/ETTh1_T336_epochk_e4.json, ETTh1_T336_epochk_e4b.json, ILI_T24_epochk_e4.json, ILI_T24_epochk_e4b.json (byte-identical to results/e5/*_epochk_*.json).
+
+## Re-review of 1b7c4754 (verbatim)
+
+Verdict: REVISE
+
+Checked, read-only: e5_epochk_section() and e5_section() are byte-identical to docs/REPORT_DRAFT.md; results/verify/E5_epochk/ exists with the verifier's PASS (own code, largest difference 0.0, referee_tau equals E5's tau_true run by run, no run dropped); qwen_re rows labelled "not scored by E5; mixed backend, A33"; family sizes (5 vs 4, 4 vs 3), smallest e4 lower ends (+0.240, +0.204), fidelity values at the chosen k, the "no" row's per-run figures (10 of 10 positive, +0.017 to +0.979; epoch-k -0.268 to +0.728) and the seeds 5, 6 identical set (in both captions via e5_duplicates_note) are computed from the files and agree with my recomputation; column "search seeds"; 9 tests pass; STATE's test count corrected ("9 new tests, 14 with the two neighbouring files"); docs/verdicts/E5_epochk.md holds the first-round report verbatim including the closing line. Two sentences in the new caption are wrong, both in scripts/report.py e5_epochk_section:
+
+Blocking items
+
+1. Plain-column range. `plain` pools both e4b files (the dict comprehension keeps ETTh1 and ILI), so the sentence "on ETTh1 the referee ranks every E4b arm's proposals worse than plain random configs (E5 plain column, -0.13 to +0.02)" cites ILI none2's +0.018 as an ETTh1 value and contradicts its own "worse". Restrict to the ETTh1 e4b file (ETTh1 plain diffs are -0.132 to -0.056). Expected text after the fix: "(E5 plain column, -0.13 to -0.06)". Regenerate the draft.
+
+2. "the advantage is smaller on the proposals than on random configs for most arms" is typed prose and false on ILI: against the fidelity advantage at the chosen k (tau_true: ETTh1 0.568, ILI 0.348), the proposal advantage is smaller for 8 of 10 ETTh1 arms and 1 of 9 ILI arms. Compute it per table over both tags and replace with: f"the advantage is smaller on the proposals than on random configs for {n_below} of {n} arms on ETTh1 and {n_below} of {n} on ILI". My first-round wording ("for most arms") was the source; rule 5 applies regardless.
+
+Non-blocking
+
+- A24's cited 0.40 and 0.57 are tau-vs-final advantages; the caption's 0.348 and 0.568 are tau-vs-true. Add "(tau against the table value; A24 cited the tau-vs-final figures 0.40 and 0.57)" so the mismatch is not read as an error.
+
+Allowed and Never-write blocks of docs/verdicts/E5_epochk.md stand unchanged. Append this re-review verbatim to docs/verdicts/E5_epochk.md.
+
+Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or results/zaratan/arch-20261203-170450-rq3c-etth1-mig.
+
+Applied after this re-review: the plain range is computed from the ETTh1 e4b file alone; the "smaller than on random configs" count is computed per table against the fidelity advantage at the chosen k; the tau-vs-final note added.
