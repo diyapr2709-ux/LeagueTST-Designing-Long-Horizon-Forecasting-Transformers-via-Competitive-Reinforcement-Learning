@@ -18,3 +18,7 @@ Scope: results/e5/ETTh1_T336_e4b.json and results/e5/ILI_T24_e4b.json (written a
   dropped before scoring, so the scored set is a subset chosen by the training draw; on ETTh1 nearly every pool config
   has one seed, so tau_true there is tau against the seed-2021 value except for the three-seed top 100; the referee's
   predictions tie among some pool configs (tau-b handles it).
+
+## Follow-up (commit 4adfc77f): top-2 regret column, 2026-12-03: PASS
+
+* report_table_check_top2.txt: all 17 rows of the E5 table match summary.top2_regret_sd (proposals, matched diff, low, high) at 2 decimals; the first seven columns unchanged; results/e5 and scripts/e5_referee.py unchanged since 1b06d72c.
