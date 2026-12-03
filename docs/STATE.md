@@ -2,6 +2,10 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (IS1 approval and merge)
+
+* Owner approves IS1 runs from login-a (approved verbally in the 3 Dec team meeting; written 2026-12-03).
+
 ## 2026-12-02, history note (Soumitra's session)
 
 * History note: commit messages from e6ce92f2 on were rewritten to drop co-author trailers (25 of
