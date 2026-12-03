@@ -1,0 +1,40 @@
+[
+  {
+    "agent": "arch",
+    "billing": 7.0,
+    "branch": "main",
+    "code_dir": "/scratch/zt1/project/msai635/user/diyapr/leaguetst/code/main-40a6d054708d",
+    "command": "H=(96 192 336 720); S=(2021,2022,2023,2024,2025 2026,2027,2028,2029,2030); python scripts/rq3_control_run.py --item RQ3C --arms-file configs/rq3_control_etth1.json --horizons ${H[$((ZRUN_TASK % 4))]} --seeds ${S[$((ZRUN_TASK / 4))]} --device cuda",
+    "cpus": 4,
+    "dirty_worktree_not_shipped": true,
+    "env": "base",
+    "event": "submit",
+    "family": "arch-20261203-170450-rq3c-etth1-mig",
+    "gpu": "mig",
+    "gres": "gpu:a100_1g.5gb:1",
+    "hours": 1.6666666666666665,
+    "includes": [],
+    "indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "job_dir": "/scratch/zt1/project/msai635/user/diyapr/leaguetst/runs/arch/arch-20261203-170450-rq3c-etth1-mig",
+    "max_parallel": 0,
+    "mem_gb": 16,
+    "name": "arch-20261203-170450-rq3c-etth1-mig",
+    "ntasks": 8,
+    "sha": "40a6d054708df4cfd55aceb40204dc1646748c09",
+    "slurm_id": "24405724",
+    "submitted_at": "2026-12-03T22:08:13+00:00",
+    "task_file": "",
+    "time": "01:40:00",
+    "worktree": "/Users/diyap/Desktop/LeagueTST-Designing-Long-Horizon-Forecasting-Transformers-via-Competitive-Reinforcement-Learning",
+    "worst_su": 93.33333333333333
+  }
+]

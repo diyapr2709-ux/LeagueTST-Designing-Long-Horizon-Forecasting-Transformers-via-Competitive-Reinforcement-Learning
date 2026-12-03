@@ -34,6 +34,10 @@ analysis scripts derive from it. Do not edit by hand.
 | E6 | ILI | 36 | 2 | 0.0085 | 0.041 |
 | E6 | ILI | 48 | 2 | 0.0089 | 0.045 |
 | E6 | ILI | 60 | 2 | 0.0095 | 0.043 |
+| RQ3C | ETTh1 | 96 | 2 | 0.0041 | 0.006 |
+| RQ3C | ETTh1 | 192 | 2 | 0.0080 | 0.009 |
+| RQ3C | ETTh1 | 336 | 2 | 0.0079 | 0.007 |
+| RQ3C | ETTh1 | 720 | 2 | 0.0079 | 0.006 |
 
 ## Resolution of the tables
 
@@ -408,15 +412,23 @@ Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at 
 | dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |
 |---|---|---|---|---|---|---|---|
 | ETTh1 | 96 | patchtst42 | 10 | 0.6761 | 0.0024 | 0.6776 | 0.6774 |
+| ETTh1 | 96 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.6761 | 0.0024 | 0.6775 | 0.6774 |
+| ETTh1 | 96 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.6820 | 0.0058 | 0.6852 | 0.6836 |
 | ETTh1 | 96 | table_best | 10 | 0.6828 | 0.0028 | 0.6866 | 0.6862 |
 | ETTh1 | 96 | table_best_revin_on | 10 | 0.6826 | 0.0026 | 0.6842 | 0.6839 |
 | ETTh1 | 192 | patchtst42 | 10 | 0.9218 | 0.0022 | 0.9224 | 0.9222 |
+| ETTh1 | 192 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.9217 | 0.0023 | 0.9224 | 0.9222 |
+| ETTh1 | 192 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.9093 | 0.0137 | 0.9148 | 0.9095 |
 | ETTh1 | 192 | table_best | 10 | 0.8958 | 0.0059 | 0.8995 | 0.8987 |
 | ETTh1 | 192 | table_best_revin_on | 10 | 0.9248 | 0.0019 | 0.9257 | 0.9256 |
 | ETTh1 | 336 | patchtst42 | 10 | 1.1651 | 0.0050 | 1.1734 | 1.1651 |
+| ETTh1 | 336 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.1652 | 0.0051 | 1.1736 | 1.1652 |
+| ETTh1 | 336 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.0834 | 0.0107 | 1.1017 | 1.0834 |
 | ETTh1 | 336 | table_best | 10 | 1.0747 | 0.0089 | 1.0794 | 1.0753 |
 | ETTh1 | 336 | table_best_revin_on | 10 | 1.1629 | 0.0034 | 1.1637 | 1.1630 |
 | ETTh1 | 720 | patchtst42 | 10 | 1.4425 | 0.0099 | 1.4814 | 1.4425 |
+| ETTh1 | 720 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.4425 | 0.0096 | 1.4817 | 1.4425 |
+| ETTh1 | 720 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.2118 | 0.0062 | 1.2267 | 1.2118 |
 | ETTh1 | 720 | table_best | 10 | 1.2044 | 0.0097 | 1.2095 | 1.2051 |
 | ETTh1 | 720 | table_best_revin_on | 10 | 1.4317 | 0.0059 | 1.4436 | 1.4317 |
 | ILI | 24 | patchtst42 | 10 | 0.2190 | 0.0164 | 0.2961 | 0.2190 |

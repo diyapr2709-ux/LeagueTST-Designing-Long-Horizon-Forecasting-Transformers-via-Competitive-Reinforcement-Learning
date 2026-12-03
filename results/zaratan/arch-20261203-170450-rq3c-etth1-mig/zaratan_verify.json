@@ -1,0 +1,44 @@
+{
+  "job": "arch-20261203-170450-rq3c-etth1-mig",
+  "runs": [
+    "arch-20261203-170450-rq3c-etth1-mig"
+  ],
+  "slurm_ids": [
+    "24405724"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-12-03T23:27:22+00:00",
+  "ckpt_items": "RQ3C",
+  "su_used": 70.69805555555556,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_1 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_2 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_3 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_4 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_5 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_6 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_7 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv"
+    },
+    {
+      "result": "PASS",
+      "detail": "records: 80 parse with every ledger field"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 160 checkpoint and per-window SHA-256 values match their files on Zaratan; 160 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say mig-1g.5gb on cuda from a probed host; git_hash is 40a6d054708df4cfd55aceb40204dc1646748c09 in every record and in all 80 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 70.70 SU over 1 run(s) (worst case 93.33); arch 710.70 of 2500.0; LeagueTST 1537.66 of 4000"
+    }
+  ]
+}
