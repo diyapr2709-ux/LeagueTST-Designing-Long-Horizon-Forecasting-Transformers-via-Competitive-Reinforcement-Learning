@@ -32,8 +32,8 @@ PICK_ITEMS = ("PICK_E4B", "PICK_IS1")  # fresh values: the union, PICK_E4B first
 PICK_DEVICE = {"device": "cuda", "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb"}
 DEADLINE = "2026-12-07T23:59:00-05:00"
 ACCOUNTS = {"login-a": "hpc:login-a", "login-b": "hpc:login-b"}  # the registered logins (nothing runs from Anirudh's)
-# The running login bills msai635-class, a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU,
-# unused 23.13 kSU; docs/is1_sbalance_2026-12-04.txt; the running login's own sbalance confirms its membership before
+# The running login bills msai635-class, a class-wide shared allocation (Anirudh's sbalance of 3 Dec: limit 49.75 kSU,
+# unused 23.13 kSU; docs/is1_sbalance_2026-12-03.txt; the running login's own sbalance confirms its membership before
 # its first job). IS1's own budget is BUDGET_SU: no new block is submitted if the measured spend (sacct) plus that block's
 # projection would exceed it.
 SLURM_ACCOUNT = "msai635-class"
@@ -86,7 +86,7 @@ APPROVAL = ("IS1 cluster runs: approved verbally by the owner in the team "
             "approval and her merge of the registration commit, both before the first IS1 job's Slurm start time "
             "(checked: commit time against sacct Start). Every IS1 job runs from one login (run_by) billing "
             "msai635-class; that login's sbalance output is saved before its first job. Nothing runs from Anirudh's "
-            "login (his sbalance of 4 Dec, docs/is1_sbalance_2026-12-04.txt).")
+            "login (his sbalance of 3 Dec, docs/is1_sbalance_2026-12-03.txt).")
 ANTI_ARM = ("not built: the optional antithetic arm (grpo_league2anti_insample_ETTh1) was not built and tested before "
             "this registration, so IS1 has no antithetic arm")
 
@@ -245,10 +245,10 @@ def build(registered: Path = PATH) -> dict[str, Any]:
                        "rule": "blocks are submitted in the registered order; no new block is submitted if the measured "
                                "spend of every IS1 job so far (sacct, results/is1/jobs/) plus that block's projection "
                                "would exceed the budget (scripts/is1_analysis.py budget)",
-                       "allocation_note": "msai635-class is a class-wide shared allocation (Anirudh's sbalance of 4 Dec: "
+                       "allocation_note": "msai635-class is a class-wide shared allocation (Anirudh's sbalance of 3 Dec: "
                                           "limit 49.75 kSU, unused 23.13 kSU, used 26.62 kSU); the 1,400 SU cap of E4b "
                                           "was the run manager's internal budget, not the allocation",
-                       "evidence": "docs/is1_sbalance_2026-12-04.txt"},
+                       "evidence": "docs/is1_sbalance_2026-12-03.txt"},
             "launched_blocks": blocks, "accounts": ACCOUNTS,
             "adoption": {"e4b_commit": E4B_COMMIT, "record": "results/is1/adopted.json", "rule": ADOPTION_RULE,
                          "candidates": [{"block": b["block"], "table": b["table"], "arm": b["arm"], "seeds": b["adopted"],

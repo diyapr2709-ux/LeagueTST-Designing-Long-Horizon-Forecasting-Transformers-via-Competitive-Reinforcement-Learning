@@ -1,13 +1,13 @@
 # Pre-registration: IS1, in-sample control and memoriser of E4b's version 2
 
-Written on 3 and 4 Dec 2026 by Anirudh, before any IS1 run. No IS1 job has been submitted anywhere; the only runs are CPU
+Written on 3 Dec 2026 by Anirudh, before any IS1 run. No IS1 job has been submitted anywhere; the only runs are CPU
 tests with synthetic tables (tests/test_is1.py). The machine-readable registration is docs/is1_registration.json, built
 by leaguetst/search/is1_registry.py (a test checks that the two agree); where this text and the JSON differ, the JSON
 holds. The launch steps are in docs/IS1_launch.md, the ready-to-submit job files in docs/is1_sbatch/.
 
 ## 1. Selection statement
 
-IS1 was designed on 3 and 4 Dec 2026, after E4b's results were recorded (docs/verdicts/E4b.md) and seen by the whole team,
+IS1 was designed on 3 Dec 2026, after E4b's results were recorded (docs/verdicts/E4b.md) and seen by the whole team,
 and after a planning round on what to run next (an improver's proposal, a critic's review, a judge's decisions). E4b had
 two Holm rejections: league2 against norelabel2 on ETTh1, the only rejection in the method's favour, and league2 against
 TPE on ILI, in TPE's favour. IS1 repeats no E4b test. It asks two questions E4b could not:
@@ -17,7 +17,7 @@ TPE on ILI, in TPE's favour. IS1 repeats no E4b test. It asks two questions E4b 
 * MEM: can the registered fresh-seed endpoint see a policy that knows the table? Policies trained on the table without
   relabelling are deployed on it, and their picks are compared with random search's.
 
-Planning numbers were computed on 3 and 4 Dec from records that already existed: LQ of E4b's and E3's runs, E4b's
+Planning numbers were computed on 3 Dec from records that already existed: LQ of E4b's and E3's runs, E4b's
 fresh-seed pair SDs, AB7's headroom and E4b's job SU. They were computed by the improver (its lq.py), the critic (a
 re-run) and scripts/is1_analysis.py power (results/is1/power.json, which carries the script's sha256), and seen by the
 coordinator, improver, critic, judge and builder. No IS1 value existed when any of them was computed.
@@ -234,8 +234,8 @@ grpo_league2_from_<other> on the real table, seeds 0 to 19 (descriptive rows onl
   MEM ILI 100.8, smokes 7.0 (ETTh1 and ILI); about 498 SU on the running login (415.7 on A100s, at most 75.6 for picks),
   against the 1,000 SU budget. A seed whose adoption fails costs about 5.4 SU more. Actual SU per job comes from sacct (results/is1/jobs/;
   docs/IS1_launch.md).
-* Allocation: msai635-class, a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU, unused 23.13
-  kSU, used 26.62 kSU; docs/is1_sbalance_2026-12-04.txt). The 1,400 SU figure used for E4b was the run manager's internal
+* Allocation: msai635-class, a class-wide shared allocation (Anirudh's sbalance of 3 Dec: limit 49.75 kSU, unused 23.13
+  kSU, used 26.62 kSU; docs/is1_sbalance_2026-12-03.txt). The 1,400 SU figure used for E4b was the run manager's internal
   budget, not the allocation. The running login's own sbalance output is saved before its first job.
 * Naming: scratch paths and host names remain in the run records, as in E4b, under the open naming row of 2 Dec
   (docs/ISSUES.md); job records committed from the cluster carry the login label instead of the user name. Job names use

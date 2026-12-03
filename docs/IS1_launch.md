@@ -12,7 +12,7 @@ from Anirudh's login. Every job bills `msai635-class`.
 1. The owner writes her dated approval line (docs/STATE.md) and merges the registration commit. Both must precede the
    first IS1 job's Slurm start time (the merge commit's time against `sacct -j <first job> --format=JobID,Start -P`).
 2. On the running login: `sbalance` and `sacctmgr show assoc user=$USER format=Account,User,Partition,QOS -p`. Paste
-   both (user name replaced by the login label) below the note in docs/is1_sbalance_2026-12-04.txt. If msai635-class is
+   both (user name replaced by the login label) below the note in docs/is1_sbalance_2026-12-03.txt. If msai635-class is
    not listed for login-a, switch to login-b: change `"run_by": "login-a"` to `"run_by": "login-b"` in
    docs/is1_registration.json (the one edit; nothing else changes), run the tests, commit, and use docs/is1_sbatch/login-b/.
 3. The owner places E4b's adopted adapters where the running login can read them (skip if login-b, which holds them,
