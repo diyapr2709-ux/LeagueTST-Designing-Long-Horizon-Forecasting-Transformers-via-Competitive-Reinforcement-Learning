@@ -172,7 +172,7 @@ def cap_rates(rows: list[dict], dataset: str, horizon: int, seeds_used: int) -> 
 
 def anova_section(rows: list[dict]) -> list[str]:
     """E8: two-way ANOVA sum-of-squares shares of each table (scripts/anova.py); wording per docs/verdicts/E8.md."""
-    files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json"))]
+    files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json")) if not p.name.endswith("_blockboot.json")]
     files = [a for a in files if a]
     if not files:
         return []
@@ -202,6 +202,18 @@ def anova_section(rows: list[dict]) -> list[str]:
                      f"{fmt(share['architecture'])} | {fmt(share['training_setting'])} | {fmt(inter)} | "
                      f"{fmt(share['seed_noise'])} | {pct(norm['share'])}, {lower} | "
                      f"{pct(caps['all'])} / {pct(caps['on'])} / {pct(caps['off'])} |")
+    for path in sorted((ROOT / "results" / "anova").glob("*_blockboot.json")):
+        b = load(path)
+        iv = b["interval"]
+        lines += ["", f"Window-block bootstrap (A36) on {b['dataset']} T={b['horizon']}, seed {b['seed']}: {b['resamples']} "
+                      f"circular block resamples of the {b['windows']} validation windows (block {b['block']} = L + T, one index for "
+                      f"all {b['configs']} configs), 95% percentile intervals: instance_norm main effect {b['point']['instance_norm']:.3f} "
+                      f"[{iv['instance_norm']['low']:.3f}, {iv['instance_norm']['high']:.3f}]; architecture {b['point']['architecture']:.3f} "
+                      f"[{iv['architecture']['low']:.3f}, {iv['architecture']['high']:.3f}]; training setting "
+                      f"{b['point']['training_setting']:.3f} [{iv['training_setting']['low']:.3f}, {iv['training_setting']['high']:.3f}]; "
+                      f"interaction plus noise {b['point']['interaction_plus_noise']:.3f} [{iv['interaction_plus_noise']['low']:.3f}, "
+                      f"{iv['interaction_plus_noise']['high']:.3f}]. Window-sampling noise only (one seed; selection optimism not "
+                      "addressed); descriptive, no comparison (results/anova/" + path.name + ")."]
     lines += ["", "E8 measures the normalisation effect inside the table's grid at one horizon and one seed; the E6 twin (A23) "
                   "measures it for one config at 10 seeds and 100 epochs on validation; RQ3C (A35) tests whether it transfers to "
                   "PatchTST/42's own shape, which is outside the grid. Only RQ3C's registered test reading, under A35 addendum 1 "

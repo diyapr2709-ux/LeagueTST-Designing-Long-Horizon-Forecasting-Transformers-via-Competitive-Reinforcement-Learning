@@ -342,6 +342,8 @@ Each table's validation MSE is split by a balanced two-way ANOVA into the archit
 | ILI T=24 | raw | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.3%, on | 0.4% / 0.8% / 0.0% |
 | ILI T=24 | log | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.7%, on | 0.4% / 0.8% / 0.0% |
 
+Window-block bootstrap (A36) on ETTh1 T=336, seed 2021: 4000 circular block resamples of the 2545 validation windows (block 672 = L + T, one index for all 2368 configs), 95% percentile intervals: instance_norm main effect 0.834 [0.620, 0.924]; architecture 0.082 [0.039, 0.189]; training setting 0.852 [0.665, 0.933]; interaction plus noise 0.066 [0.028, 0.156]. Window-sampling noise only (one seed; selection optimism not addressed); descriptive, no comparison (results/anova/ETTh1_T336_blockboot.json).
+
 E8 measures the normalisation effect inside the table's grid at one horizon and one seed; the E6 twin (A23) measures it for one config at 10 seeds and 100 epochs on validation; RQ3C (A35) tests whether it transfers to PatchTST/42's own shape, which is outside the grid. Only RQ3C's registered test reading, under A35 addendum 1 outcomes (a) to (c), speaks to test, and none of them licenses 'the architecture contributes'. The five architecture fields are not crossed under the A10 cap, so their per-field shares are not an orthogonal split of the architecture share; the three setting fields are fully crossed.
 
 ## A23 item 1: the 30-epoch cap check (item REVIN, ETTh1 T=336, validation)
