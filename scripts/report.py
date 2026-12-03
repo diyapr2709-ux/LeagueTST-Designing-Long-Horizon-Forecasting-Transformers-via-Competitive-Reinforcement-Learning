@@ -215,20 +215,24 @@ def e5_section() -> list[str]:
     if not files:
         return []
     ks = ", ".join(str(len(e["methods"])) for e in files)
+    halves = [(v["summary"]["tau_true"]["matched"]["high"] - v["summary"]["tau_true"]["matched"]["low"]) / 2
+              for e in files for v in e["methods"].values() if v["summary"]["runs"] == 10]
+    ten = (f"The 10-run arms' matched half-widths are {min(halves):.3f} to {max(halves):.3f}, so a 10-run arm can "
+           "show non-inferiority only when its mean drop is near zero. ") if halves else ""
     lines = ["", "## E5: does the referee's ranking hold on the architect's proposals", "",
              "Kendall tau (referee vs true table mean) on each run's proposals; the difference against quality-matched "
              "random configs (A24's registered test) and against plain random configs (the comparison PLAN first "
              "specified), each with its t interval over runs at level 1 - 0.05/k. 'Non-inferiority shown' is yes when "
              "the matched interval's lower end is above the registered -0.05 margin; 'no' means not shown at that "
-             "margin, it is not a finding of inferiority. A 10-run arm has a half-width of about 0.06, so it can show "
-             "non-inferiority only when its mean drop is near zero. Runs are search seeds; a method's proposals overlap "
+             "margin, it is not a finding of inferiority. " + ten + "Runs are search seeds; a method's proposals overlap "
              f"across runs. {len(files)} files, {len(files)} Bonferroni families (k = {ks}); no correction across files; "
              "the E4 arms' rows are shown as recorded on 27 Nov and are not re-read (A24 addendum 2). The 0.05 margin "
              "was set on 24 Nov after prompted Qwen's E4-era intervals were seen (A24 addendum); the GRPO arms of E4 "
              "and E4b were scored after it; qwen_prompted_v2 is the same untrained model with new decoding, so its "
              "pass is weaker evidence than the GRPO arms' and is reported, not credited. The E4b run files were "
              "committed 1 Dec; the E5 extension (A24 addendum 2, 62bf1346) was committed 3 Dec about two minutes "
-             "before the scoring (1b06d72c), which takes about 30 s per table; the files reproduce byte for byte. The "
+             "before the scoring (1b06d72c), which takes about 30 s per table; the files reproduce byte for byte (critic's "
+             "re-run; verifier pending). The "
              "matched test asks whether the proposals' quality band and instance-norm mix explain the referee's "
              "accuracy on them, not whether the referee ranks the proposals as well as random configs; read the plain "
              "column for the latter. An interval above zero is not a superiority finding (A24 registers "

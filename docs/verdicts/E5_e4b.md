@@ -53,3 +53,21 @@ Never write
 - "Confirmed" or "confirmatory" for qwen_prompted or qwen_prompted_v2.
 - "Robust to the family size" unless a committed script computes it.
 - Any RQ2 sentence that omits that the ETTh1 plain-random differences are negative for every arm.
+
+Edited and committed nothing; opened no data/, results/final or results/revalidation. Scratch outputs: /private/tmp/claude-501/s/867703060776/scratchpad/e5/ETTh1_T336_critic.json and /private/tmp/claude-501/s/867703060776/scratchpad/e5/ILI_T24_critic.json (identical to the committed files).
+
+## Re-review of 8d1a2ce6 (verbatim)
+
+Verdict: REVISE
+
+One remaining item (mine in origin, but rule 5 applies):
+
+1. scripts/report.py e5_section caption, "A 10-run arm has a half-width of about 0.06": a typed number. The matched half-widths of the 10-run arms in the files are 0.061 and 0.060 (ETTh1 none2, norelabel2) and 0.054 and 0.090 (ILI none2, norelabel2), so "about 0.06" is also wrong for one of them. Compute it from the files. Exact replacement: f"The 10-run arms' matched half-widths are {lo:.3f} to {hi:.3f}, so a 10-run arm can show non-inferiority only when its mean drop is near zero." with lo and hi the min and max over methods with runs == 10 of (high - low) / 2 of tau_true matched across the loaded files; drop the sentence when no 10-run arm exists. Regenerate the draft.
+
+Checked and holding: report.e5_section() output is byte-identical to the draft's E5 section; the seven items are applied as worded (column renamed "non-inferiority shown", plain-random column from the right JSON fields, family sizes 4, 5, 3, 5 computed from the files, margin and registration disclosures, "(E4 arms, as recorded 27 Nov)" label, docs/HANDOFF_2026-12-01.md 1d dated correction, STATE line). docs/verdicts/E5_e4b.md matches my report except that the closing line ("Edited and committed nothing; opened no data/, results/final or results/revalidation. Scratch outputs: ...") was dropped; append it or state the omission, since the header says verbatim.
+
+Non-blocking: the caption's "about 30 s per table" and "reproduce byte for byte" rest on the critic's scratch run until results/verify/E5_e4b/ records the verifier's own re-run; mark them "(critic's re-run; verifier pending)" until then.
+
+Read-only; edited and committed nothing; opened no data/, results/final or results/revalidation.
+
+Applied in the next commit: the half-width sentence is computed from the files, the omitted closing line is appended above, and the reproduction clause is marked "(critic's re-run; verifier pending)".
