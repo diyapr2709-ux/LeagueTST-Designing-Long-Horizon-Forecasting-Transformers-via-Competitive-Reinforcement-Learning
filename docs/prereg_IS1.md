@@ -257,3 +257,43 @@ commit, both before the first IS1 job's Slurm start time (commit time against sa
     python scripts/is1_analysis.py collect        # then parts, the MIG arrays, collect_runs.py --item PICK_IS1
     python scripts/is1_analysis.py analyze
     python scripts/is1_gates.py
+
+## Addendum 1 (3 Dec 2026, before any pick job trained anything)
+
+Written by Anirudh's session from login-a's status report. What its author had seen: run counts, job states and SU from
+that report and the preflight's message; no IS1 record value.
+
+* **State reported from login-a.** The smoke and the four blocks ran at commit 4f01b1ba, all of them on H100 GPUs, under
+  section 3's device rule (the A100 queue's start estimate was 10 Dec, after the deadline; every block moved together).
+  65 of 65 array tasks completed; `is1_analysis.py status` reports 0 failed and 0 missing; the measured spend is 810.0 SU
+  of the 1,000 SU budget (section 9's projection assumed A100 billing). The sacct dumps under results/is1/jobs/ are the
+  record of these numbers.
+* **What stopped.** Both submissions of the pick arrays (06, 07) stopped at the preflight before training anything.
+  nvidia-smi -L prints a MIG slice on its own indented line under its GPU ("GPU 0: NVIDIA A100-SXM4-40GB (UUID: ...)",
+  then "MIG 1g.5gb Device 0: (UUID: ...)"), so the registered name never occurs on one line and the one-line check
+  stopped every task, on the right slice too. No PICK_IS1 row, checkpoint or record was written; the coming pick runs are
+  the first, not reruns.
+* **Change.** For a pick job, scripts/is1_preflight.py now requires both (a) torch.cuda.get_device_name(0) equal to the
+  registered "NVIDIA A100-SXM4-40GB MIG 1g.5gb", the name every PICK_IS1 row stores (leaguetst/table.py) and the analysis
+  checks, and (b) a "MIG 1g.5gb Device" line under an A100-SXM4-40GB GPU in nvidia-smi -L. The registered criterion is
+  unchanged: picks only on 1g.5gb slices of A100-SXM4-40GB, and the analysis still refuses a PICK_IS1 row from any other
+  device. Three tests in tests/test_is1.py: the cluster's layout passes; an H100, a full A100, a slice of an 80 GB A100,
+  a larger slice, no GPU, and torch and nvidia-smi disagreeing all fail. In docs/is1.sha256 only the line of
+  scripts/is1_preflight.py changes (b45b7930... to 129e8ddc...).
+* **Commit.** The picks run at the commit with which the owner merges this addendum into main (M below). The searches
+  stay at 4f01b1ba and are not rerun. Between 4f01b1ba and M, scripts/is1_preflight.py is the only file under leaguetst/,
+  scripts/ or configs/ that differs, so every file the picks train or score with (scripts/run_local.py, scripts/picks.py,
+  leaguetst/) is byte-identical. The analysis's single-commit check covers the search records and their preflights; each
+  PICK_IS1 row records its own commit, M. The cluster checkout moves from 4f01b1ba to M once, before the first pick job,
+  and stays there.
+* **Budget.** No block remains. The picks are projected at most 75.6 SU (section 9), so the total stays under the budget
+  (810.0 + 75.6 = 885.6 of 1,000). `python scripts/is1_analysis.py budget` prints the measured spend before the arrays
+  are submitted.
+* **Naming (section 9, unchanged; restated because login-a asked).** Records are committed as written. The block
+  records' host fields carry the cluster's domain, and the training records of newly trained policies carry scratch paths
+  with the running user's name in "adapter" and "out_dir". Section 9 keeps scratch paths and host names in the run
+  records, as in E4b, under the open naming row of 2 Dec. The login labels cover what IS1's own code writes: the backend,
+  the job names, the job files, and the sacct dumps, where the user name is replaced. Records are never edited in place,
+  because their sha256 values are logged (copies.jsonl, adopted.json, the gates). If the team settles that row, the scrub
+  applies to E4b's and IS1's records together, as copies written by a script, after the verifier.
+* **Deadline unchanged:** 2026-12-07 23:59 ET (K-IS1-4).
