@@ -6,6 +6,11 @@
   "sims": 1000,
   "simulated_detectable_sd_diff": 0.7395522388059702
  },
+ "paired_signflip_n30": {
+  "sign_flips": 4000,
+  "sims": 1000,
+  "simulated_detectable_sd_diff": 0.5915789473684211
+ },
  "predicted": {
   "IS": {
    "ETTh1": -0.709,
@@ -30,21 +35,21 @@
    "table": "ETTh1"
   },
   {
-   "basis": "paired sign-flip: stated pair SD 1.0 (unmeasured for a trained arm), n 20",
-   "detectable_normal": 0.689385115345437,
-   "detectable_registered_test": 0.7395522388059702,
+   "basis": "paired sign-flip: pair SD 1.366 (E4b's grpo_norelabel2_from_ILI minus random, 10 pairs), n 30",
+   "detectable_normal": 0.7687806484114664,
+   "detectable_registered_test": 0.8079767807411344,
+   "detectable_simulated_sd_diff": 0.5915789473684211,
+   "n": 30,
+   "pair_sd": 1.3657970492955118,
    "passes_rule_2": true,
-   "power_at_half": 0.37908944082702367,
-   "power_at_predicted": 0.9479802856839683,
+   "power_at_half": 0.3059046303928573,
+   "power_at_predicted": 0.8899415187030205,
    "predicted_sd": -0.8646832076922716,
    "role": "MEM",
-   "se": 0.22360679774997896,
-   "sensitivity_measured_analogue": {
-    "detectable": 1.0100782655610838,
-    "pair_sd": 1.3657970492955118,
-    "passes_rule_2": false,
-    "power_at_predicted": 0.7223703554096048,
-    "source": "grpo_norelabel2_from_ILI minus random, fresh-seed, E4b (n 10)"
+   "se": 0.24935928429104906,
+   "sensitivity_stated_pair_sd_1": {
+    "detectable": 0.5915789473684211,
+    "power_at_predicted": 0.9936961464248126
    },
    "table": "ETTh1"
   },
@@ -61,86 +66,126 @@
    "table": "ILI"
   },
   {
-   "basis": "paired sign-flip: stated pair SD 1.0 (unmeasured for a trained arm), n 20",
-   "detectable_normal": 0.689385115345437,
-   "detectable_registered_test": 0.7395522388059702,
+   "basis": "paired sign-flip: pair SD 2.044 (E4b's grpo_norelabel2_from_ETTh1 minus random, 10 pairs), n 20",
+   "detectable_normal": 1.4092747962154737,
+   "detectable_registered_test": 1.5118288855304622,
+   "detectable_simulated_sd_diff": 0.7395522388059702,
+   "n": 20,
+   "pair_sd": 2.0442489471350345,
    "passes_rule_2": false,
-   "power_at_half": 0.13764217098284867,
-   "power_at_predicted": 0.5224427263042174,
+   "power_at_half": 0.04906391278961784,
+   "power_at_predicted": 0.1322875428264295,
    "predicted_sd": -0.5137770710686437,
    "role": "MEM",
-   "se": 0.22360679774997896,
-   "sensitivity_measured_analogue": {
-    "detectable": 1.5118288855304622,
-    "pair_sd": 2.0442489471350345,
-    "passes_rule_2": false,
-    "power_at_predicted": 0.1322875428264295,
-    "source": "grpo_norelabel2_from_ETTh1 minus random, fresh-seed, E4b (n 10)"
+   "se": 0.45710796087263106,
+   "sensitivity_stated_pair_sd_1": {
+    "detectable": 0.7395522388059702,
+    "power_at_predicted": 0.5224427263042174
    },
    "table": "ILI"
   }
  ],
- "script_sha256": "2fd4bed33f665280a2a8e4496b8b4dc0ded19454da1ffa9cc9eb1222d3dfa2b2",
+ "script_sha256": "9675385316779751e5f8f5859fd51ce96893db89bb20430bf4b5ec31dfa3e112",
  "su_registered": {
-  "R2_at_578": {
-   "blocks": [
-    "IS ETTh1",
-    "MEM ETTh1"
-   ],
-   "ceiling": 491.3,
-   "remaining": 578.0
-  },
   "blocks": [
    {
+    "adopted": [
+     0,
+     19
+    ],
     "arm": "league2",
     "block": "IS ETTh1",
     "prompted": true,
+    "seeds": [
+     0,
+     19
+    ],
     "su": {
+     "gpu": 71.8,
      "picks_at_most": 38.64,
-     "policies_and_deployments": 152.2,
-     "prompted": 28.0,
-     "total": 218.83999999999997
+     "total": 110.44
     },
     "table": "ETTh1"
    },
    {
+    "adopted": [
+     0,
+     9
+    ],
     "arm": "norelabel2",
     "block": "MEM ETTh1",
     "prompted": false,
+    "seeds": [
+     0,
+     29
+    ],
     "su": {
-     "picks_at_most": 12.88,
-     "policies_and_deployments": 152.2,
-     "prompted": 0.0,
-     "total": 165.07999999999998
+     "gpu": 174.1,
+     "picks_at_most": 25.76,
+     "total": 199.85999999999999
     },
     "table": "ETTh1"
    },
    {
+    "adopted": [
+     0,
+     19
+    ],
     "arm": "league2",
     "block": "IS ILI",
     "prompted": true,
+    "seeds": [
+     0,
+     19
+    ],
     "su": {
+     "gpu": 71.8,
      "picks_at_most": 8.4,
-     "policies_and_deployments": 152.2,
-     "prompted": 28.0,
-     "total": 188.6
+     "total": 80.2
     },
     "table": "ILI"
    },
    {
+    "adopted": [
+     0,
+     9
+    ],
     "arm": "norelabel2",
     "block": "MEM ILI",
     "prompted": false,
+    "seeds": [
+     0,
+     19
+    ],
     "su": {
+     "gpu": 98.0,
      "picks_at_most": 2.8000000000000003,
-     "policies_and_deployments": 152.2,
-     "prompted": 0.0,
-     "total": 155.0
+     "total": 100.8
     },
     "table": "ILI"
    }
   ],
-  "total_with_smokes": 737.99
+  "budget": {
+   "allocation": "msai635-class",
+   "allocation_note": "msai635-class is a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU, unused 23.13 kSU, used 26.62 kSU); the 1,400 SU cap of E4b was the run manager's internal budget, not the allocation",
+   "evidence": "docs/is1_sbalance_2026-12-04.txt",
+   "rule": "blocks are submitted in the registered order; no new block is submitted if the measured spend of every IS1 job so far (sacct, results/is1/jobs/) plus that block's projection would exceed the budget (scripts/is1_analysis.py budget)",
+   "su": 1000.0
+  },
+  "su_plan": {
+   "budget": 1000.0,
+   "gpu": 415.7,
+   "headroom": 505.2,
+   "per_block": {
+    "IS ETTh1": 110.4,
+    "IS ILI": 80.2,
+    "MEM ETTh1": 199.9,
+    "MEM ILI": 100.8
+   },
+   "picks_at_most": 75.6,
+   "smoke": 3.49,
+   "total": 494.8
+  }
  },
  "su_units_measured": {
   "pick_training": {
