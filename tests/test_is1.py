@@ -24,7 +24,9 @@ from leaguetst.search.fresh import fresh_means  # noqa: E402
 from leaguetst.search.replay import METHODS, Space, Table, run_method  # noqa: E402
 
 import e4b_analysis  # noqa: E402
+import is1_adopt  # noqa: E402
 import is1_analysis  # noqa: E402
+import is1_preflight  # noqa: E402
 import is1_gates  # noqa: E402
 import is1_run  # noqa: E402
 
@@ -48,10 +50,17 @@ def test_committed_registration_matches_its_builder():
     assert committed == is1_registry.build()
     assert committed["families"] == {"IS1": 2} and [c["table"] for c in committed["claims"]] == ["ETTh1", "ETTh1"]
     assert {c["role"] for c in committed["claims"]} == {"IS", "MEM"} and committed["demoted"] == []
-    assert committed["deadline"] == "2026-12-07T23:59:00-05:00" and committed["cap"] == {"reading": "pending"}
+    assert committed["deadline"] == "2026-12-07T23:59:00-05:00" and committed["run_by"] == "soumitra"
+    assert committed["slurm_account"] == "msai635-class" and set(committed["accounts"]) == {"soumitra", "diya"}
+    assert committed["budget"]["su"] == 1000.0 and committed["su_plan"]["total"] <= 1000.0
     assert committed["fresh"]["items"] == ["PICK_E4B", "PICK_IS1"] and committed["fresh"]["device"] == MIG
     assert "not built" in committed["anti_arm"] and "merge of the registration commit" in committed["approval"]
-    assert committed["shards"] == {"diya": [0, 6], "soumitra": [7, 13], "anirudh": [14, 19]}
+    assert [(b["block"], b["seeds"], b["adopted"]) for b in committed["blocks"]] == [
+        ("IS ETTh1", [0, 19], [0, 19]), ("MEM ETTh1", [0, 29], [0, 9]), ("IS ILI", [0, 19], [0, 19]), ("MEM ILI", [0, 19], [0, 9])]
+    mem = [c for c in committed["claims"] if c["role"] == "MEM"][0]
+    assert mem["seeds"] == list(range(30)) and mem["pair_sd"] == 1.366
+    assert committed["adoption"]["e4b_commit"] == "e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2"
+    assert "new deployment of existing registered artefacts" in committed["adoption"]["rule"]
 
 
 def test_no_pinned_file_changed():
@@ -189,10 +198,6 @@ def env(login: str) -> dict:
             "git_hash": "b" * 40, "versions": {"torch": "2.15.0"}}
 
 
-def login_of(seed: int) -> str:
-    return next(k for k, (a, b) in is1_registry.SHARDS.items() if a <= seed <= b)
-
-
 def search_record(method: str, seed: int, table: Table, stand_in: str, login: str | None) -> dict:
     oracle = run_method(METHODS[stand_in](), table, Space(table.ids), 3000, seed)
     record = {"method": method, "seed": seed, "spent": oracle.spent, "trace": oracle.trace, "invalid": 0, "code": "v2",
@@ -213,10 +218,12 @@ def build_repo(root: Path, tables: tuple[str, ...] = ("ETTh1", "ILI")) -> None:
     rows = {d: e1_rows(d, ids) for d in HORIZON}
     write_jsonl(root / "results" / "ledger.jsonl", rows["ETTh1"] + rows["ILI"])
     (root / "docs").mkdir(parents=True, exist_ok=True)
-    reg = is1_registry.build(root / "docs" / "is1_cap.json", root / "results" / "is1" / "search",
-                             root / "docs" / "is1_registration.json")
+    reg = is1_registry.build(root / "docs" / "is1_registration.json")
     (root / "docs" / "is1_registration.json").write_text(json.dumps(reg, indent=1) + "\n")
     keep = is1_analysis.KEEP
+    adopted = {"time": "2026-12-04T09:00:00-05:00", "e4b_commit": is1_registry.E4B_COMMIT, "rule": "synthetic",
+               "entries": [{**c, "status": "retrain", "reason": "synthetic repository"} for c in is1_adopt.candidates()]}
+    write_jsonl(root / "results" / "is1" / "adopted.json", [adopted])
     for d in HORIZON:
         table_rows = [{k: r[k] for k in keep} for r in rows[d]]
         table = Table(table_rows)
@@ -227,13 +234,14 @@ def build_repo(root: Path, tables: tuple[str, ...] = ("ETTh1", "ILI")) -> None:
             write_jsonl(root / "results" / "e4b" / "search" / setting / "s0-19" / f"{method}_runs.jsonl",
                         [r for r in existing if r["method"] == method])
         write_jsonl(root / "results" / "search" / "E3" / setting / "cpu_runs.jsonl",
-                    [search_record("random", s, table, "random", None) for s in range(20)])
+                    [search_record("random", s, table, "random", None) for s in range(30)])
         if d not in tables:
             continue
         for block in reg["blocks"]:
             if block["table"] != d:
                 continue
-            for login, (first, last) in reg["shards"].items():
+            login, (first, last) = reg["run_by"], block["seeds"]
+            if True:
                 for start in range(first, last + 1, 2):
                     seeds = list(range(start, min(start + 1, last) + 1))
                     folder = root / "results" / "is1" / "search" / setting / is1_run.folder_name(
@@ -374,7 +382,7 @@ def test_analysis_and_is1_gates_on_a_synthetic_repository(template, tmp_path, mo
     assert is1_gates.registered_set(claims, reg) == []
     is_row, mem_row = claims
     assert is_row["design"] == "two_sample" and len(is_row["a_values"]) == 20 and len(is_row["b_values"]) == 40
-    assert mem_row["design"] == "paired" and mem_row["seeds"] == list(range(20))
+    assert mem_row["design"] == "paired" and mem_row["seeds"] == list(range(30))
     for c in claims:
         assert c["reading"] and c["sign"] in "+-0" and "worst_case" in c
         assert c["in_predicted_direction"] is False or (c["rejected_after_holm"] and c["interval"]["high"] < 0)
@@ -402,11 +410,13 @@ def test_provenance_flags_a_seed_outside_its_logins_shard(template, tmp_path, mo
     root = copy_repo(template, tmp_path, monkeypatch)
     path = root / "results" / "is1" / "search" / "ETTh1_T336" / "league2+prompted_s0-1" / "is1_league2_ETTh1_runs.jsonl"
     runs = [json.loads(x) for x in path.read_text().splitlines()]
-    runs[0]["env"]["backend"] = "zaratan:anirudh"  # seed 0 belongs to diya's shard
+    runs[0]["env"]["backend"] = "zaratan:diya"  # registered login, but not the running one
+    runs[1]["env"]["backend"] = "zaratan:anirudh"  # not a registered login
     write_jsonl(path, runs)
     reg = is1_analysis.registration()
     problems = is1_analysis.provenance(is1_analysis.Data(reg), "ETTh1")["problems"]
-    assert any("outside anirudh's shard" in p for p in problems)
+    assert any("run from diya's login, registered soumitra's" in p for p in problems)
+    assert any("no registered login" in p for p in problems)
     assert is1_analysis.status() == 0
 
 
@@ -427,35 +437,30 @@ def test_fresh_values_are_the_union_of_two_items_and_e4b_is_unaffected(tmp_path)
         is1_analysis.fresh_union(wrong, "ETTh1", 336)
 
 
-def test_cap_reading_and_priority_order(tmp_path):
-    assert is1_registry.launched(None, "pending") == [b["block"] for b in is1_registry.BLOCKS]
-    assert is1_registry.launched(578.0, "R2") == ["IS ETTh1", "MEM ETTh1"]
-    assert is1_registry.launched(400.0, "R2") == ["IS ETTh1"]
-    assert is1_registry.launched(1400.0, "R2") == [b["block"] for b in is1_registry.BLOCKS]
-    search, registered, cap = tmp_path / "search", tmp_path / "reg.json", tmp_path / "cap.json"
-    good = {"reading": "R2", "remaining_su": 578.0, "date": "2026-12-04T10:00:00-05:00", "evidence": "docs/sshare.txt"}
-    cap.write_text(json.dumps(good))
-    reg = is1_registry.build(cap, search, registered)
-    assert reg["launched_blocks"] == ["IS ETTh1", "MEM ETTh1"] and reg["families"] == {"IS1": 2}
-    assert reg["tables"]["ILI"]["arms"]["is1_league2_ILI"]["seeds"] == []
-    assert all(c["seeds"] == list(range(20)) for c in reg["claims"])
-    for bad in ({**good, "evidence": ""}, {**good, "remaining_su": None}, {**good, "date": "2026-12-04"},
-                {**good, "reading": "R3"}):
-        cap.write_text(json.dumps(bad))
-        with pytest.raises(ValueError):
-            is1_registry.build(cap, search, registered)
-    write_jsonl(search / "ETTh1_T336" / "league2+prompted_s0-1" / "starts.jsonl",
-                [{"kind": "train", "run_name": "is1_league2_ETTh1_seed100", "time": START}])
-    cap.write_text(json.dumps(good))
-    with pytest.raises(ValueError, match="after the first IS1 record"):
-        is1_registry.build(cap, search, registered)
-    registered.write_text(json.dumps({"cap": good}))
-    assert is1_registry.build(cap, search, registered)["cap"] == good  # committed before the first start: kept
-    late = {**good, "date": "2026-12-04T13:00:00-05:00"}
-    cap.write_text(json.dumps(late))
-    registered.write_text(json.dumps({"cap": late}))
-    with pytest.raises(ValueError, match="at or after the first IS1 job start"):
-        is1_registry.build(cap, search, registered)
+def test_run_by_is_one_edit_in_the_registration(tmp_path):
+    registered = tmp_path / "reg.json"
+    assert is1_registry.build(registered)["run_by"] == "soumitra"  # the default
+    registered.write_text(json.dumps({**is1_registry.build(), "run_by": "diya"}))
+    reg = is1_registry.build(registered)
+    assert reg["run_by"] == "diya" and json.loads(registered.read_text()) == reg  # the one edit is the whole change
+    assert all("--backend zaratan:diya" in b["command"] for b in is1_analysis.launch_blocks(reg))
+    registered.write_text(json.dumps({"run_by": "anirudh"}))  # nothing runs from Anirudh's login
+    with pytest.raises(ValueError):
+        is1_registry.build(registered)
+
+
+def test_budget_stop_rule(tmp_path, monkeypatch):
+    dump = ("JobID|Account|User|Elapsed|AllocTRES|State\n"
+            "900_0|msai635-class|soumitra|00:30:00|billing=48,cpu=16,gres/gpu:a100=1,mem=64G,node=1|COMPLETED\n"
+            "900_0.batch|msai635-class||00:30:00|cpu=16,mem=64G,node=1|COMPLETED\n"
+            "900_1|msai635-class|soumitra|1-00:00:00|billing=48,cpu=16|COMPLETED\n")
+    assert is1_analysis.sacct_su(dump) == pytest.approx(0.5 * 48 + 24 * 48)
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    (jobs / "soumitra_900.sacct").write_text(dump)
+    assert is1_analysis.budget("MEM ILI", jobs) == 1  # 1,176 SU measured: stop
+    (jobs / "soumitra_900.sacct").write_text(dump.splitlines()[0] + "\n" + dump.splitlines()[1] + "\n")
+    assert is1_analysis.budget("MEM ILI", jobs) == 0
 
 
 def test_power_file_agrees_with_the_registration():
@@ -467,7 +472,10 @@ def test_power_file_agrees_with_the_registration():
     units = power["su_units_measured"]
     assert round(units["policy"], 2) == is1_registry.SU["policy"] and round(units["smoke"], 2) == is1_registry.SU["smoke"]
     assert {d: round(v, 3) for d, v in units["pick_training"].items()} == is1_registry.SU["pick_training"]
-    assert power["su_registered"]["R2_at_578"]["blocks"] == ["IS ETTh1", "MEM ETTh1"]
+    assert power["su_registered"]["su_plan"]["total"] <= 1000.0
+    mem = {r["table"]: r for r in power["rows"] if r["role"] == "MEM"}
+    assert {d: round(r["pair_sd"], 3) for d, r in mem.items()} == is1_registry.MEM_PAIR_SD
+    assert mem["ETTh1"]["n"] == 30 and mem["ETTh1"]["passes_rule_2"]
 
 
 def test_random_replay_reproduces_e3s_random_runs():
@@ -476,6 +484,7 @@ def test_random_replay_reproduces_e3s_random_runs():
     data = is1_analysis.Data(is1_registry.build())
     for d in HORIZON:
         e3 = {r["seed"]: r for r in data.dir_runs(f"results/search/E3/{d}_T{HORIZON[d]}") if r["method"] == "random"}
+        assert set(data.runs(d, "random")) == set(range(is1_registry.RANDOM_SEEDS[d]))
         replay = data.replay(d)
         assert len(replay) == 500
         for s in range(5):
@@ -499,19 +508,128 @@ def test_smoke_check(tmp_path):
     assert is1_analysis.smoke(folder) == 1
 
 
-def test_launch_sheet_holds_every_command_and_shards_cover_the_seeds():
+def test_launch_sheet_and_sbatch_files_hold_every_command_and_shards_cover_the_seeds(tmp_path):
     reg = is1_registry.build()
     sheet = (ROOT / "docs" / "IS1_launch.md").read_text()
     blocks = is1_analysis.launch_blocks(reg)
-    assert len(blocks) == 4 * 3
+    assert len(blocks) == 4 and all(b["login"] == "soumitra" for b in blocks)
     for block in blocks:
-        assert block["command"] in sheet and f"#SBATCH --array={block['array']}" in sheet
-    for login in reg["shards"]:
-        assert is1_analysis.smoke_command(login, reg) in sheet
+        assert block["command"] in sheet
+    assert is1_analysis.smoke_command("soumitra", reg) in sheet
     for d in HORIZON:
         assert is1_analysis.pick_command(d, 1) in sheet
-    covered = sorted(s for a, b in reg["shards"].values() for s in range(a, b + 1))
-    assert covered == list(range(20))
-    folders = [(b["table"], is1_run.folder_name([b["arm"]], b["prompted"], list(range(s, min(s + 1, last) + 1))))
-               for b in reg["blocks"] for first, last in reg["shards"].values() for s in range(first, last + 1, 2)]
+    folders = [(b["table"], is1_run.folder_name([b["arm"]], b["prompted"], list(range(s, min(s + 1, b["seeds"][1]) + 1))))
+               for b in reg["blocks"] for s in range(b["seeds"][0], b["seeds"][1] + 1, 2)]
     assert len(folders) == len(set(folders))
+    # The committed ready-to-submit files equal the generator's output.
+    is1_analysis.launch(str(tmp_path / "sbatch"))
+    generated = {p.relative_to(tmp_path / "sbatch").as_posix(): p.read_text() for p in (tmp_path / "sbatch").rglob("*") if p.is_file()}
+    committed = {p.relative_to(ROOT / "docs" / "is1_sbatch").as_posix(): p.read_text()
+                 for p in (ROOT / "docs" / "is1_sbatch").rglob("*") if p.is_file()}
+    assert generated == committed
+    steps = ["00_adopt.sh", "01_smoke.sbatch", "02_IS-ETTh1.sbatch", "03_MEM-ETTh1.sbatch", "04_IS-ILI.sbatch",
+             "05_MEM-ILI.sbatch", "06_picks-ETTh1.sbatch", "07_picks-ILI.sbatch"]
+    assert sorted(generated) == sorted(f"{login}/{step}" for login in ("soumitra", "diya") for step in steps)
+    assert all("--account=msai635-class" in text for name, text in generated.items() if name.endswith(".sbatch"))
+
+
+# ----------------------------------------------------------------------------------------------------- adoption
+
+
+def e4b_record(name: str, seed: int, arm: str, git_hash: str = is1_registry.E4B_COMMIT) -> dict:
+    from leaguetst.architect.runner import REVISION
+
+    job = {"run_name": name, "seed": 100 + seed, "dataset": "ETTh1", "code": "v2", "relabel": arm == "league2",
+           "rivals": "strength", "steps": 60, "episode_budget": 1500, "item": "E4b", "git_hash": git_hash,
+           "revision": REVISION, "backend": "zaratan", "out_dir": f"/scratch/a/{name}"}
+    return {"job": job, "adapter": f"/scratch/a/{name}/adapter", "log": [{"relabelling": {"instance_norm": {"False": "False"}}}],
+            "episodes": 4, "training_epochs": 4000, "env": {"git_hash": git_hash, "backend": "zaratan"}}
+
+
+def fake_adapter(source: Path, name: str) -> None:
+    from leaguetst.architect.runner import REVISION
+
+    folder = source / "rl-e4b-w1" / "task_0" / "out" / "adapters" / name
+    (folder / "adapter").mkdir(parents=True)
+    (folder / "adapter" / "adapter_config.json").write_text(json.dumps({"r": 16, "name": name}))
+    (folder / "adapter" / "adapter_model.safetensors").write_bytes(name.encode() * 64)
+    (folder / "provenance.json").write_text(json.dumps({"backend": "zaratan", "revision": REVISION}))
+
+
+@pytest.fixture
+def adoption(tmp_path, monkeypatch):
+    root, source, scratch = tmp_path / "repo", tmp_path / "e4b_adapters", tmp_path / "scratch"
+    records = [e4b_record("grpo_league2_ETTh1_seed100", 0, "league2"),
+               e4b_record("grpo_league2_ETTh1_seed101", 1, "league2", git_hash="f" * 40)]  # a mismatched record
+    write_jsonl(root / "results" / "e4b" / "search" / "ILI_T24" / "s0-1" / "training.jsonl", records)
+    for name in ("grpo_league2_ETTh1_seed100", "grpo_league2_ETTh1_seed101"):
+        fake_adapter(source, name)
+    monkeypatch.setattr(is1_adopt, "ROOT", root)
+    monkeypatch.setattr(is1_adopt, "OUT", root / "results" / "is1")
+    return root, source, scratch
+
+
+def test_adopt_records_matches_and_refuses_mismatches(adoption):
+    root, source, scratch = adoption
+    assert is1_adopt.record(source) == 0
+    entries = {e["is1_run_name"]: e for e in json.loads((root / "results" / "is1" / "adopted.json").read_text())["entries"]}
+    assert len(entries) == 20 + 10 + 20 + 10
+    good, bad = entries["is1_league2_ETTh1_seed100"], entries["is1_league2_ETTh1_seed101"]
+    assert good["status"] == "adopted" and len(good["adapter_sha256"]) == 64 and good["e4b_record"]["line"] == 1
+    assert good["found_at"].startswith("rl-e4b-w1/") and "/scratch" not in good["found_at"]
+    assert bad["status"] == "retrain" and "git_hash" in bad["reason"]
+    assert entries["is1_league2_ETTh1_seed102"]["status"] == "retrain"  # no record and no adapter: retrained
+    write_jsonl(root / "results" / "is1" / "search" / "ETTh1_T336" / "league2+prompted_s0-1" / "starts.jsonl",
+                [{"kind": "search", "run_name": "x", "time": START}])
+    with pytest.raises(SystemExit, match="must precede"):  # adopted.json is written before any IS1 deployment
+        is1_adopt.record(source)
+
+
+def test_the_runner_deploys_adopted_seeds_without_training(adoption):
+    from leaguetst.architect import runner
+
+    root, source, scratch = adoption
+    rows, plan_ = plan(arms=("league2",), prompted=False, seeds=(0, 1))
+    adopted_plan = is1_plans.target_plan("ETTh1", ["league2"], [0, 1], False, adapters_root=str(scratch), per_gpu=2,
+                                         backend="zaratan:soumitra", device="cuda", rows=rows, noise=0.0)
+    with pytest.raises(SystemExit, match="adopted.json is missing"):
+        is1_adopt.check_plan(adopted_plan, root / "results" / "is1")
+    is1_adopt.record(source)
+    with pytest.raises(SystemExit, match="not exposed"):
+        is1_adopt.check_plan(adopted_plan, root / "results" / "is1")
+    with pytest.raises(SystemExit, match="inside the git tree"):
+        is1_adopt.expose(source, "soumitra", root / "adapters")
+    assert is1_adopt.expose(source, "soumitra", scratch) == 0
+    assert is1_adopt.check_plan(adopted_plan, root / "results" / "is1") == ["is1_league2_ETTh1_seed100"]
+    trained = []
+
+    def execute(kind, batches):
+        for batch in batches:
+            if kind == "train":
+                trained.extend(j["run_name"] for j in batch)
+                yield [{"job": j, "adapter": f"{j['out_dir']}/adapter", "log": []} for j in batch]
+            else:
+                yield [[{"method": j["method"], "seed": j["seeds"][0], "adapter": j.get("adapter")}] for j in batch]
+
+    out = runner.run_plan(adopted_plan, root / "results" / "is1" / "search" / "ETTh1_T336" / "league2_s0-1", execute)
+    assert trained == ["is1_league2_ETTh1_seed101"]  # seed 0 adopted (deployed only), seed 1 retrained
+    deployed = [json.loads(x) for p in sorted(out.glob("*_runs.jsonl")) for x in p.read_text().splitlines()]
+    assert {r["adapter"] for r in deployed if r["seed"] == 0} == {str(scratch / "is1_league2_ETTh1_seed100" / "adapter")}
+
+
+def test_preflight_wants_adapters_outside_the_git_tree(tmp_path):
+    assert is1_preflight.adapters_problems(None)
+    assert is1_preflight.adapters_problems(str(ROOT / "results" / "is1" / "adapters"))
+    assert is1_preflight.adapters_problems(str(tmp_path / "scratch")) == []
+
+
+def test_an_adapter_that_cannot_be_copied_is_retrained(adoption):
+    root, source, scratch = adoption
+    is1_adopt.record(source)
+    adapter = source / "rl-e4b-w1" / "task_0" / "out" / "adapters" / "grpo_league2_ETTh1_seed100" / "adapter"
+    (adapter / "adapter_model.safetensors").write_bytes(b"changed after record")  # the copy cannot match its sha256
+    is1_adopt.expose(source, "soumitra", scratch)
+    entry = [e for e in json.loads((root / "results" / "is1" / "adopted.json").read_text())["entries"]
+             if e["is1_run_name"] == "is1_league2_ETTh1_seed100"][0]
+    assert entry["status"] == "retrain" and "not copied" in entry["reason"]
+    assert not (scratch / "is1_league2_ETTh1_seed100").exists()

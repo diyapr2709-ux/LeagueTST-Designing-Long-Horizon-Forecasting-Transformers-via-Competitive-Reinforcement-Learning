@@ -1,7 +1,7 @@
 """Pre-flight check of one IS1 job on the cluster (docs/IS1_launch.md), run at the start of every job; its JSON is
 saved in the job's log folder and copied beside the records (scripts/is1_run.py --preflight).
 
-Checks: the code is a clean checkout at a 40-character commit (or LEAGUETST_GIT_HASH on a copy without .git); every
+Checks: $IS1_ADAPTERS is set and outside the git tree (GPU jobs); the code is a clean checkout at a 40-character commit (or LEAGUETST_GIT_HASH on a copy without .git); every
 file listed in docs/is1.sha256 matches (E4b's pinned files and IS1's own); the environment tarball's sha256 (the
 path in $IS1_ENV_TARBALL), recorded; the installed package versions; the GPU (nvidia-smi -L); for pick jobs
 (--picks) that the GPU is an A100-SXM4-40GB MIG 1g.5gb slice and that data/trainval matches MANIFEST.json and is
@@ -66,6 +66,16 @@ def trainval() -> tuple[dict, list[str]]:
     return out, problems
 
 
+def adapters_problems(value: str | None, root: Path = ROOT) -> list[str]:
+    """$IS1_ADAPTERS must be set and lie outside the git tree (adapters are never committed; .gitignore is pinned)."""
+    if not value:
+        return ["IS1_ADAPTERS is not set"]
+    path, top = Path(value).resolve(), Path(root).resolve()
+    if path == top or top in path.parents:
+        return [f"IS1_ADAPTERS is inside the git tree ({top}); put it on scratch"]
+    return []
+
+
 def check(picks: bool) -> dict:
     from leaguetst.utils.githash import checked_git_hash
 
@@ -95,6 +105,8 @@ def check(picks: bool) -> dict:
             record["versions"][name] = None
     smi = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True) if _has("nvidia-smi") else None
     record["nvidia_smi_L"] = smi.stdout.strip() if smi else None
+    if not picks:
+        problems += adapters_problems(os.environ.get("IS1_ADAPTERS"))
     if picks:
         if not record["nvidia_smi_L"] or MIG not in record["nvidia_smi_L"]:
             problems.append(f"pick jobs run only on {MIG}; found {record['nvidia_smi_L']!r}")

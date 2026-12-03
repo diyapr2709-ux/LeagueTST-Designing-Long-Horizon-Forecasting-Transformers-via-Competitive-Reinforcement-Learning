@@ -1,7 +1,8 @@
 """IS1 runs on one CUDA GPU (docs/prereg_IS1.md): in-sample GRPO training and deployment on a table and its copies.
 
-One call runs one table for a range of search seeds and the listed arms: each policy is trained on the table and
-deployed frozen on the table, its held-out relabelled copy and that copy's instance-norm twin at the same search
+One call runs one table for a range of search seeds and the listed arms: each policy is trained on the table (or, for
+a seed adopted from E4b, taken from results/is1/adopted.json and $IS1_ADAPTERS; scripts/is1_adopt.py) and deployed
+frozen on the table, its held-out relabelled copy and that copy's instance-norm twin at the same search
 seed; --prompted adds the untrained model on both copies. The driver is leaguetst.architect.runner.run_plan with
 E4b's executor (scripts/e4b_run.py: execute, check_gpu, parse_seeds), unchanged.
 
@@ -19,6 +20,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
@@ -29,6 +31,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from e4b_run import check_gpu, execute, parse_seeds  # noqa: E402
+from is1_adopt import check_plan, inside_repository  # noqa: E402
 from leaguetst.architect import is1_plans, runner  # noqa: E402
 
 
@@ -61,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     check_gpu(args.per_gpu, args.device)
     root = Path(args.root)
     adapters = Path(args.adapters) if args.adapters else root / "adapters"
+    if inside_repository(adapters):
+        raise SystemExit(f"adapters at {adapters} would sit inside the git tree; give --adapters \"$IS1_ADAPTERS\" on scratch")
     start = time.time()
     if args.command == "smoke":
         # Every code path at a small size (3 steps, 300-epoch episodes and deployments), timed for the SU check.
@@ -72,6 +77,13 @@ def main(argv: list[str] | None = None) -> int:
         arms = [a for a in args.arms.split(",") if a]
         plan = build(args, seeds, arms, args.prompted, adapters)
         out = root / "search" / plan["name"] / folder_name(arms, args.prompted, seeds)
+        # Adopted E4b policies (results/is1/adopted.json, written before any deployment) are deployed, not trained.
+        adopted = check_plan(plan, root)
+        if adopted:
+            print(f"adopted, not trained: {', '.join(adopted)}", flush=True)
+        if (root / "adopted.json").exists():  # binds this folder to the adopted.json it launched with
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "adopted.sha256").write_text(hashlib.sha256((root / "adopted.json").read_bytes()).hexdigest() + "\n")
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "copies.jsonl", "a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(c) + "\n" for c in plan["copies"]))

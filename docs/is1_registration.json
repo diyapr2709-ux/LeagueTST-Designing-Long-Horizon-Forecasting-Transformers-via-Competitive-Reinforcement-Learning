@@ -1,27 +1,5 @@
 {
- "note": "IS1 registration (docs/prereg_IS1.md). In-sample training and deployment of E4b's version-2 code; records carry item IS1, run names is1_*, outputs under results/is1/. scripts/is1_analysis.py and scripts/is1_gates.py read this file. It changes only through docs/is1_cap.json before the first IS1 record exists.",
- "seeds": [
-  0,
-  1,
-  2,
-  3,
-  4,
-  5,
-  6,
-  7,
-  8,
-  9,
-  10,
-  11,
-  12,
-  13,
-  14,
-  15,
-  16,
-  17,
-  18,
-  19
- ],
+ "note": "IS1 registration (docs/prereg_IS1.md). In-sample training and deployment of E4b's version-2 code; records carry item IS1, run names is1_*, outputs under results/is1/. scripts/is1_analysis.py and scripts/is1_gates.py read this file. Only run_by (the login that runs every IS1 job) may be edited by hand, before the first IS1 job.",
  "policy_seed_rule": "policy seed 100 + s for search seed s (E4b's rule)",
  "tables": {
   "ETTh1": {
@@ -55,7 +33,29 @@
      "copy": "real",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ETTh1"
+     "block": "IS ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_league2_ETTh1_heldout": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -84,7 +84,29 @@
      "copy": "heldout",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ETTh1"
+     "block": "IS ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_league2_ETTh1_heldtwin": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -113,7 +135,29 @@
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ETTh1"
+     "block": "IS ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_qwen_prompted_v2_ETTh1_heldout": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -142,7 +186,8 @@
      "copy": "heldout",
      "kind": "is1",
      "arm": "prompted",
-     "block": "IS ETTh1"
+     "block": "IS ETTh1",
+     "adopted": []
     },
     "is1_qwen_prompted_v2_ETTh1_heldtwin": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -171,7 +216,8 @@
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "prompted",
-     "block": "IS ETTh1"
+     "block": "IS ETTh1",
+     "adopted": []
     },
     "is1_norelabel2_ETTh1": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -195,12 +241,34 @@
       16,
       17,
       18,
-      19
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
      ],
      "copy": "real",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ETTh1"
+     "block": "MEM ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "is1_norelabel2_ETTh1_heldout": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -224,12 +292,34 @@
       16,
       17,
       18,
-      19
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
      ],
      "copy": "heldout",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ETTh1"
+     "block": "MEM ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "is1_norelabel2_ETTh1_heldtwin": {
      "dir": "results/is1/search/ETTh1_T336",
@@ -253,12 +343,34 @@
       16,
       17,
       18,
-      19
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
      ],
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ETTh1"
+     "block": "MEM ETTh1",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "qwen_prompted_v2": {
      "dir": "results/e4b/search/ETTh1_T336",
@@ -336,7 +448,17 @@
       16,
       17,
       18,
-      19
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29
      ],
      "copy": "real",
      "kind": "existing"
@@ -881,7 +1003,29 @@
      "copy": "real",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ILI"
+     "block": "IS ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_league2_ILI_heldout": {
      "dir": "results/is1/search/ILI_T24",
@@ -910,7 +1054,29 @@
      "copy": "heldout",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ILI"
+     "block": "IS ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_league2_ILI_heldtwin": {
      "dir": "results/is1/search/ILI_T24",
@@ -939,7 +1105,29 @@
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "league2",
-     "block": "IS ILI"
+     "block": "IS ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ]
     },
     "is1_qwen_prompted_v2_ILI_heldout": {
      "dir": "results/is1/search/ILI_T24",
@@ -968,7 +1156,8 @@
      "copy": "heldout",
      "kind": "is1",
      "arm": "prompted",
-     "block": "IS ILI"
+     "block": "IS ILI",
+     "adopted": []
     },
     "is1_qwen_prompted_v2_ILI_heldtwin": {
      "dir": "results/is1/search/ILI_T24",
@@ -997,7 +1186,8 @@
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "prompted",
-     "block": "IS ILI"
+     "block": "IS ILI",
+     "adopted": []
     },
     "is1_norelabel2_ILI": {
      "dir": "results/is1/search/ILI_T24",
@@ -1026,7 +1216,19 @@
      "copy": "real",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ILI"
+     "block": "MEM ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "is1_norelabel2_ILI_heldout": {
      "dir": "results/is1/search/ILI_T24",
@@ -1055,7 +1257,19 @@
      "copy": "heldout",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ILI"
+     "block": "MEM ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "is1_norelabel2_ILI_heldtwin": {
      "dir": "results/is1/search/ILI_T24",
@@ -1084,7 +1298,19 @@
      "copy": "heldtwin",
      "kind": "is1",
      "arm": "norelabel2",
-     "block": "MEM ILI"
+     "block": "MEM ILI",
+     "adopted": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ]
     },
     "qwen_prompted_v2": {
      "dir": "results/e4b/search/ILI_T24",
@@ -2248,7 +2474,17 @@
     16,
     17,
     18,
-    19
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
    ],
    "baseline_seeds": [
     0,
@@ -2270,10 +2506,21 @@
     16,
     17,
     18,
-    19
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
    ],
    "role": "MEM",
    "predicted": -0.865,
+   "pair_sd": 1.366,
    "family": "IS1"
   }
  ],
@@ -2592,7 +2839,17 @@
     16,
     17,
     18,
-    19
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
    ],
    "baseline_seeds": [
     0,
@@ -3127,7 +3384,17 @@
     16,
     17,
     18,
-    19
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29
    ],
    "baseline_seeds": [
     0,
@@ -4224,7 +4491,8 @@
     19
    ],
    "role": "MEM",
-   "predicted": -0.514
+   "predicted": -0.514,
+   "pair_sd": 2.044
   },
   {
    "name": "IS1 ILI is1_league2_ILI copies vs is1_qwen_prompted_v2_ILI copies LQ50",
@@ -5634,11 +5902,18 @@
    "table": "ETTh1",
    "arm": "league2",
    "prompted": true,
+   "seeds": [
+    0,
+    19
+   ],
+   "adopted": [
+    0,
+    19
+   ],
    "su": {
-    "policies_and_deployments": 152.2,
-    "prompted": 28.0,
+    "gpu": 71.8,
     "picks_at_most": 38.64,
-    "total": 218.83999999999997
+    "total": 110.44
    }
   },
   {
@@ -5646,11 +5921,18 @@
    "table": "ETTh1",
    "arm": "norelabel2",
    "prompted": false,
+   "seeds": [
+    0,
+    29
+   ],
+   "adopted": [
+    0,
+    9
+   ],
    "su": {
-    "policies_and_deployments": 152.2,
-    "prompted": 0.0,
-    "picks_at_most": 12.88,
-    "total": 165.07999999999998
+    "gpu": 174.1,
+    "picks_at_most": 25.76,
+    "total": 199.85999999999999
    }
   },
   {
@@ -5658,11 +5940,18 @@
    "table": "ILI",
    "arm": "league2",
    "prompted": true,
+   "seeds": [
+    0,
+    19
+   ],
+   "adopted": [
+    0,
+    19
+   ],
    "su": {
-    "policies_and_deployments": 152.2,
-    "prompted": 28.0,
+    "gpu": 71.8,
     "picks_at_most": 8.4,
-    "total": 188.6
+    "total": 80.2
    }
   },
   {
@@ -5670,11 +5959,18 @@
    "table": "ILI",
    "arm": "norelabel2",
    "prompted": false,
+   "seeds": [
+    0,
+    19
+   ],
+   "adopted": [
+    0,
+    9
+   ],
    "su": {
-    "policies_and_deployments": 152.2,
-    "prompted": 0.0,
+    "gpu": 98.0,
     "picks_at_most": 2.8000000000000003,
-    "total": 155.0
+    "total": 100.8
    }
   }
  ],
@@ -5688,51 +5984,28 @@
   },
   "smoke": 3.49
  },
- "su_total_with_smokes": 737.99,
  "su_plan": {
-  "blocks": [
-   "IS ETTh1",
-   "MEM ETTh1",
-   "IS ILI",
-   "MEM ILI"
-  ],
-  "per_login": {
-   "diya": 236.2,
-   "soumitra": 236.2,
-   "anirudh": 265.6
+  "per_block": {
+   "IS ETTh1": 110.4,
+   "MEM ETTh1": 199.9,
+   "IS ILI": 80.2,
+   "MEM ILI": 100.8
   },
-  "total": 738.0
+  "gpu": 415.7,
+  "picks_at_most": 75.6,
+  "smoke": 3.49,
+  "total": 494.8,
+  "budget": 1000.0,
+  "headroom": 505.2
  },
- "su_plan_R1": {
-  "blocks": [
-   "IS ETTh1",
-   "MEM ETTh1",
-   "IS ILI",
-   "MEM ILI"
-  ],
-  "per_login": {
-   "diya": 236.2,
-   "soumitra": 236.2,
-   "anirudh": 265.6
-  },
-  "total": 738.0
- },
- "su_plan_R2_at_578": {
-  "remaining": 578.0,
-  "blocks": [
-   "IS ETTh1",
-   "MEM ETTh1"
-  ],
-  "per_login": {
-   "diya": 119.8,
-   "soumitra": 119.8,
-   "anirudh": 154.7
-  },
-  "total": 394.3
- },
- "ceiling": 0.85,
- "cap": {
-  "reading": "pending"
+ "run_by": "soumitra",
+ "slurm_account": "msai635-class",
+ "budget": {
+  "su": 1000.0,
+  "allocation": "msai635-class",
+  "rule": "blocks are submitted in the registered order; no new block is submitted if the measured spend of every IS1 job so far (sacct, results/is1/jobs/) plus that block's projection would exceed the budget (scripts/is1_analysis.py budget)",
+  "allocation_note": "msai635-class is a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU, unused 23.13 kSU, used 26.62 kSU); the 1,400 SU cap of E4b was the run manager's internal budget, not the allocation",
+  "evidence": "docs/is1_sbalance_2026-12-04.txt"
  },
  "launched_blocks": [
   "IS ETTh1",
@@ -5741,26 +6014,61 @@
   "MEM ILI"
  ],
  "accounts": {
-  "diya": "zaratan:diya",
   "soumitra": "zaratan:soumitra",
-  "anirudh": "zaratan:anirudh"
+  "diya": "zaratan:diya"
  },
- "shards": {
-  "diya": [
-   0,
-   6
-  ],
-  "soumitra": [
-   7,
-   13
-  ],
-  "anirudh": [
-   14,
-   19
+ "adoption": {
+  "e4b_commit": "e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2",
+  "record": "results/is1/adopted.json",
+  "rule": "IS and part of MEM reuse E4b's trained policies: E4b's grpo_league2_from_<other> and grpo_norelabel2_from_<other> policies were trained on table X at policy seed 100 + s, so deployed back on X they are in-sample policies. IS1 deploys them again on X and on held-out copies of X; this is a new deployment of existing registered artefacts, and their E4b deployments and records are untouched. Before any IS1 deployment, scripts/is1_adopt.py record checks each adapter against E4b's training record (run name, policy seed, table, arm, code, steps, episode budget, git hash e7d4e3f4) and writes its sha256 and the record's file, line and sha256 to results/is1/adopted.json. An adapter that is missing, ambiguous or does not match is retrained by IS1's own path at the same policy seed (fixed before any data).",
+  "candidates": [
+   {
+    "block": "IS ETTh1",
+    "table": "ETTh1",
+    "arm": "league2",
+    "seeds": [
+     0,
+     19
+    ],
+    "e4b_run_names": "grpo_league2_ETTh1_seed<100 + s>",
+    "e4b_records": "results/e4b/search/ILI_T24"
+   },
+   {
+    "block": "MEM ETTh1",
+    "table": "ETTh1",
+    "arm": "norelabel2",
+    "seeds": [
+     0,
+     9
+    ],
+    "e4b_run_names": "grpo_norelabel2_ETTh1_seed<100 + s>",
+    "e4b_records": "results/e4b/search/ILI_T24"
+   },
+   {
+    "block": "IS ILI",
+    "table": "ILI",
+    "arm": "league2",
+    "seeds": [
+     0,
+     19
+    ],
+    "e4b_run_names": "grpo_league2_ILI_seed<100 + s>",
+    "e4b_records": "results/e4b/search/ETTh1_T336"
+   },
+   {
+    "block": "MEM ILI",
+    "table": "ILI",
+    "arm": "norelabel2",
+    "seeds": [
+     0,
+     9
+    ],
+    "e4b_run_names": "grpo_norelabel2_ILI_seed<100 + s>",
+    "e4b_records": "results/e4b/search/ETTh1_T336"
+   }
   ]
  },
- "picks_login": "anirudh",
- "approval": "Cluster runs from three logins (Diya's, Soumitra's, Anirudh's): approved verbally by the owner in the team meeting of 3 Dec 2026, recorded by Anirudh; the verbal note is a bridge. The record is the owner's written approval and her merge of the registration commit, both before the first IS1 job's Slurm start time (checked: commit time against sacct Start). The sshare and sacctmgr output that decides R1 or R2 is committed before the first run.",
+ "approval": "IS1 cluster runs: approved verbally by the owner in the team meeting of 3 Dec 2026, recorded by Anirudh; the verbal note is a bridge. The record is the owner's written approval and her merge of the registration commit, both before the first IS1 job's Slurm start time (checked: commit time against sacct Start). Every IS1 job runs from one login (run_by) billing msai635-class; that login's sbalance output is saved before its first job. Nothing runs from Anirudh's login (his sbalance of 4 Dec, docs/is1_sbalance_2026-12-04.txt).",
  "anti_arm": "not built: the optional antithetic arm (grpo_league2anti_insample_ETTh1) was not built and tested before this registration, so IS1 has no antithetic arm",
  "deadline": "2026-12-07T23:59:00-05:00"
 }

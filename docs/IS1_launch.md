@@ -1,274 +1,154 @@
-# IS1 launch sheet (plain Slurm; no zrun)
+# IS1 launch sheet (plain Slurm, one login)
 
-For docs/prereg_IS1.md. Every command below is printed by `python scripts/is1_analysis.py launch` from
-docs/is1_registration.json; a test checks that this sheet holds each of them. Logins are split by search seed (shards),
-never by arm: each login runs every launched block for its own seeds, so a lost login drops whole seeds and the pairs
-stay balanced. Nothing here uses zrun; section 6 says which of zrun's records are replaced and how.
+For docs/prereg_IS1.md. Every job file is generated from docs/is1_registration.json by
+`python scripts/is1_analysis.py launch --write-sbatch docs/is1_sbatch` (a test checks the committed files equal the
+generator's output) and needs only `$IS1_SETUP` set. One login runs everything: Soumitra's (`run_by: "soumitra"`, files in
+docs/is1_sbatch/soumitra/), or Diya's as the registered alternative (`run_by: "diya"`, docs/is1_sbatch/diya/). Nothing
+runs from Anirudh's login. Every job bills `msai635-class`.
 
-## 0. Before anything runs (in this order)
+## 0. Before anything runs
 
-1. Cap reading, from any login (the first launch step):
+1. Diya writes her dated approval line (docs/STATE.md) and merges the registration commit. Both must precede the first
+   IS1 job's Slurm start time (the merge commit's time against `sacct -j <first job> --format=JobID,Start -P`).
+2. On the running login: `sbalance` and `sacctmgr show assoc user=$USER format=Account,User,Partition,QOS -p`. Paste
+   both (user name replaced by the login label) below the note in docs/is1_sbalance_2026-12-04.txt. If msai635-class is
+   not listed for Soumitra, switch to Diya's login: change `"run_by": "soumitra"` to `"run_by": "diya"` in
+   docs/is1_registration.json (the one edit; nothing else changes), run the tests, commit, and use docs/is1_sbatch/diya/.
+3. Diya places E4b's adopted adapters where the running login can read them (skip if Diya's login runs):
 
-       sshare -A msai635-class -a -l
-       sacctmgr show assoc where account=msai635-class format=Account,User,GrpTRESMins,MaxTRESMins -p
+       mkdir -p <group-readable folder>/is1_e4b_adapters
+       find <E4b runs folder> -maxdepth 6 -type d -path '*/out/adapters/*' \( -name 'grpo_league2_*_seed1[01][0-9]' -o -name 'grpo_norelabel2_*_seed10[0-9]' \) -exec cp -r {} <group-readable folder>/is1_e4b_adapters/ \;
+       chmod -R g+rX <group-readable folder>/is1_e4b_adapters
 
-   Save both outputs to docs/is1_sshare_2026-12-04.txt. Slurm counts billing TRES-minutes; SU = billing minutes / 60
-   (an A100 bills 48 per hour, a 1g.5gb MIG slice 7). If the three logins draw from one pool (R2), write the SU left.
-   Then write docs/is1_cap.json:
+   (60 folders: league2 trained on ETTh1 and on ILI at policy seeds 100 to 119, norelabel2 at 100 to 109). An adapter that
+   cannot be read or copied with its recorded sha256 is retrained by IS1 (the registered rule).
 
-       {"reading": "R2", "remaining_su": 578.0, "date": "2026-12-04T10:30:00-05:00", "evidence": "docs/is1_sshare_2026-12-04.txt"}
+## 1. Setup on the running login
 
-   ("R1" with no remaining_su when each login has its own cap), run `python -m leaguetst.search.is1_registry` (rewrites
-   docs/is1_registration.json: under R2 only the blocks that fit run, in the order IS ETTh1, MEM ETTh1, IS ILI, MEM ILI,
-   while the projected SU stays at most 85% of the SU left), run the tests, and commit the three files together.
-2. Owner record: Diya writes her dated approval line (docs/STATE.md) and merges the registration commit. Both must
-   precede the first IS1 job's Slurm start time; the check is the merge commit's time against `sacct -j <id>
-   --format=JobID,Start -P` of the first job. The verbal approval of the 3 Dec team meeting is the bridge until then.
-3. Every login checks out exactly that merge commit (section 1). The registration does not change after the first record
-   exists under results/is1/search/.
-
-## 1. Per-login setup checklist (Diya, Soumitra, Anirudh)
-
-* A clean checkout of the merge commit (`git status --porcelain -- leaguetst scripts configs` empty). The GRPO tables come
-  from the committed results/ledger.jsonl, so the A100 jobs read no data file.
-* Picks login only (Anirudh): data/trainval/ copied from the owner's copy (never rebuilt with scripts/make_trainval.py,
-  which reads the full CSVs), matching data/trainval/MANIFEST.json, made read-only (`chmod -R a-w data/trainval`).
-  `python scripts/is1_preflight.py --picks --out logs/preflight_setup.json` checks both.
+* A clean checkout of the merge commit (`git status --porcelain -- leaguetst scripts configs` empty). Do not commit on the
+  cluster: results are copied back and committed from the owner's checkout.
 * The environment tarball built from requirements-llm.txt (torch 2.15.0, transformers 5.24.0, peft 0.22.0, accelerate
-  1.16.0, huggingface_hub 2.4.0), the same tarball file on all three logins (preflight records its sha256; the analysis
-  flags more than one), unpacked per job or once to scratch.
-* Qwen/Qwen2.5-1.5B-Instruct at revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 in an offline Hugging Face cache on
-  scratch (`HF_HOME`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`).
-* A setup file sourced by every job, for example:
+  1.16.0, huggingface_hub 2.4.0), unpacked on scratch; preflight records its name and sha256.
+* Qwen/Qwen2.5-1.5B-Instruct at revision 989aa7980e4cf806f80c7fef2b1adb7bc71aa306 in an offline cache on scratch.
+* data/trainval/ for the picks, copied from the owner's copy (never rebuilt with scripts/make_trainval.py, which reads the
+  full CSVs), matching data/trainval/MANIFEST.json, read-only (`chmod -R a-w data/trainval`).
+* `mkdir -p logs` in the checkout (Slurm does not create the output folder). Submit every job from the checkout.
+* The setup file, on scratch (paths are the login's own; never committed):
 
       # $IS1_SETUP
-      cd /path/to/the/clean/checkout
-      source /path/to/env/bin/activate
-      export IS1_ENV_TARBALL=/path/to/the/environment/tarball
-      export IS1_ADAPTERS=/scratch/path/is1_adapters
-      export HF_HOME=/scratch/path/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
-      mkdir -p logs
+      cd /scratch/zt1/project/<project>/user/<user>/LeagueTST     # the clean checkout
+      source /scratch/zt1/project/<project>/user/<user>/is1_env/bin/activate
+      export IS1_ENV_TARBALL=/scratch/zt1/project/<project>/user/<user>/<environment tarball>
+      export IS1_ADAPTERS=/scratch/zt1/project/<project>/user/<user>/is1_adapters      # outside the git tree
+      export E4B_ADAPTERS=<group-readable folder>/is1_e4b_adapters                     # or Diya's E4b runs folder
+      export HF_HOME=/scratch/zt1/project/<project>/user/<user>/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 
-* `mkdir -p logs` in the checkout before submitting (Slurm does not create the output folder). Submit from the checkout.
+## 2. The sequence on the running login (soumitra's; for Diya's replace soumitra by diya in the paths)
 
-## 2. Smoke, once per login (3 steps, every arm and copy, ETTh1)
+    export IS1_SETUP=/scratch/.../is1_setup.sh
+    source "$IS1_SETUP" && python scripts/is1_preflight.py --out logs/preflight_setup.json
+    source "$IS1_SETUP" && python scripts/is1_preflight.py --picks --out logs/preflight_picks_setup.json
+    bash docs/is1_sbatch/soumitra/00_adopt.sh
 
-One A100 task (about 3.5 SU), with the A100 header of section 3 and no array:
+Copy results/is1/adopted.json to the owner's checkout and commit it there before any job (each run folder records the
+sha256 of the adopted.json it launched with; the analysis checks it against the committed one). Then:
 
-    python scripts/is1_run.py smoke --table ETTh1 --backend zaratan:diya --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS"
+    sbatch docs/is1_sbatch/soumitra/01_smoke.sbatch          # its log must end with "smoke PASS"
+    python scripts/is1_analysis.py budget --next "IS ETTh1" && sbatch docs/is1_sbatch/soumitra/02_IS-ETTh1.sbatch
+    python scripts/is1_analysis.py budget --next "MEM ETTh1" && sbatch docs/is1_sbatch/soumitra/03_MEM-ETTh1.sbatch
+    python scripts/is1_analysis.py budget --next "IS ILI" && sbatch docs/is1_sbatch/soumitra/04_IS-ILI.sbatch
+    python scripts/is1_analysis.py budget --next "MEM ILI" && sbatch docs/is1_sbatch/soumitra/05_MEM-ILI.sbatch
+
+`budget` refuses (exit 1, "STOP") if the measured spend plus the block's projection would pass 1,000 SU; it reads
+results/is1/jobs/*.sacct, so after every job, once it has finished:
+
+    sacct -j <jobid> --format=JobID,Account,User,Elapsed,AllocTRES,State -P | sed "s/$USER/soumitra/g" > results/is1/jobs/soumitra_<jobid>.sacct
+    sacct -j <jobid> --format=JobID,JobIDRaw,Start,End,ElapsedRaw,NodeList,ExitCode -P > results/is1/jobs/soumitra_<jobid>.times
+    cp <the submitted file> results/is1/jobs/soumitra_<jobid>.sbatch
+
+SU per task = elapsed hours x the billing value in AllocTRES (48 for an A100, 7 for a 1g.5gb MIG slice). These files
+replace what a run manager would record (submission, sacct, SU used); the rest is in each task's preflight.json (commit,
+pinned digests, tarball sha256, package versions, nvidia-smi -L) and in llm2's env block in every record (commit, model
+revision, login, GPU, CUDA, host, Slurm job id). `python scripts/is1_analysis.py status` counts runs from method and seed
+only (no value) and lists provenance problems.
+
+The smoke runs (3 steps, every arm and copy, seed 0, adapters under $IS1_ADAPTERS/smoke):
+
     python scripts/is1_run.py smoke --table ETTh1 --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS"
-    python scripts/is1_run.py smoke --table ETTh1 --backend zaratan:anirudh --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS"
 
-Then `python scripts/is1_analysis.py smoke --path results/is1/smoke/ETTh1_T336` must print `smoke PASS` (no error,
-invalid 0, on-policy mean gap at most 0.05, 2 policies and 8 deployment methods) before that login submits anything else.
-The smoke's seconds per step redo the time limits below (1.5 times the projection, at least 45 minutes).
+What each block runs (array task t covers seeds first + 2t and first + 2t + 1):
 
-## 3. The runs (A100, two processes per GPU)
+* IS ETTh1 (02_IS-ETTh1.sbatch, array 0-9, 00:45:00 per task):
 
-Common header (`#SBATCH` lines as E4b's job scripts requested: one A100, 16 CPUs, 64 GB):
+      S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms league2 --prompted --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_JOB_ID}.json"
 
-```
-#!/bin/bash
-#SBATCH --account=msai635-class
-#SBATCH --partition=gpu
-#SBATCH --gres=gpu:a100:1
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
-#SBATCH --time=<per block>
-#SBATCH --array=<per block>
-#SBATCH --job-name=is1-<block>-<login>
-#SBATCH --output=logs/%x_%A_%a.out
-set -euo pipefail
-source "$IS1_SETUP"   # cd to the clean checkout, activate the environment, offline Qwen cache (docs/IS1_launch.md)
-python scripts/is1_preflight.py --out "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-<the block's command, below>
-```
+* MEM ETTh1 (03_MEM-ETTh1.sbatch, array 0-14, 00:45:00 per task):
 
-Submit the blocks in priority order: IS ETTh1, MEM ETTh1, IS ILI, MEM ILI; under R2 only the blocks listed in
-docs/is1_registration.json "launched_blocks". Array task t runs seeds first + 2t and first + 2t + 1 of the login's shard.
+      S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 29 ? 29 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms norelabel2 --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_JOB_ID}.json"
 
-### Diya's login (search seeds 0 to 6)
+* IS ILI (04_IS-ILI.sbatch, array 0-9, 00:45:00 per task):
 
-IS ETTh1 (array 0-3, time 00:45:00):
+      S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms league2 --prompted --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_JOB_ID}.json"
 
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ETTh1-diya
-    S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 6 ? 6 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms league2 --prompted --backend zaratan:diya --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
+* MEM ILI (05_MEM-ILI.sbatch, array 0-9, 00:45:00 per task):
 
-MEM ETTh1 (array 0-3, time 00:45:00):
+      S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms norelabel2 --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_JOB_ID}.json"
 
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ETTh1-diya
-    S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 6 ? 6 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms norelabel2 --backend zaratan:diya --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-IS ILI (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ILI-diya
-    S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 6 ? 6 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms league2 --prompted --backend zaratan:diya --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-MEM ILI (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ILI-diya
-    S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 6 ? 6 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms norelabel2 --backend zaratan:diya --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-### Soumitra's login (search seeds 7 to 13)
-
-IS ETTh1 (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ETTh1-soumitra
-    S=$((7 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 13 ? 13 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms league2 --prompted --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-MEM ETTh1 (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ETTh1-soumitra
-    S=$((7 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 13 ? 13 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms norelabel2 --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-IS ILI (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ILI-soumitra
-    S=$((7 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 13 ? 13 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms league2 --prompted --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-MEM ILI (array 0-3, time 00:45:00):
-
-    #SBATCH --array=0-3
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ILI-soumitra
-    S=$((7 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 13 ? 13 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms norelabel2 --backend zaratan:soumitra --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-### Anirudh's login (search seeds 14 to 19)
-
-IS ETTh1 (array 0-2, time 00:45:00):
-
-    #SBATCH --array=0-2
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ETTh1-anirudh
-    S=$((14 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms league2 --prompted --backend zaratan:anirudh --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-MEM ETTh1 (array 0-2, time 00:45:00):
-
-    #SBATCH --array=0-2
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ETTh1-anirudh
-    S=$((14 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ETTh1 --seeds $S-$E --arms norelabel2 --backend zaratan:anirudh --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-IS ILI (array 0-2, time 00:45:00):
-
-    #SBATCH --array=0-2
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-IS-ILI-anirudh
-    S=$((14 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms league2 --prompted --backend zaratan:anirudh --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-MEM ILI (array 0-2, time 00:45:00):
-
-    #SBATCH --array=0-2
-    #SBATCH --time=00:45:00
-    #SBATCH --job-name=is1-MEM-ILI-anirudh
-    S=$((14 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms norelabel2 --backend zaratan:anirudh --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-
-Each task writes results/is1/search/<table>_T<h>/<arms>_s<first>-<last>/ (training.jsonl, errors.jsonl, starts.jsonl,
-copies.jsonl, preflight.json, *_runs.jsonl). Folder names never repeat across blocks or logins, so the fetched folders
-merge into one results/is1/search/ without overwriting. Adapters stay in $IS1_ADAPTERS on scratch (not fetched, not
-committed). A lost task is resubmitted with the same array index; run_plan keeps finished adapters and deployments, and a
-policy that starts training twice counts as retried (worst case, D5).
-
-## 4. After every job: the records zrun used to write
-
-zrun normally adds, per job: zaratan_job.json (the submit record: commit, command, GPU type, time limit, worst-case SU),
-zaratan_sacct.json (sacct per array task), zaratan_verify.json (SU used and its checks), and per task task.json (host,
-Slurm ids, start and end, exit code, environment pack, commit) and device.json (the GPU probe). By hand, per job, into
-results/is1/jobs/ (login label instead of the user name, no scratch paths):
-
-    cp <the submitted script> results/is1/jobs/<login>_<jobid>.sbatch
-    sacct -j <jobid> --format=JobID,Account,User,Elapsed,AllocTRES,State -P > results/is1/jobs/<login>_<jobid>.sacct
-    sacct -j <jobid> --format=JobID,JobIDRaw,Start,End,ElapsedRaw,NodeList,ExitCode -P > results/is1/jobs/<login>_<jobid>.times
-
-then replace the user column with the login label. SU per task = ElapsedRaw / 3600 x the billing value in AllocTRES.
-The rest is already in the records: each task's preflight.json (commit, every pinned digest, the tarball's name and
-sha256, package versions, nvidia-smi -L), and llm2.py's env block in every record (commit, model revision, backend = the
-login, GPU name, compute capability, CUDA and cuDNN, host, Slurm job id, package versions) and starts.jsonl (host and
-Slurm job id per start). `python scripts/is1_analysis.py status` counts runs from method and seed only (no value) and
-lists provenance problems (a record without login, host or Slurm id; a seed outside its login's shard; a copy hash
-that differs; a deployment without its training record; more than one GPU type, commit, tarball or package set).
-
-## 5. Picks (PICK_IS1, Anirudh's login, A100-SXM4-40GB MIG 1g.5gb only)
-
-After every registered run has finished or failed (or after the deadline, 2026-12-07 23:59 ET):
+Picks, after every block has finished or failed (or after 2026-12-07 23:59 ET), on the same login:
 
     python scripts/is1_analysis.py collect
-    python scripts/is1_analysis.py parts --table ETTh1 --batch 1 --parts <ceil(configs / 10)>
-    python scripts/is1_analysis.py parts --table ILI --batch 1 --parts <ceil(configs / 40)>
+    python scripts/is1_analysis.py parts --table ETTh1 --batch 1 --parts <ceil(ETTh1 configs / 10)>
+    python scripts/is1_analysis.py parts --table ILI --batch 1 --parts <ceil(ILI configs / 40)>
+    sbatch --array=0-<2 x ETTh1 parts - 1>%10 docs/is1_sbatch/soumitra/06_picks-ETTh1.sbatch
+    sbatch --array=0-<2 x ILI parts - 1>%10 docs/is1_sbatch/soumitra/07_picks-ILI.sbatch
 
-collect lists only configs without a row in PICK_E4B or PICK_IS1. Part sizes come from E4b's measured pick times at
-1.5x: ETTh1 p90 134 s per training, 10 configs per part, `--time=00:40:00`; ILI p90 21 s, 40 configs per part,
-`--time=00:30:00`. The MIG array, at most 10 slices at once:
+Each pick task runs:
 
-```
-#!/bin/bash
-#SBATCH --account=msai635-class
-#SBATCH --partition=gpu
-#SBATCH --gres=gpu:a100_1g.5gb:1
-#SBATCH --nodes=1
-#SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
-#SBATCH --time=00:40:00
-#SBATCH --array=0-<2 x parts - 1>%10
-#SBATCH --job-name=is1-picks-ETTh1
-#SBATCH --output=logs/%x_%A_%a.out
-set -euo pipefail
-source "$IS1_SETUP"
-python scripts/is1_preflight.py --picks --out "logs/preflight_${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}.json"
-P=$((SLURM_ARRAY_TASK_ID / 2)); SEED=$((4001 + SLURM_ARRAY_TASK_ID % 2)); python scripts/run_local.py --item PICK_IS1 --dataset ETTh1 --horizon 336 --seed $SEED --device cuda --ids-file results/is1/picks/parts/ETTh1_T336_b1_part$P.txt
-```
-
-and for ILI the same with `--time=00:30:00` and:
-
+    P=$((SLURM_ARRAY_TASK_ID / 2)); SEED=$((4001 + SLURM_ARRAY_TASK_ID % 2)); python scripts/run_local.py --item PICK_IS1 --dataset ETTh1 --horizon 336 --seed $SEED --device cuda --ids-file results/is1/picks/parts/ETTh1_T336_b1_part$P.txt
     P=$((SLURM_ARRAY_TASK_ID / 2)); SEED=$((4001 + SLURM_ARRAY_TASK_ID % 2)); python scripts/run_local.py --item PICK_IS1 --dataset ILI --horizon 24 --seed $SEED --device cuda --ids-file results/is1/picks/parts/ILI_T24_b1_part$P.txt
 
-The preflight stops any task that is not on a 1g.5gb MIG slice of an A100-SXM4-40GB, and the analysis refuses a
-PICK_IS1 row from any other device. Records land in results/runs/PICK_IS1/<table>_T<h>_s<seed>/records; append them:
+(10 ETTh1 configs per part at E4b's p90 of 134 s, 40 ILI configs at 21 s, 1.5x: 40 and 30 minutes). The preflight stops a
+task that is not on an A100-SXM4-40GB MIG 1g.5gb slice; the analysis refuses a PICK_IS1 row from any other device.
+
+## 3. Back on the owner's checkout
+
+Copy results/is1/search/, results/is1/picks/, results/is1/jobs/ and results/runs/PICK_IS1/ from the cluster (adapters
+stay on scratch), then:
 
     python scripts/collect_runs.py --no-download --profile zaratan --source zaratan:PICK_IS1 --item PICK_IS1 --dataset ETTh1 --horizon 336 --seed 4001
-
-(and seed 4002, and ILI with horizon 24). Keep the checkpoints for gate G2.
-
-## 6. Analysis and gates
-
+    # and seed 4002, and ILI with --horizon 24
     python scripts/is1_analysis.py analyze
     python scripts/is1_gates.py
 
-`scripts/gates.py --item IS1` is not the gate for IS1: it is pinned, knows neither LQ nor the union of two pick items, and
-would pass G4 and G5 vacuously. scripts/is1_gates.py applies G1 to G6 to IS1.
+`scripts/gates.py --item IS1` is not IS1's gate (it is pinned, knows neither LQ nor the union of two pick items, and would
+pass G4 and G5 vacuously); scripts/is1_gates.py applies G1 to G6 to IS1.
 
-## SU (E4b's unit costs; docs/is1_registration.json)
+## SU against the 1,000 SU budget (E4b's unit costs; docs/is1_registration.json "su_plan")
 
-| block | policies and deployments | prompted (copies) | picks at most | total |
-|---|---|---|---|---|
-| IS ETTh1 | 152.2 | 28.0 | 38.6 | 218.8 |
-| MEM ETTh1 | 152.2 | 0.0 | 12.9 | 165.1 |
-| IS ILI | 152.2 | 28.0 | 8.4 | 188.6 |
-| MEM ILI | 152.2 | 0.0 | 2.8 | 155.0 |
+| block | projected SU (GPU and picks) |
+|---|---|
+| IS ETTh1 | 110.4 |
+| MEM ETTh1 | 199.9 |
+| IS ILI | 80.2 |
+| MEM ILI | 100.8 |
+| smoke | 3.5 |
+| all | 494.8 (A100 415.7, picks at most 75.6) |
 
-| login | search seeds | R1 (all blocks) | R2 at 578 SU left |
-|---|---|---|---|
-| diya | 0 to 6 | 236.2 | 119.8 |
-| soumitra | 7 to 13 | 236.2 | 119.8 |
-| anirudh | 14 to 19 | 265.6 | 154.7 |
-| all | 0 to 19 | 738.0 | 394.3 |
+Headroom 505.2 SU. A seed whose adoption fails costs about 5.4 SU more.
 
-R2 at 578 SU left runs IS ETTh1 and MEM ETTh1 (the family) and stops before IS ILI, which would take the projection past
-85% of 578 (491 SU). Picks run on Anirudh's login, so its share includes every pick.
+## For Soumitra
+
+Hi Soumitra, IS1 runs entirely from your login, billing msai635-class. Only these steps are yours:
+
+1. Run `sbalance` and `sacctmgr show assoc user=$USER format=Account,User,Partition,QOS -p` and send us both outputs. If
+   msai635-class is not there, stop: Diya's login runs IS1 instead.
+2. Wait for Diya's merge of the registration, then check out that commit on scratch, unpack the environment tarball, set
+   up the offline Qwen cache, copy data/trainval/ read-only, create logs/, and write the setup file of section 1 (with
+   E4B_ADAPTERS pointing at the folder Diya shares).
+3. `export IS1_SETUP=<your setup file>`, run the two preflight commands and `bash docs/is1_sbatch/soumitra/00_adopt.sh`,
+   and send us results/is1/adopted.json (we commit it before you submit anything).
+4. `sbatch docs/is1_sbatch/soumitra/01_smoke.sbatch` and send us the end of its log ("smoke PASS").
+5. For each block in order, run the `budget` line and its `sbatch` line from section 2, and after each job the two
+   `sacct` lines.
+6. When every block has finished, run collect, parts and the two pick arrays (section 2), then send us results/is1/ and
+   results/runs/PICK_IS1/ (not the adapters).

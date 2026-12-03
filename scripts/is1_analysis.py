@@ -11,7 +11,9 @@
     analyze   the registered family and the descriptive rows: results/is1/analysis.json, results/is1/claims.json,
               results/is1/summary.md, results/is1/search/<setting>/budget.json (real-table runs, gate G5's format)
     smoke     the smoke check on one login's smoke folder (no error, invalid 0, on-policy mean gap at most 0.05)
-    launch    the sbatch scripts of docs/IS1_launch.md, per login and block
+    launch    the ready-to-submit files for each registered login (adopt, smoke, the blocks in order, picks);
+              --write-sbatch writes them (committed under docs/is1_sbatch/)
+    budget    the stop rule: measured spend (results/is1/jobs/*.sacct) plus the next block's projection within 1,000 SU
 
 Seeds, arms, endpoints, tests and the family come only from docs/is1_registration.json. collect and analyze refuse an
 interim look: every registered IS1 run must exist or have failed, unless the registered deadline has passed.
@@ -376,6 +378,7 @@ def recency_values(data: Data, d: str, seeds: list[int]) -> tuple[dict[int, floa
     training = {r["job"]["run_name"]: r for p in sorted((OUT / "search" / f"{d}_T{HORIZON[d]}").rglob("training.jsonl"))
                 for r in (json.loads(x) for x in p.read_text().splitlines() if x.strip())} \
         if (OUT / "search").exists() else {}
+    training.update(adopted_records()[1])
     held, twin = data.runs(d, method + "_heldout"), data.runs(d, method + "_heldtwin")
     a, b = {}, {}
     for s in seeds:
@@ -444,35 +447,63 @@ def _jsonl(base: Path, name: str) -> list[dict]:
         if base.exists() else []
 
 
+def adopted_records() -> tuple[dict[str, Any] | None, dict[str, dict]]:
+    """results/is1/adopted.json and, per adopted IS1 run name, E4b's training record (its registered file and line)."""
+    path = OUT / "adopted.json"
+    if not path.exists():
+        return None, {}
+    adopted = json.loads(path.read_text())
+    records = {}
+    for e in adopted["entries"]:
+        if e["status"] == "adopted":
+            line = (ROOT / e["e4b_record"]["file"]).read_text().splitlines()[e["e4b_record"]["line"] - 1]
+            if hashlib.sha256(line.encode()).hexdigest() != e["e4b_record"]["sha256"]:
+                raise SystemExit(f"{e['e4b_record']['file']} line {e['e4b_record']['line']} changed since adoption")
+            records[e["is1_run_name"]] = json.loads(line)
+    return adopted, records
+
+
 def provenance(data: Data, d: str) -> dict[str, Any]:
-    """Every IS1 record names a registered login (env.backend), a host and a Slurm job id, and its seed lies in that
-    login's shard; copies.jsonl hashes match the registered copies; every deployment has its training record."""
+    """Every IS1 record names the running login (run_by, env.backend), a host and a Slurm job id; copies.jsonl hashes
+    match the registered copies; every deployment has its training record (IS1's or an adopted E4b one)."""
     reg, base = data.reg, OUT / "search" / f"{d}_T{HORIZON[d]}"
     login_of = {v: k for k, v in reg["accounts"].items()}
     training = _jsonl(base, "training.jsonl")
-    trained = {r["job"]["run_name"] for r in training}
+    adopted, adopted_recs = adopted_records()
+    trained = {r["job"]["run_name"] for r in training} | set(adopted_recs)
     problems, accounts = [], defaultdict(set)
+    starts = [x["time"] for x in _jsonl(OUT / "search", "starts.jsonl")]
+    if starts and adopted is None:
+        problems.append("IS1 jobs started but results/is1/adopted.json is missing")
+    elif starts and adopted and datetime.fromisoformat(adopted["time"]).timestamp() >= min(starts):
+        problems.append("results/is1/adopted.json was written after the first IS1 job started")
+    if adopted is not None:
+        committed = hashlib.sha256((OUT / "adopted.json").read_bytes()).hexdigest()
+        for path in sorted(base.rglob("adopted.sha256")) if base.exists() else []:
+            if path.read_text().strip() != committed:
+                problems.append(f"{path.parent.name}: launched with an adopted.json other than the committed one")
     seen = {"gpu": set(), "git_hash": set(), "versions": set()}
 
-    def check(name: str, seed: int, record: dict) -> None:
+    def check(name: str, seed: int, record: dict, method: str) -> None:
         env = record.get("env") or {}
         login = login_of.get(env.get("backend"))
         if login is None or not env.get("host") or not env.get("slurm_job_id"):
             problems.append(f"{name}: no registered login, host or Slurm job id")
-        elif not reg["shards"][login][0] <= seed <= reg["shards"][login][1]:
-            problems.append(f"{name}: seed {seed} outside {login}'s shard {reg['shards'][login]}")
+        elif login != reg["run_by"]:
+            problems.append(f"{name}: run from {login}'s login, registered {reg['run_by']}'s")
         accounts[name.split(":")[0]].add(login)
         seen["gpu"].add(env.get("gpu_name"))
         seen["git_hash"].add(env.get("git_hash"))
         seen["versions"].add(json.dumps(env.get("versions"), sort_keys=True))
 
     for r in training:
-        check(r["job"]["run_name"], int(r["job"]["seed"]) - is1_plans.POLICY_SEED_BASE, r)
+        arm = r["job"]["run_name"].split("_")[1]
+        check(r["job"]["run_name"], int(r["job"]["seed"]) - is1_plans.POLICY_SEED_BASE, r, is1_registry.is1_method(arm, d))
     for method, arm in reg["tables"][d]["arms"].items():
         if arm["kind"] != "is1":
             continue
         for s, run in data.runs(d, method).items():
-            check(f"{method}:{s}", s, run)
+            check(f"{method}:{s}", s, run, method)
             if arm["arm"] != "prompted" and is1_plans.run_name(arm["arm"], d, s) not in trained:
                 problems.append(f"{method}:{s}: deployed without a training record")
     for entry in _jsonl(base, "copies.jsonl"):
@@ -489,7 +520,10 @@ def provenance(data: Data, d: str) -> dict[str, Any]:
 
 
 def training_summary(d: str) -> dict[str, Any]:
+    """Training health per arm: IS1's own trainings and the adopted E4b policies (their E4b training records)."""
+    adopted = adopted_records()[1]
     records = _jsonl(OUT / "search" / f"{d}_T{HORIZON[d]}", "training.jsonl")
+    records += [{**r, "job": {**r["job"], "run_name": name}} for name, r in adopted.items() if f"_{d}_seed" in name]
     out = {}
     for arm in is1_plans.ARMS:
         recs = [r for r in records if r["job"]["run_name"].startswith(f"is1_{arm}_{d}_seed")]
@@ -497,7 +531,7 @@ def training_summary(d: str) -> dict[str, Any]:
         if not recs:
             continue
         swapped = [r["log"][-1]["relabelling"]["instance_norm"].get("False") == "True" for r in recs if r["log"]]
-        out[arm] = {"policies": len(recs), "updates_per_policy": float(np.mean([len(r["log"]) for r in recs])),
+        out[arm] = {"policies": len(recs), "adopted_from_e4b": sum(r["job"]["run_name"] in adopted for r in recs), "updates_per_policy": float(np.mean([len(r["log"]) for r in recs])),
                     "episodes_per_policy": float(np.mean([r["episodes"] for r in recs])),
                     "training_epochs_per_policy": float(np.mean([r["training_epochs"] for r in recs])),
                     "invalid": int(sum(s.get("invalid", 0) for s in logs)),
@@ -535,6 +569,8 @@ def collect(now: datetime | None = None, table_only: str | None = None) -> int:
             if arm["kind"] == "is1" and arm["arm"] != "prompted" and (arm["arm"] == "league2" or arm["copy"] == "real"):
                 for s, run in data.runs(d, method).items():
                     wanted |= set(data.picks(run, d, arm["copy"]))
+        for run in data.runs(d, "random").values():  # the MEM comparator (seeds beyond E4b's 0 to 19 lack rows)
+            wanted |= set(data.picks(run, d, "real"))
         folder = OUT / "picks"
         folder.mkdir(parents=True, exist_ok=True)
         name = f"{d}_T{HORIZON[d]}"
@@ -579,9 +615,10 @@ def analyze(now: datetime | None = None) -> int:
     lacking = []
     for claim in [c for c in reg["claims"] if c["endpoint"].startswith("fresh")]:
         d = claim["table"]
-        for s, run in data.runs(d, claim["method"]).items():
-            if data.fresh_value(run, d, "real", fresh[d]) is None:
-                lacking.append(f"{d} {claim['method']} seed {s}")
+        for name in (claim["method"], claim["baseline"]):
+            for s, run in data.runs(d, name).items():
+                if data.fresh_value(run, d, "real", fresh[d]) is None:
+                    lacking.append(f"{d} {name} seed {s}")
     if lacking and (now or datetime.now(timezone.utc)) < is1_registry.deadline(reg):
         raise SystemExit(f"analyze refused: {len(lacking)} registered MEM runs have picks without fresh seeds (first: "
                          f"{lacking[0]}); train them or wait until {reg['deadline']}")
@@ -679,9 +716,12 @@ def power(sims: int = 1000, n_perm: int = 4000) -> int:
     alpha = 0.05 / reg["families"][is1_registry.FAMILY]
     out: dict[str, Any] = {"alpha_first_holm_level": alpha, "target_power": 0.8, "tables": {},
                            "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
-    sim = e4b.simulated_power(20, alpha, np.round(np.arange(0.3, 1.31, 0.05), 2), sims, n_perm, seed=20)
-    detect_sim = e4b.detectable(np.round(np.arange(0.3, 1.31, 0.05), 2), sim)
-    out["paired_signflip_n20"] = {"simulated_detectable_sd_diff": detect_sim, "sims": sims, "sign_flips": n_perm}
+    effects = np.round(np.arange(0.3, 1.31, 0.05), 2)
+    mem_n = {c["table"]: len(c["seeds"]) for c in reg["claims"] + reg["descriptive"] if c.get("role") == "MEM"}
+    detect_sim = {}
+    for n in sorted(set(mem_n.values())):
+        detect_sim[n] = e4b.detectable(effects, e4b.simulated_power(n, alpha, effects, sims, n_perm, seed=n))
+        out[f"paired_signflip_n{n}"] = {"simulated_detectable_sd_diff": detect_sim[n], "sims": sims, "sign_flips": n_perm}
     rows = []
     for d in HORIZON:
         other, sigma = is1_registry.OTHER[d], data.sigma[d]
@@ -714,31 +754,31 @@ def power(sims: int = 1000, n_perm: int = 4000) -> int:
             entry["fresh_pairs_vs_random"][name] = {"n": len(diffs), "mean_sd": float(diffs.mean()),
                                                     "pair_sd": float(diffs.std(ddof=1))}
         # Registered inputs: IS predicted at half of RE's LQ50 gap (TPE's is the ceiling); its SD unmeasured, proxied
-        # by league2_from_<other>'s LQ50 SD on this table; MEM predicted at minus AB7's sensitivity X with a stated,
-        # unmeasured pair SD of 1.0 (the measured transfer analogues are listed beside it).
+        # by league2_from_<other>'s LQ50 SD on this table. MEM predicted at minus AB7's sensitivity X, with the pair SD
+        # of E4b's closest measured analogue (grpo_norelabel2_from_<other> minus random, fresh-seed, 10 pairs) and the
+        # registered number of pairs (30 on ETTh1, 20 on ILI); the stated 1.0 is listed beside it.
         ab7 = json.loads((ROOT / "results" / "ablations" / "AB7-headroom.json").read_text())
         x_sens = ab7["tables"][f"{d}_T{HORIZON[d]}"]["x"]["sensitivity"]["mean_25_50"]["sd_units"]["x"]
         s_is = entry["lq"][f"grpo_league2_from_{other}"]["lq50"]["sd"]
         se_is = math.sqrt(s_is ** 2 / 20 + replay["sd"] ** 2 / replay["n"])
         predicted_is, predicted_mem = 0.5 * gaps["re"], -x_sens
-        analogue = entry["fresh_pairs_vs_random"][f"grpo_norelabel2_from_{other}"]["pair_sd"]
+        analogue, n = entry["fresh_pairs_vs_random"][f"grpo_norelabel2_from_{other}"]["pair_sd"], mem_n[d]
         for role, predicted, se, basis in (
                 ("IS", predicted_is, se_is, f"two-sample: IS SD {s_is:.3f} (proxy: grpo_league2_from_{other}, "
                                             f"unmeasured for IS), replay SD {replay['sd']:.3f}, n 20 and 500"),
-                ("MEM", predicted_mem, 1.0 / math.sqrt(20), "paired sign-flip: stated pair SD 1.0 (unmeasured for a "
-                                                             "trained arm), n 20")):
+                ("MEM", predicted_mem, analogue / math.sqrt(n), f"paired sign-flip: pair SD {analogue:.3f} (E4b's "
+                                                                f"grpo_norelabel2_from_{other} minus random, 10 pairs), n {n}")):
             detect_normal = normal_detectable(se, alpha)
-            detect = detect_normal if role == "IS" else detect_sim * 1.0
+            detect = detect_normal if role == "IS" else detect_sim[n] * analogue
             row = {"table": d, "role": role, "predicted_sd": predicted, "basis": basis, "se": se,
                    "detectable_normal": detect_normal, "detectable_registered_test": detect,
                    "power_at_predicted": normal_power(predicted, se, alpha),
                    "power_at_half": normal_power(predicted / 2, se, alpha),
                    "passes_rule_2": bool(detect <= abs(predicted))}
             if role == "MEM":
-                row["sensitivity_measured_analogue"] = {
-                    "pair_sd": analogue, "source": f"grpo_norelabel2_from_{other} minus random, fresh-seed, E4b (n 10)",
-                    "detectable": detect_sim * analogue, "power_at_predicted": normal_power(predicted, analogue / math.sqrt(20), alpha),
-                    "passes_rule_2": bool(detect_sim * analogue <= abs(predicted))}
+                row.update({"n": n, "pair_sd": analogue, "detectable_simulated_sd_diff": detect_sim[n]})
+                row["sensitivity_stated_pair_sd_1"] = {"detectable": detect_sim[n] * 1.0,
+                                                       "power_at_predicted": normal_power(predicted, 1 / math.sqrt(n), alpha)}
             rows.append(row)
         entry["ab7_sensitivity_x"] = x_sens
         out["tables"][d] = entry
@@ -750,19 +790,17 @@ def power(sims: int = 1000, n_perm: int = 4000) -> int:
                         "MEM": {r["table"]: round(r["predicted_sd"], 3) for r in rows if r["role"] == "MEM"}}
     units = su_units()
     out["su_units_measured"] = units
-    out["su_registered"] = {"blocks": reg["blocks"], "total_with_smokes": reg["su_total_with_smokes"],
-                            "R2_at_578": {"remaining": 578.0, "ceiling": is1_registry.CEILING * 578.0,
-                                          "blocks": is1_registry.launched(578.0, "R2")}}
+    out["su_registered"] = {"blocks": reg["blocks"], "su_plan": reg["su_plan"], "budget": reg["budget"]}
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "power.json").write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
     print("| table | row | predicted (SD) | detectable | power at predicted | at half | rule 2 |")
     for r in rows:
         print(f"| {r['table']} | {r['role']} | {r['predicted_sd']:+.3f} | {r['detectable_registered_test']:.3f} | "
               f"{r['power_at_predicted']:.2f} | {r['power_at_half']:.2f} | {'passes' if r['passes_rule_2'] else 'fails'} |")
-        if "sensitivity_measured_analogue" in r:
-            m = r["sensitivity_measured_analogue"]
-            print(f"|   (measured analogue pair SD {m['pair_sd']:.2f}) | | | {m['detectable']:.3f} | {m['power_at_predicted']:.2f} | | "
-                  f"{'passes' if m['passes_rule_2'] else 'fails'} |")
+        if "sensitivity_stated_pair_sd_1" in r:
+            m = r["sensitivity_stated_pair_sd_1"]
+            print(f"|   (n {r['n']}, pair SD {r['pair_sd']:.3f}; with a stated pair SD 1.0: detectable {m['detectable']:.3f}, "
+                  f"power {m['power_at_predicted']:.2f}) |")
     print("demoted:", out["demoted"], "units:", units and {k: units[k] for k in ("policy", "smoke", "pick_training")})
     return 0
 
@@ -806,45 +844,49 @@ def smoke(path: Path) -> int:
     return 0 if not problems else 1
 
 
-SBATCH_A100 = """#!/bin/bash
-#SBATCH --account=msai635-class
+HEADER = """#!/bin/bash
+#SBATCH --account={account}
 #SBATCH --partition=gpu
-#SBATCH --gres=gpu:a100:1
+#SBATCH --gres={gres}
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task={cpus}
+#SBATCH --mem={mem}
 #SBATCH --time={time}
-#SBATCH --array={array}
-#SBATCH --job-name=is1-{name}
-#SBATCH --output=logs/%x_%A_%a.out
+{array}#SBATCH --job-name=is1-{name}
+#SBATCH --output=logs/{output}
+# Generated by scripts/is1_analysis.py launch --write-sbatch from docs/is1_registration.json; do not edit by hand.
+# Needs only $IS1_SETUP (docs/IS1_launch.md section 1). Submit from the checkout: sbatch <this file>
 set -euo pipefail
-source "$IS1_SETUP"   # cd to the clean checkout, activate the environment, offline Qwen cache (docs/IS1_launch.md)
-python scripts/is1_preflight.py --out "logs/preflight_${{SLURM_ARRAY_JOB_ID}}_${{SLURM_ARRAY_TASK_ID}}.json"
-{command}"""
+source "$IS1_SETUP"
+"""
+A100 = {"gres": "gpu:a100:1", "cpus": 16, "mem": "64G"}
+MIG = {"gres": "gpu:a100_1g.5gb:1", "cpus": 4, "mem": "16G"}
+PREFLIGHT = 'python scripts/is1_preflight.py{picks} --out "logs/preflight_${{SLURM_JOB_ID}}.json"'
+PICK_TIME = {"ETTh1": "00:40:00", "ILI": "00:30:00"}  # E4b's p90 per training (134 s, 21 s) x parts of 10 and 40, x 1.5
 
 
-def launch_blocks(reg: dict) -> list[dict[str, Any]]:
-    """Per login and launched block: the sbatch array and the command of array task $SLURM_ARRAY_TASK_ID."""
+def launch_blocks(reg: dict, login: str | None = None) -> list[dict[str, Any]]:
+    """Per block, on ``login`` (default: the running login), the array of two-seed tasks and the command of array task
+    $SLURM_ARRAY_TASK_ID."""
+    login = login or reg["run_by"]
     out = []
-    for block in reg["blocks"]:
-        if block["block"] not in reg["launched_blocks"]:
-            continue
-        for login, (first, last) in reg["shards"].items():
-            n = math.ceil((last - first + 1) / 2)
-            backend = reg["accounts"][login]
-            tag = block["block"].replace(" ", "-")
-            command = (f"S=$(({first} + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > {last} ? {last} : S + 1)); "
-                       f"python scripts/is1_run.py run --table {block['table']} --seeds $S-$E --arms {block['arm']}"
-                       f"{' --prompted' if block['prompted'] else ''} --backend {backend} --per-gpu 2 --root results/is1 "
-                       f"--adapters \"$IS1_ADAPTERS\" --preflight \"logs/preflight_${{SLURM_ARRAY_JOB_ID}}_${{SLURM_ARRAY_TASK_ID}}.json\"")
-            task_su = 2 * is1_registry.SU["policy"] + 2 * 2 * is1_registry.SU["deployment"] + \
-                (2 * 2 * is1_registry.SU["prompted"] if block["prompted"] else 0)
-            minutes = max(45, 5 * math.ceil(1.5 * task_su / 48 * 60 / 5))  # 1.5 x projection, at least 45 min
-            out.append({"login": login, "block": block["block"], "table": block["table"], "array": f"0-{n - 1}",
-                        "seeds": [first, last], "time": f"{minutes // 60:02d}:{minutes % 60:02d}:00", "command": command,
-                        "sbatch": SBATCH_A100.format(time=f"{minutes // 60:02d}:{minutes % 60:02d}:00", array=f"0-{n - 1}",
-                                                     name=f"{tag}-{login}", command=command)})
+    for index, block in enumerate(reg["blocks"]):
+        first, last = block["seeds"]
+        n = math.ceil((last - first + 1) / 2)
+        command = (f"S=$(({first} + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > {last} ? {last} : S + 1)); "
+                   f"python scripts/is1_run.py run --table {block['table']} --seeds $S-$E --arms {block['arm']}"
+                   f"{' --prompted' if block['prompted'] else ''} --backend {reg['accounts'][login]} --per-gpu 2 "
+                   f"--root results/is1 --adapters \"$IS1_ADAPTERS\" --preflight \"logs/preflight_${{SLURM_JOB_ID}}.json\"")
+        task_su = max(is1_registry.seed_su(block, s) for s in range(first, last + 1)) * 2
+        minutes = max(45, 5 * math.ceil(1.5 * task_su / 48 * 60 / 5))  # 1.5 x projection, at least 45 min
+        time = f"{minutes // 60:02d}:{minutes % 60:02d}:00"
+        tag = block["block"].replace(" ", "-")
+        body = HEADER.format(**A100, account=reg["slurm_account"], time=time, array=f"#SBATCH --array=0-{n - 1}\n",
+                             name=f"{tag}-{login}", output="%x_%A_%a.out")
+        out.append({"login": login, "block": block["block"], "table": block["table"], "array": f"0-{n - 1}",
+                    "seeds": [first, last], "time": time, "command": command, "file": f"{index + 2:02d}_{tag}.sbatch",
+                    "sbatch": body + PREFLIGHT.format(picks="") + "\n" + command + "\n"})
     return out
 
 
@@ -853,24 +895,94 @@ def smoke_command(login: str, reg: dict) -> str:
             f"--root results/is1 --adapters \"$IS1_ADAPTERS\"")
 
 
-def launch() -> int:
+def sbatch_files(reg: dict) -> dict[str, str]:
+    """Every ready-to-submit file, by relative path <login>/<NN>_<step>, for each registered login (Soumitra's is the
+    running one by default, Diya's the alternative): the adoption script, the smoke, the blocks in order, the picks."""
+    files = {}
+    for login in reg["accounts"]:
+        files[f"{login}/00_adopt.sh"] = (
+            "#!/bin/bash\n# Generated by scripts/is1_analysis.py launch --write-sbatch; run on the login node, not with sbatch.\n"
+            "# Needs only $IS1_SETUP, which sets E4B_ADAPTERS (E4b's adapters: Diya's scratch or her group-readable copy)\n"
+            "# and IS1_ADAPTERS. record reads E4b's training records from this checkout; expose copies to $IS1_ADAPTERS.\n"
+            "set -euo pipefail\nsource \"$IS1_SETUP\"\n"
+            "python scripts/is1_adopt.py record --from \"$E4B_ADAPTERS\"\n"
+            f"python scripts/is1_adopt.py expose --from \"$E4B_ADAPTERS\" --login {login} --adapters \"$IS1_ADAPTERS\"\n"
+            "echo \"Now commit results/is1/adopted.json, then submit the jobs.\"\n")
+        files[f"{login}/01_smoke.sbatch"] = (HEADER.format(**A100, account=reg["slurm_account"], time="00:30:00", array="",
+                                                           name=f"smoke-{login}", output="%x_%j.out")
+                                             + PREFLIGHT.format(picks="") + "\n" + smoke_command(login, reg) + "\n"
+                                             + "python scripts/is1_analysis.py smoke --path results/is1/smoke/ETTh1_T336\n")
+        for block in launch_blocks(reg, login):
+            files[f"{login}/{block['file']}"] = block["sbatch"]
+        for number, table in ((6, "ETTh1"), (7, "ILI")):
+            files[f"{login}/{number:02d}_picks-{table}.sbatch"] = (
+                HEADER.format(**MIG, account=reg["slurm_account"], time=PICK_TIME[table], array="", name=f"picks-{table}",
+                              output="%x_%A_%a.out")
+                .replace("Submit from the checkout: sbatch <this file>",
+                         "Submit from the checkout: sbatch --array=0-<2 x parts - 1>%10 <this file> (parts: is1_analysis.py parts)")
+                + PREFLIGHT.format(picks=" --picks") + "\n" + pick_command(table, 1) + "\n")
+    return files
+
+
+def sacct_su(text: str) -> float:
+    """SU of the job allocations in one `sacct -j <id> --format=JobID,Account,User,Elapsed,AllocTRES,State -P` dump:
+    elapsed hours times the billing value, job steps (JobID with a dot) left out."""
+    lines = [x.split("|") for x in text.splitlines() if x.strip()]
+    header, total = lines[0], 0.0
+    for row in lines[1:]:
+        entry = dict(zip(header, row))
+        if "." in entry["JobID"]:
+            continue
+        days, _, clock = entry["Elapsed"].rpartition("-")
+        h, m, sec = (int(x) for x in clock.split(":"))
+        hours = (int(days) if days else 0) * 24 + h + m / 60 + sec / 3600
+        billing = next((float(t.split("=")[1]) for t in entry["AllocTRES"].split(",") if t.startswith("billing=")), 0.0)
+        total += hours * billing
+    return total
+
+
+def budget(next_block: str | None = None, jobs: Path | None = None) -> int:
+    """The stop rule: the measured spend of every IS1 job so far (results/is1/jobs/*.sacct) plus the next block's
+    projection must stay within the registered budget."""
     reg = registration()
-    for login in reg["shards"]:
-        print(f"## {login}: smoke\n{smoke_command(login, reg)}\n")
-    for block in launch_blocks(reg):
-        print(f"## {block['login']}: {block['block']}, seeds {block['seeds'][0]}-{block['seeds'][1]}, array {block['array']}, "
-              f"time {block['time']}\n{block['sbatch']}\n")
+    folder = jobs or OUT / "jobs"
+    spent = sum(sacct_su(p.read_text()) for p in sorted(folder.glob("*.sacct"))) if folder.exists() else 0.0
+    projection = reg["su_plan"]["per_block"].get(next_block, 0.0) if next_block else 0.0
+    ok = spent + projection <= reg["budget"]["su"]
+    print(f"measured {spent:.1f} SU; next block {next_block or '-'} projected {projection:.1f}; budget {reg['budget']['su']:.0f}: "
+          + ("submit" if ok else "STOP: do not submit"))
+    return 0 if ok else 1
+
+
+def launch(write_sbatch: str | None = None) -> int:
+    reg = registration()
+    files = sbatch_files(reg)
+    if write_sbatch:
+        for name, text in files.items():
+            path = Path(write_sbatch) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        print(f"{len(files)} files under {write_sbatch}")
+        return 0
+    for name, text in files.items():
+        print(f"## {name}\n{text}")
     return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("power", "status", "collect", "parts", "analyze", "smoke", "launch"))
+    parser.add_argument("command", choices=("power", "status", "collect", "parts", "analyze", "smoke", "launch", "budget"))
     parser.add_argument("--table", choices=sorted(HORIZON), help="collect: one table; parts: the table")
     parser.add_argument("--batch", type=int)
     parser.add_argument("--parts", type=int)
     parser.add_argument("--path", help="smoke: the smoke folder")
+    parser.add_argument("--write-sbatch", help="launch: write the ready-to-submit files under this folder")
+    parser.add_argument("--next", help="budget: the block about to be submitted, e.g. \"MEM ILI\"")
     args = parser.parse_args()
+    if args.command == "budget":
+        return budget(args.next)
+    if args.command == "launch":
+        return launch(args.write_sbatch)
     if args.command == "collect":
         return collect(table_only=args.table)
     if args.command == "parts":

@@ -1,0 +1,16 @@
+IS1 allocation reading, 4 Dec 2026 (docs/prereg_IS1.md section 9).
+
+Values relayed to the registration from Anirudh's `sbalance` on 4 Dec (user names omitted; the raw output is to be
+pasted below this note by Anirudh, and the running login's own `sbalance` output appended before its first job):
+
+  msai635-class   limit 49.75 kSU   used 26.62 kSU (53.5%)   unused 23.13 kSU   class-wide shared allocation
+  msml612-class   limit 15.05 kSU   unused 0 (exhausted)
+
+Consequences registered: every IS1 job bills msai635-class from one login (run_by: Soumitra's by default, Diya's as the
+alternative); nothing runs from Anirudh's login (he may not charge msai635-class and his msml612-class balance is 0).
+The 1,400 SU figure used for E4b was the run manager's internal budget, not the allocation. IS1's own budget is 1,000
+SU, enforced by `python scripts/is1_analysis.py budget --next "<block>"` before each block.
+
+--- raw sbalance output (Anirudh's login, 4 Dec) ---
+
+--- raw sbalance output (running login, before its first IS1 job) ---

@@ -1,14 +1,14 @@
-"""IS1's registered arms, endpoints, tests, descriptive rows, SU blocks and shards (docs/prereg_IS1.md).
+"""IS1's registered arms, endpoints, tests, descriptive rows, adoption, running login and SU budget (docs/prereg_IS1.md).
 
-The committed file docs/is1_registration.json is the registration that scripts/is1_analysis.py and scripts/is1_gates.py
-read; ``build()`` writes the same content and a test checks that the two agree. Planning numbers (predicted effects,
-SU unit costs) are fixed here from records that existed on 3 Dec; ``scripts/is1_analysis.py power`` recomputes them
-into results/is1/power.json and a test checks that the two agree.
+The committed file docs/is1_registration.json is the registration that scripts/is1_analysis.py, scripts/is1_adopt.py
+and scripts/is1_gates.py read; ``build()`` writes the same content and a test checks that the two agree. Planning
+numbers (predicted effects, pair SDs, SU unit costs) are fixed here from records that existed on 3 Dec;
+``scripts/is1_analysis.py power`` recomputes them into results/is1/power.json and a test checks that the two agree.
 
-The only change allowed after registration is the cap reading, written in docs/is1_cap.json from the sshare and
-sacctmgr output (committed beside it) before the first record exists under results/is1/search/. Under the shared-pool
-reading (R2) the blocks run in the registered priority order while the projected SU stays at most 85% of the SU left;
-a block that does not run has no registered seeds, and a test of it is emitted as not run at p 1 (the family stays 2).
+Every IS1 job (adoption copies, smoke, the four blocks, the picks) runs from one login. "run_by" in
+docs/is1_registration.json is the one field that may be edited by hand: "soumitra" (the default) or "diya" (the registered
+alternative). ``build()`` reads it back, so the edit needs nothing else in the registration; it is fixed before the first
+IS1 job, and the analysis checks every record's login against it.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 PATH = ROOT / "docs" / "is1_registration.json"
-CAP = ROOT / "docs" / "is1_cap.json"
 OUT = "results/is1"
 SEARCH = ROOT / OUT / "search"
 TABLES = {"ETTh1": 336, "ILI": 24}  # ETTh1 first: it carries the family
@@ -32,15 +31,24 @@ PICK_ITEM = "PICK_IS1"
 PICK_ITEMS = ("PICK_E4B", "PICK_IS1")  # fresh values: the union, PICK_E4B first for a (config, seed) in both
 PICK_DEVICE = {"device": "cuda", "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb"}
 DEADLINE = "2026-12-07T23:59:00-05:00"
-ACCOUNTS = {"diya": "zaratan:diya", "soumitra": "zaratan:soumitra", "anirudh": "zaratan:anirudh"}
-SHARDS = {"diya": [0, 6], "soumitra": [7, 13], "anirudh": [14, 19]}  # by search seed, never by arm
-PICKS_LOGIN = "anirudh"
-CEILING = 0.85  # R2: blocks run while the projected SU is at most 85% of the SU left
+ACCOUNTS = {"soumitra": "zaratan:soumitra", "diya": "zaratan:diya"}  # the registered logins (nothing runs from Anirudh's)
+# The running login bills msai635-class, a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU,
+# unused 23.13 kSU; docs/is1_sbalance_2026-12-04.txt; Soumitra's own sbalance confirms his membership before his first
+# job). IS1's own budget is BUDGET_SU: no new block is submitted if the measured spend (sacct) plus that block's
+# projection would exceed it.
+SLURM_ACCOUNT = "msai635-class"
+BUDGET_SU = 1000.0
+RUN_BY = "soumitra"  # the default running login; "diya" is the registered alternative
+# E4b's launch commit: every adopted policy's training record carries it.
+E4B_COMMIT = "e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2"
 # Unit costs from E4b's verified job records (scripts/is1_analysis.py power recomputes them): SU per policy is the job
 # average over E4b's 120 policies (its deployment and the prompted searches of those tasks included); an extra
 # deployment (90 s + 20 s) / 2 at 48 SU per A100-hour; a prompted search as registered for E4b; a pick training per
 # table from E4b's two MIG pick jobs; a smoke per table from E4b's smoke job.
 SU = {"policy": 6.15, "deployment": 0.73, "prompted": 0.7, "pick_training": {"ETTh1": 0.161, "ILI": 0.035}, "smoke": 3.49}
+# Pair SD of MEM against random on the fresh-seed endpoint (pooled seed SD units): E4b's closest measured analogue,
+# grpo_norelabel2_from_<other> minus random on the same table, 10 pairs (results/is1/power.json recomputes it).
+MEM_PAIR_SD = {"ETTh1": 1.366, "ILI": 2.044}
 # Predicted effects in pooled seed SD units, fixed before any IS1 run (results/is1/power.json recomputes the inputs):
 # IS: half of RE's LQ50 gap over random search on that table (TPE's gap is the ceiling); MEM: minus AB7's sensitivity
 # headroom X (results/ablations/AB7-headroom.json, tables.<t>.x.sensitivity.mean_25_50.sd_units.x).
@@ -48,15 +56,37 @@ PREDICTED = {"IS": {"ETTh1": -0.709, "ILI": -0.378}, "MEM": {"ETTh1": -0.865, "I
 # Tests demoted to descriptive because their detectable difference exceeds the predicted effect (rule 2), from
 # results/is1/power.json with the registered inputs. None of the two family tests is demoted.
 DEMOTED: list[str] = []
-BLOCKS = ({"block": "IS ETTh1", "table": "ETTh1", "arm": "league2", "prompted": True},
-          {"block": "MEM ETTh1", "table": "ETTh1", "arm": "norelabel2", "prompted": False},
-          {"block": "IS ILI", "table": "ILI", "arm": "league2", "prompted": True},
-          {"block": "MEM ILI", "table": "ILI", "arm": "norelabel2", "prompted": False})
-APPROVAL = ("Cluster runs from three logins (Diya's, Soumitra's, Anirudh's): approved verbally by the owner in the team "
+# Blocks in submission order. "adopted": search seeds whose policy is E4b's, trained on this table at policy seed
+# 100 + s (adopted, not retrained; scripts/is1_adopt.py). Seeds run as array tasks of two seeds on the running login.
+BLOCKS = ({"block": "IS ETTh1", "table": "ETTh1", "arm": "league2", "prompted": True, "seeds": [0, 19], "adopted": [0, 19]},
+          {"block": "MEM ETTh1", "table": "ETTh1", "arm": "norelabel2", "prompted": False, "seeds": [0, 29], "adopted": [0, 9]},
+          {"block": "IS ILI", "table": "ILI", "arm": "league2", "prompted": True, "seeds": [0, 19], "adopted": [0, 19]},
+          {"block": "MEM ILI", "table": "ILI", "arm": "norelabel2", "prompted": False, "seeds": [0, 19], "adopted": [0, 9]})
+# The fresh-seed comparator: E3's random runs (seeds 0 to 29 exist), as many seeds as the MEM block on that table.
+RANDOM_SEEDS = {"ETTh1": 30, "ILI": 20}
+ADOPTION_RULE = ("IS and part of MEM reuse E4b's trained policies: E4b's grpo_league2_from_<other> and "
+                 "grpo_norelabel2_from_<other> policies were trained on table X at policy seed 100 + s, so deployed "
+                 "back on X they are in-sample policies. IS1 deploys them again on X and on held-out copies of X; this is "
+                 "a new deployment of existing registered artefacts, and their E4b deployments and records are "
+                 "untouched. Before any IS1 deployment, scripts/is1_adopt.py record checks each adapter against E4b's "
+                 "training record (run name, policy seed, table, arm, code, steps, episode budget, git hash "
+                 + E4B_COMMIT[:8] + ") and writes its sha256 and the record's file, line and sha256 to "
+                 "results/is1/adopted.json. An adapter that is missing, ambiguous or does not match is retrained by "
+                 "IS1's own path at the same policy seed (fixed before any data).")
+
+
+def block_seeds(block: dict[str, Any]) -> list[int]:
+    return list(range(block["seeds"][0], block["seeds"][1] + 1))
+
+
+def adopted_seeds(block: dict[str, Any]) -> list[int]:
+    return list(range(block["adopted"][0], block["adopted"][1] + 1))
+APPROVAL = ("IS1 cluster runs: approved verbally by the owner in the team "
             "meeting of 3 Dec 2026, recorded by Anirudh; the verbal note is a bridge. The record is the owner's written "
             "approval and her merge of the registration commit, both before the first IS1 job's Slurm start time "
-            "(checked: commit time against sacct Start). The sshare and sacctmgr output that decides R1 or R2 is "
-            "committed before the first run.")
+            "(checked: commit time against sacct Start). Every IS1 job runs from one login (run_by) billing "
+            "msai635-class; that login's sbalance output is saved before its first job. Nothing runs from Anirudh's "
+            "login (his sbalance of 4 Dec, docs/is1_sbalance_2026-12-04.txt).")
 ANTI_ARM = ("not built: the optional antithetic arm (grpo_league2anti_insample_ETTh1) was not built and tested before "
             "this registration, so IS1 has no antithetic arm")
 
@@ -66,45 +96,41 @@ def is1_method(arm: str, table: str, copy: str = "real") -> str:
     return base if copy == "real" else f"{base}_{copy}"
 
 
+def seed_su(block: dict[str, Any], seed: int) -> float:
+    """SU of one search seed of a block on the GPU: an adopted policy's three deployments, or a new policy (its first
+    deployment included) and two more; plus the untrained model on both copies in the IS blocks."""
+    if seed in adopted_seeds(block):
+        su = 3 * SU["deployment"]
+    else:
+        su = SU["policy"] + 2 * SU["deployment"]
+    return su + (2 * SU["prompted"] if block["prompted"] else 0.0)
+
+
 def block_su(block: dict[str, Any]) -> dict[str, float]:
-    """Projected SU of one block: policies, the two extra deployments per policy, prompted searches, picks at most."""
-    n, table = len(SEEDS), block["table"]
-    policies = n * SU["policy"] + n * 2 * SU["deployment"]
-    prompted = n * 2 * SU["prompted"] if block["prompted"] else 0.0
-    # Picks at most: MEM's real runs (the test); IS's real runs and both copies (descriptive incumbents).
-    runs = n * (3 if block["arm"] == "league2" else 1)
+    """Projected SU of one block: GPU work per seed, and picks at most (MEM's real runs and the random comparator's
+    seeds beyond E4b's 0 to 19 for the test; IS's real runs and both copies for the descriptive incumbents)."""
+    seeds, table = block_seeds(block), block["table"]
+    gpu = sum(seed_su(block, s) for s in seeds)
+    runs = len(seeds) * 3 if block["arm"] == "league2" else len(seeds) + max(0, RANDOM_SEEDS[table] - 20)
     picks = runs * 2 * 2 * SU["pick_training"][table]
-    return {"policies_and_deployments": policies, "prompted": prompted, "picks_at_most": picks,
-            "total": policies + prompted + picks}
+    return {"gpu": gpu, "picks_at_most": picks, "total": gpu + picks}
 
 
-def launched(remaining: float | None, reading: str) -> list[str]:
-    """R1 (each login its own cap) or a pending reading: every block. R2: the longest prefix of the priority order
-    whose projected SU, with one smoke per login, stays at most CEILING times the SU left."""
-    if reading != "R2":
-        return [b["block"] for b in BLOCKS]
-    total, out = len(ACCOUNTS) * SU["smoke"], []
-    for block in BLOCKS:
-        total += block_su(block)["total"]
-        if total > CEILING * float(remaining):
-            break
-        out.append(block["block"])
-    return out
+def su_plan() -> dict[str, Any]:
+    """Pre-launch SU sum on the running login: per block, one smoke, every pick, in all, and against the budget."""
+    per_block = {b["block"]: round(block_su(b)["total"], 1) for b in BLOCKS}
+    total = round(sum(block_su(b)["total"] for b in BLOCKS) + SU["smoke"], 1)
+    return {"per_block": per_block, "gpu": round(sum(block_su(b)["gpu"] for b in BLOCKS), 1),
+            "picks_at_most": round(sum(block_su(b)["picks_at_most"] for b in BLOCKS), 1), "smoke": SU["smoke"],
+            "total": total, "budget": BUDGET_SU, "headroom": round(BUDGET_SU - total, 1)}
 
 
-def su_plan(blocks: list[str]) -> dict[str, Any]:
-    """Pre-launch SU sum of the blocks that run: per block, per login (its share of the seeds, its smoke, and every
-    pick on the picks login) and in all."""
-    chosen = [b for b in BLOCKS if b["block"] in blocks]
-    per_login = {}
-    for login, (first, last) in SHARDS.items():
-        share = (last - first + 1) / len(SEEDS)
-        su = sum((block_su(b)["policies_and_deployments"] + block_su(b)["prompted"]) * share for b in chosen)
-        su += SU["smoke"] if chosen else 0.0
-        if login == PICKS_LOGIN:
-            su += sum(block_su(b)["picks_at_most"] for b in chosen)
-        per_login[login] = round(su, 1)
-    return {"blocks": blocks, "per_login": per_login, "total": round(sum(per_login.values()), 1)}
+def read_run_by(registered: Path = PATH) -> str:
+    """The running login: the committed registration's "run_by" (the one field edited by hand), else the default."""
+    run_by = json.loads(Path(registered).read_text()).get("run_by", RUN_BY) if Path(registered).exists() else RUN_BY
+    if run_by not in ACCOUNTS:
+        raise ValueError(f"run_by must be one of the registered logins {sorted(ACCOUNTS)}, not {run_by!r}")
+    return run_by
 
 
 def first_record(search: Path = SEARCH) -> tuple[bool, float | None]:
@@ -115,28 +141,6 @@ def first_record(search: Path = SEARCH) -> tuple[bool, float | None]:
     return any(p.name != "copies.jsonl" for p in files), (min(times) if times else None)
 
 
-def load_cap(path: Path = CAP, search: Path = SEARCH, registered: Path = PATH) -> dict[str, Any]:
-    """The cap reading. Refuses one without evidence, a date with an offset or (R2) the SU left, and one written or
-    changed after the first IS1 record exists."""
-    if not Path(path).exists():
-        return {"reading": "pending"}
-    cap = json.loads(Path(path).read_text())
-    if cap.get("reading") not in ("R1", "R2") or not cap.get("evidence") or not cap.get("date"):
-        raise ValueError("docs/is1_cap.json needs reading R1 or R2, the committed sshare/sacctmgr evidence file and a date")
-    if datetime.fromisoformat(cap["date"]).tzinfo is None:
-        raise ValueError(f"cap date {cap['date']} needs a time and an offset")
-    if cap["reading"] == "R2" and not isinstance(cap.get("remaining_su"), (int, float)):
-        raise ValueError("an R2 reading needs the SU left on the shared pool")
-    exists, start = first_record(search)
-    if exists:
-        committed = json.loads(Path(registered).read_text()).get("cap") if Path(registered).exists() else None
-        if cap != committed:
-            raise ValueError("a cap reading written or changed after the first IS1 record exists is refused")
-        if start is not None and datetime.fromisoformat(cap["date"]).timestamp() >= start:
-            raise ValueError("the cap reading is dated at or after the first IS1 job start")
-    return cap
-
-
 def _arms(table: str, blocks: list[str]) -> dict[str, dict[str, Any]]:
     folder, other = f"{OUT}/search/{table}_T{TABLES[table]}", OTHER[table]
     setting = f"{table}_T{TABLES[table]}"
@@ -144,18 +148,20 @@ def _arms(table: str, blocks: list[str]) -> dict[str, dict[str, Any]]:
     for block in BLOCKS:
         if block["table"] != table:
             continue
-        seeds = SEEDS if block["block"] in blocks else []
+        seeds = block_seeds(block) if block["block"] in blocks else []
         labels = [block["arm"]] + (["prompted"] if block["prompted"] else [])
         for label in labels:
             for copy in ("real", "heldout", "heldtwin"):
                 if label == "prompted" and copy == "real":
                     continue
                 arms[is1_method(label, table, copy)] = {"dir": folder, "seeds": seeds, "copy": copy, "kind": "is1",
-                                                        "arm": label, "block": block["block"]}
+                                                        "arm": label, "block": block["block"],
+                                                        "adopted": adopted_seeds(block) if label != "prompted" else []}
     arms["qwen_prompted_v2"] = {"dir": f"results/e4b/search/{setting}", "seeds": SEEDS, "copy": "real", "kind": "existing"}
     arms[f"grpo_league2_from_{other}"] = {"dir": f"results/e4b/search/{setting}", "seeds": SEEDS, "copy": "real",
                                           "kind": "existing"}
-    arms["random"] = {"dir": f"results/search/E3/{setting}", "seeds": SEEDS, "copy": "real", "kind": "existing"}
+    arms["random"] = {"dir": f"results/search/E3/{setting}", "seeds": list(range(RANDOM_SEEDS[table])), "copy": "real",
+                      "kind": "existing"}
     arms["random_replay"] = {"dir": None, "seeds": list(range(REPLAY_SEEDS)), "copy": "real", "kind": "replay"}
     return arms
 
@@ -171,9 +177,9 @@ def _row(name: str, table: str, method: str, baseline: str, endpoint: str, desig
             **extra}
 
 
-def build(cap_path: Path = CAP, search: Path = SEARCH, registered: Path = PATH) -> dict[str, Any]:
-    cap = load_cap(cap_path, search, registered)
-    blocks = launched(cap.get("remaining_su"), cap["reading"])
+def build(registered: Path = PATH) -> dict[str, Any]:
+    run_by = read_run_by(registered)
+    blocks = [b["block"] for b in BLOCKS]
     tables, claims, descriptive = {}, [], []
     for table, horizon in TABLES.items():
         arms = _arms(table, blocks)
@@ -182,7 +188,7 @@ def build(cap_path: Path = CAP, search: Path = SEARCH, registered: Path = PATH) 
         is_vs_random = _row(f"IS1 {table} {is_} copies vs random_replay LQ50", table, is_, "random_replay", "lq50",
                             "two_sample", arms, copies=["heldout", "heldtwin"], role="IS", predicted=PREDICTED["IS"][table])
         mem_vs_random = _row(f"IS1 {table} {mem} vs random fresh@25+50", table, mem, "random", "fresh@25+50", "paired",
-                             arms, role="MEM", predicted=PREDICTED["MEM"][table])
+                             arms, role="MEM", predicted=PREDICTED["MEM"][table], pair_sd=MEM_PAIR_SD[table])
         for row in (is_vs_random, mem_vs_random):
             if table == "ETTh1" and row["name"] not in DEMOTED:
                 claims.append({**row, "family": FAMILY})
@@ -209,9 +215,9 @@ def build(cap_path: Path = CAP, search: Path = SEARCH, registered: Path = PATH) 
     su = {b["block"]: block_su(b) for b in BLOCKS}
     return {"note": "IS1 registration (docs/prereg_IS1.md). In-sample training and deployment of E4b's version-2 code; "
                     "records carry item IS1, run names is1_*, outputs under results/is1/. scripts/is1_analysis.py and "
-                    "scripts/is1_gates.py read this file. It changes only through docs/is1_cap.json before the first "
-                    "IS1 record exists.",
-            "seeds": SEEDS, "policy_seed_rule": "policy seed 100 + s for search seed s (E4b's rule)",
+                    "scripts/is1_gates.py read this file. Only run_by (the login that runs every IS1 job) "
+                    "may be edited by hand, before the first IS1 job.",
+            "policy_seed_rule": "policy seed 100 + s for search seed s (E4b's rule)",
             "tables": tables, "families": {FAMILY: 2}, "claims": claims, "descriptive": descriptive, "demoted": DEMOTED,
             "predicted": PREDICTED,
             "lq": {"name": "LQ50 (LQ25 beside it)", "budget_epochs": {"lq25": 750, "lq50": 1500},
@@ -232,11 +238,22 @@ def build(cap_path: Path = CAP, search: Path = SEARCH, registered: Path = PATH) 
                               "how": "leaguetst.search.replay random search with E3's observation noise, on CPU; seeds "
                                      "0 to 29 reproduce E3's random runs", "label_equivariant": True},
             "blocks": [{**b, "su": su[b["block"]]} for b in BLOCKS], "su_units": SU,
-            "su_total_with_smokes": sum(v["total"] for v in su.values()) + len(ACCOUNTS) * SU["smoke"],
-            "su_plan": su_plan(blocks), "su_plan_R1": su_plan([b["block"] for b in BLOCKS]),
-            "su_plan_R2_at_578": {"remaining": 578.0, **su_plan(launched(578.0, "R2"))},
-            "ceiling": CEILING, "cap": cap, "launched_blocks": blocks, "accounts": ACCOUNTS, "shards": SHARDS,
-            "picks_login": PICKS_LOGIN, "approval": APPROVAL, "anti_arm": ANTI_ARM, "deadline": DEADLINE}
+            "su_plan": su_plan(), "run_by": run_by, "slurm_account": SLURM_ACCOUNT,
+            "budget": {"su": BUDGET_SU, "allocation": SLURM_ACCOUNT,
+                       "rule": "blocks are submitted in the registered order; no new block is submitted if the measured "
+                               "spend of every IS1 job so far (sacct, results/is1/jobs/) plus that block's projection "
+                               "would exceed the budget (scripts/is1_analysis.py budget)",
+                       "allocation_note": "msai635-class is a class-wide shared allocation (Anirudh's sbalance of 4 Dec: "
+                                          "limit 49.75 kSU, unused 23.13 kSU, used 26.62 kSU); the 1,400 SU cap of E4b "
+                                          "was the run manager's internal budget, not the allocation",
+                       "evidence": "docs/is1_sbalance_2026-12-04.txt"},
+            "launched_blocks": blocks, "accounts": ACCOUNTS,
+            "adoption": {"e4b_commit": E4B_COMMIT, "record": "results/is1/adopted.json", "rule": ADOPTION_RULE,
+                         "candidates": [{"block": b["block"], "table": b["table"], "arm": b["arm"], "seeds": b["adopted"],
+                                         "e4b_run_names": f"grpo_{b['arm']}_{b['table']}_seed<100 + s>",
+                                         "e4b_records": f"results/e4b/search/{OTHER[b['table']]}_T{TABLES[OTHER[b['table']]]}"}
+                                        for b in BLOCKS]},
+            "approval": APPROVAL, "anti_arm": ANTI_ARM, "deadline": DEADLINE}
 
 
 def load(path: Path = PATH) -> dict[str, Any]:
