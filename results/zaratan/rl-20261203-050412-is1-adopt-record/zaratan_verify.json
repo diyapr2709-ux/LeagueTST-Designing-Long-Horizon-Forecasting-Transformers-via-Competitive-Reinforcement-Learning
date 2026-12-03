@@ -1,0 +1,44 @@
+{
+  "job": "rl-20261203-050412-is1-adopt-record",
+  "runs": [
+    "rl-20261203-050412-is1-adopt-record"
+  ],
+  "slurm_ids": [
+    "24403102"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-12-03T10:08:34+00:00",
+  "ckpt_items": "*",
+  "su_used": 0.23527777777777778,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 base env-py31213-torch2150cu132-20261130.tar unpacked in 17 s"
+    },
+    {
+      "result": "WARN",
+      "detail": "records: no table records (records/*.json) in this job; record checks not applicable"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 0 checkpoint and per-window SHA-256 values match their files on Zaratan; 0 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say mig-1g.5gb on cuda from a probed host; git_hash is 74018b60e7390050fae78471d7cd43f7a0762e2d in every record and in all 0 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 0.24 SU over 1 run(s) (worst case 2.33); rl 821.83 of 1400.0; LeagueTST 826.96 of 4000"
+    }
+  ]
+}

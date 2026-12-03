@@ -1,0 +1,967 @@
+{
+ "time": "2026-12-03T10:07:49.501406+00:00",
+ "e4b_commit": "e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2",
+ "rule": "IS and part of MEM reuse E4b's trained policies: E4b's grpo_league2_from_<other> and grpo_norelabel2_from_<other> policies were trained on table X at policy seed 100 + s, so deployed back on X they are in-sample policies. IS1 deploys them again on X and on held-out copies of X; this is a new deployment of existing registered artefacts, and their E4b deployments and records are untouched. Before any IS1 deployment, scripts/is1_adopt.py record checks each adapter against E4b's training record (run name, policy seed, table, arm, code, steps, episode budget, git hash e7d4e3f4) and writes its sha256 and the record's file, line and sha256 to results/is1/adopted.json. An adapter that is missing, ambiguous or does not match is retrained by IS1's own path at the same policy seed (fixed before any data).",
+ "entries": [
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 0,
+   "e4b_run_name": "grpo_league2_ETTh1_seed100",
+   "is1_run_name": "is1_league2_ETTh1_seed100",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s0-1/training.jsonl",
+    "line": 1,
+    "sha256": "59e3a1049363a2c492aede00e024b972fc5d517cc26e4a254be8cb9705dddaf1"
+   },
+   "adapter_sha256": "06ced6101f6b3734b9c50492d592779ea68a89620d25601434042c7bfc0b1e70",
+   "found_at": "grpo_league2_ETTh1_seed100"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 1,
+   "e4b_run_name": "grpo_league2_ETTh1_seed101",
+   "is1_run_name": "is1_league2_ETTh1_seed101",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s0-1/training.jsonl",
+    "line": 5,
+    "sha256": "fbb994e63684b6d8abd7d2de6de57583b79d5d2f2a4cf95fd4e7c7937fb4a457"
+   },
+   "adapter_sha256": "50894c49eb70f1277312a793c2e166344da92844d9d571abb522340e05f45270",
+   "found_at": "grpo_league2_ETTh1_seed101"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 2,
+   "e4b_run_name": "grpo_league2_ETTh1_seed102",
+   "is1_run_name": "is1_league2_ETTh1_seed102",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s2-3/training.jsonl",
+    "line": 1,
+    "sha256": "711591e534f662c87f57d7b9c7e1e94aaa340d314ac85081b1b88211e33c0cd5"
+   },
+   "adapter_sha256": "d0f7f775d7935e7e0a5eefdac7631f3ab3df599d476e08b7d87666d318dfa8a2",
+   "found_at": "grpo_league2_ETTh1_seed102"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 3,
+   "e4b_run_name": "grpo_league2_ETTh1_seed103",
+   "is1_run_name": "is1_league2_ETTh1_seed103",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s2-3/training.jsonl",
+    "line": 5,
+    "sha256": "117b395823557d1b3ce6d3a48453e3ed568bddf3ffe47c6d744680180dec1275"
+   },
+   "adapter_sha256": "8d21b0a565cb08e78b6ce9effcd1c7b65180f58bf9251d4a35465c2982a9afb1",
+   "found_at": "grpo_league2_ETTh1_seed103"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 4,
+   "e4b_run_name": "grpo_league2_ETTh1_seed104",
+   "is1_run_name": "is1_league2_ETTh1_seed104",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s4-5/training.jsonl",
+    "line": 1,
+    "sha256": "43cb080469634bd5057607077efce22a0e5f94abe4230af6158c65b0cc68ff75"
+   },
+   "adapter_sha256": "41dfbc6aea094df37b208d796c2eb01abc49fae74fef69dfda5b72438f4e2c72",
+   "found_at": "grpo_league2_ETTh1_seed104"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 5,
+   "e4b_run_name": "grpo_league2_ETTh1_seed105",
+   "is1_run_name": "is1_league2_ETTh1_seed105",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s4-5/training.jsonl",
+    "line": 5,
+    "sha256": "636e875cc029f52539a1d0b54bf85ddb7653bd3501ef276a4ae0c0f5219fac0b"
+   },
+   "adapter_sha256": "32ec8960d11a2488137f85d330193f5476eea2d6e2c08695b201c04dd2c36760",
+   "found_at": "grpo_league2_ETTh1_seed105"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 6,
+   "e4b_run_name": "grpo_league2_ETTh1_seed106",
+   "is1_run_name": "is1_league2_ETTh1_seed106",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s6-7/training.jsonl",
+    "line": 1,
+    "sha256": "d1c6eb342166b9e7cc78d9503996b51b7bbeb6391e46aebc550a78576f7e0ce0"
+   },
+   "adapter_sha256": "21a9f5eea175dd1d5d324de22ce470e828475750217fc564febfcc39113337f3",
+   "found_at": "grpo_league2_ETTh1_seed106"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 7,
+   "e4b_run_name": "grpo_league2_ETTh1_seed107",
+   "is1_run_name": "is1_league2_ETTh1_seed107",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s6-7/training.jsonl",
+    "line": 5,
+    "sha256": "13d6458d5d0067f0e8ca8f822bc9c6a88d8fee24b58854344b6b2478144d7695"
+   },
+   "adapter_sha256": "c174143a92772b881721b2994e13f23480ce19f6e64ea4ce1fa7f80591032842",
+   "found_at": "grpo_league2_ETTh1_seed107"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 8,
+   "e4b_run_name": "grpo_league2_ETTh1_seed108",
+   "is1_run_name": "is1_league2_ETTh1_seed108",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s8-9/training.jsonl",
+    "line": 1,
+    "sha256": "f8adfe5b24a4402fcc9fb346d8220c59c807d3178d7d8b8743bca66fda8e96a9"
+   },
+   "adapter_sha256": "581a753bf28074309924847fc4e07af55128d063fecf90a23dcff4eba4f5fd6f",
+   "found_at": "grpo_league2_ETTh1_seed108"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 9,
+   "e4b_run_name": "grpo_league2_ETTh1_seed109",
+   "is1_run_name": "is1_league2_ETTh1_seed109",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s8-9/training.jsonl",
+    "line": 5,
+    "sha256": "e319daf66db83df00e110639cc402eea29c0cba90947cf89e71848f933f015d8"
+   },
+   "adapter_sha256": "b151e898be58b2c71067e1aa06ddb5f88c86bced0b373acd5411771f4feeb39a",
+   "found_at": "grpo_league2_ETTh1_seed109"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 10,
+   "e4b_run_name": "grpo_league2_ETTh1_seed110",
+   "is1_run_name": "is1_league2_ETTh1_seed110",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s10-11/training.jsonl",
+    "line": 1,
+    "sha256": "cebc2aaa9197f4aff2a45fb30317df21e9288981adf4a5de3a08b7e0eff110b2"
+   },
+   "adapter_sha256": "9ed5d41ea42fb7e0cb5fab2f5531f83b53d9cabf78dcea45165b7d6ca6820061",
+   "found_at": "grpo_league2_ETTh1_seed110"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 11,
+   "e4b_run_name": "grpo_league2_ETTh1_seed111",
+   "is1_run_name": "is1_league2_ETTh1_seed111",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s10-11/training.jsonl",
+    "line": 3,
+    "sha256": "c01dc2f2cb9e43b2efebf6f80f2c33db9d8b58d895e8771eb1df17935a88ad84"
+   },
+   "adapter_sha256": "66f8e2c0578c6b3bcaf627299ea4aebaf9a015222eba1e50dfa6a4c42080fd60",
+   "found_at": "grpo_league2_ETTh1_seed111"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 12,
+   "e4b_run_name": "grpo_league2_ETTh1_seed112",
+   "is1_run_name": "is1_league2_ETTh1_seed112",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s12-13/training.jsonl",
+    "line": 1,
+    "sha256": "3bc732405f8bdb8aaaef01d98b6151de53a1fcacc2def350ea31b5dbbece8022"
+   },
+   "adapter_sha256": "81567d19bfb409d9b6f5a4294f2d45971294e08a28e19eef945bc492df41972f",
+   "found_at": "grpo_league2_ETTh1_seed112"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 13,
+   "e4b_run_name": "grpo_league2_ETTh1_seed113",
+   "is1_run_name": "is1_league2_ETTh1_seed113",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s12-13/training.jsonl",
+    "line": 3,
+    "sha256": "6389e5635f8b3d43cdbf8df7d0230f4e9b242b0b760c6b05f955135993b6f026"
+   },
+   "adapter_sha256": "0f80b374f711b72f1637990d8b0b5aadf6190db87db484efbea6f83c0b3edc5f",
+   "found_at": "grpo_league2_ETTh1_seed113"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 14,
+   "e4b_run_name": "grpo_league2_ETTh1_seed114",
+   "is1_run_name": "is1_league2_ETTh1_seed114",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s14-15/training.jsonl",
+    "line": 1,
+    "sha256": "cadf813d17fcfc42e1b91d27925e8fa00d5d7e2ed0c9959e73fa3184403b0598"
+   },
+   "adapter_sha256": "67623ac610d2ff2092bfdd25bdfced14de83106bea45c876e687163bfc231a52",
+   "found_at": "grpo_league2_ETTh1_seed114"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 15,
+   "e4b_run_name": "grpo_league2_ETTh1_seed115",
+   "is1_run_name": "is1_league2_ETTh1_seed115",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s14-15/training.jsonl",
+    "line": 3,
+    "sha256": "c76b56c8ade084b93a63e9cec97ffe3ab59798030ecd1c4887a384f43af43c6a"
+   },
+   "adapter_sha256": "a49a646a5eb363c388bc520b6b954ff5aba8af3277942be2c46820f598a60cde",
+   "found_at": "grpo_league2_ETTh1_seed115"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 16,
+   "e4b_run_name": "grpo_league2_ETTh1_seed116",
+   "is1_run_name": "is1_league2_ETTh1_seed116",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s16-17/training.jsonl",
+    "line": 1,
+    "sha256": "2c6d37881c1618a8269c43d2fc374bb85169590171e45435bccbfeb57db69543"
+   },
+   "adapter_sha256": "eb4315cb0420a269f516773ded58f589e128c95f9348f71e186e5d262e52bc9a",
+   "found_at": "grpo_league2_ETTh1_seed116"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 17,
+   "e4b_run_name": "grpo_league2_ETTh1_seed117",
+   "is1_run_name": "is1_league2_ETTh1_seed117",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s16-17/training.jsonl",
+    "line": 3,
+    "sha256": "e47e5f574ad9d6d4596ac49e26aaece1f0d91ec86ea09a34a9b3b4f9f2accdb2"
+   },
+   "adapter_sha256": "502ea4b6ec32ca6947aa0f89ec56b51a72c924c5e800de9e851692d11732c594",
+   "found_at": "grpo_league2_ETTh1_seed117"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 18,
+   "e4b_run_name": "grpo_league2_ETTh1_seed118",
+   "is1_run_name": "is1_league2_ETTh1_seed118",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s18-19/training.jsonl",
+    "line": 1,
+    "sha256": "eeba1c87b27ca5cbec61e1c9b2cb5a62e0129ec1ee072f81608caa4cb8985c63"
+   },
+   "adapter_sha256": "31bdc52d90bd64c608f1af6af61bcbcc114444f9760c9867cac8b0edfd7cd1c2",
+   "found_at": "grpo_league2_ETTh1_seed118"
+  },
+  {
+   "block": "IS ETTh1",
+   "table": "ETTh1",
+   "arm": "league2",
+   "seed": 19,
+   "e4b_run_name": "grpo_league2_ETTh1_seed119",
+   "is1_run_name": "is1_league2_ETTh1_seed119",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s18-19/training.jsonl",
+    "line": 3,
+    "sha256": "983594fd76cc58216b77dc26cb71ced11a01917c6b2fae4602ce30d397d23dad"
+   },
+   "adapter_sha256": "016aec5df29e10c56c1a7b4601f6a1661585ee8595480f3feed49ee4844bd9da",
+   "found_at": "grpo_league2_ETTh1_seed119"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 0,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed100",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed100",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s0-1/training.jsonl",
+    "line": 4,
+    "sha256": "ed6c8dc0064dda9ba7fca03556df8669e2b0192a7e4a8fc5b75af2101ffa7c1c"
+   },
+   "adapter_sha256": "9e694e40139ec83ef53f1bd54d54046d3f40e4effaca53105ce3839e1cb50520",
+   "found_at": "grpo_norelabel2_ETTh1_seed100"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 1,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed101",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed101",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s0-1/training.jsonl",
+    "line": 8,
+    "sha256": "d1c1aa4b6cc0e6e96c780d27f03bf21dd97dac80cf11f8e236d1bc75566f79ed"
+   },
+   "adapter_sha256": "d8d634f1b87a21c47139ef6b48bdf8d40dde18a7984a5658120060f21b8649e0",
+   "found_at": "grpo_norelabel2_ETTh1_seed101"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 2,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed102",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed102",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s2-3/training.jsonl",
+    "line": 4,
+    "sha256": "7aba5b4fa7293bdba7dba5f63aed20a12cb65888094e7affcc7a28cea8944166"
+   },
+   "adapter_sha256": "ffde97ca26e101adf7fe91ee9046408811910e7422b99e31fdf0b0df05ac900a",
+   "found_at": "grpo_norelabel2_ETTh1_seed102"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 3,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed103",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed103",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s2-3/training.jsonl",
+    "line": 8,
+    "sha256": "b66a023270819449d477646a16ce66ea6c5df866b659493581aeb28c2efd11de"
+   },
+   "adapter_sha256": "bc6bbf5a1d6dc5ef1db4d73cfaf08bf69cfb3b49d17c33680d7e67daafe52c2f",
+   "found_at": "grpo_norelabel2_ETTh1_seed103"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 4,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed104",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed104",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s4-5/training.jsonl",
+    "line": 4,
+    "sha256": "7c36cdf27e73ce608efb483092b1a4780e414006a9ceae14ae8f16c15a9c40e2"
+   },
+   "adapter_sha256": "a93dfdcfe8dbbb30b0b0a1103a1fab00a9c0cf6431a9c593246559db88e4b379",
+   "found_at": "grpo_norelabel2_ETTh1_seed104"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 5,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed105",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed105",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s4-5/training.jsonl",
+    "line": 8,
+    "sha256": "bcaa7d7f8ee62dc727fad45652442fec21564957bcacb40db1aab1e5d862f702"
+   },
+   "adapter_sha256": "e9cd2bc15be15a299d088c246739eecb6f84f41ba202b506babbffed63052591",
+   "found_at": "grpo_norelabel2_ETTh1_seed105"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 6,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed106",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed106",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s6-7/training.jsonl",
+    "line": 4,
+    "sha256": "0798888d4f99d0b4ced273f308c410f6ccef8bb382e727db49e2ca38e59fba15"
+   },
+   "adapter_sha256": "1701cdccf88238bd9f0157939132305f8df986c9057419ef6b2dd930197ab3fd",
+   "found_at": "grpo_norelabel2_ETTh1_seed106"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 7,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed107",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed107",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s6-7/training.jsonl",
+    "line": 8,
+    "sha256": "c600310a34b383047af61c518a6f3076f610a9d0f0753252d08159aa67edf5c3"
+   },
+   "adapter_sha256": "6987b54854d36d0f147a430235cded72e398671a70e4cca278da3aeb2efa9e14",
+   "found_at": "grpo_norelabel2_ETTh1_seed107"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 8,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed108",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed108",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s8-9/training.jsonl",
+    "line": 4,
+    "sha256": "4f2a1a65403378d707a9891b603c6d8d9fa2fc850e560439fd0007bbe850e7d4"
+   },
+   "adapter_sha256": "32850c7af70166d53a198b209ae6c0e1fde3d8d55717a6d17a4d2278f7c557fb",
+   "found_at": "grpo_norelabel2_ETTh1_seed108"
+  },
+  {
+   "block": "MEM ETTh1",
+   "table": "ETTh1",
+   "arm": "norelabel2",
+   "seed": 9,
+   "e4b_run_name": "grpo_norelabel2_ETTh1_seed109",
+   "is1_run_name": "is1_norelabel2_ETTh1_seed109",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ILI_T24/s8-9/training.jsonl",
+    "line": 8,
+    "sha256": "bc83dcdd47be060a254645e6e7acd8d99f10ffa000e48a27494bdcf36ebfaaf4"
+   },
+   "adapter_sha256": "f66ea6bd52e50fb26a56ec43c558a164b4c2965eeead7d46a28c01f5916de8eb",
+   "found_at": "grpo_norelabel2_ETTh1_seed109"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 0,
+   "e4b_run_name": "grpo_league2_ILI_seed100",
+   "is1_run_name": "is1_league2_ILI_seed100",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s0-1/training.jsonl",
+    "line": 1,
+    "sha256": "f98486516f58bd388f6fb5358c6d3e7e71017dfa9b09315a7802cd385a5d487e"
+   },
+   "adapter_sha256": "c54f168b0adaa48dbcde155310aea357ca99fe427a6d150e1e5c404267d84526",
+   "found_at": "grpo_league2_ILI_seed100"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 1,
+   "e4b_run_name": "grpo_league2_ILI_seed101",
+   "is1_run_name": "is1_league2_ILI_seed101",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s0-1/training.jsonl",
+    "line": 5,
+    "sha256": "177c6addb512129b9b647851b4f65e61c705290d9f18c4af34fa56a43210fe89"
+   },
+   "adapter_sha256": "98ef5e60a1bf5a7b0553f16d2584d452ff1328cd31fe1fae1e6edcf85f02877d",
+   "found_at": "grpo_league2_ILI_seed101"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 2,
+   "e4b_run_name": "grpo_league2_ILI_seed102",
+   "is1_run_name": "is1_league2_ILI_seed102",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s2-3/training.jsonl",
+    "line": 1,
+    "sha256": "c543218adbfbe0633f30d344e77b6f0892dda4cb3796ecec77cc397eabfdc8bc"
+   },
+   "adapter_sha256": "c017a46f83911e45d4f5c065efdf3ede093ec847dd4440905c6b74188329a67a",
+   "found_at": "grpo_league2_ILI_seed102"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 3,
+   "e4b_run_name": "grpo_league2_ILI_seed103",
+   "is1_run_name": "is1_league2_ILI_seed103",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s2-3/training.jsonl",
+    "line": 5,
+    "sha256": "a941117f3c911b6ede037e86ecd0b1bfba0db9acbe9b44fcf61524d4463f81cf"
+   },
+   "adapter_sha256": "2459006dd0f3f772c188d5c1953ab310d3e9a697264f27f6088b73682c118235",
+   "found_at": "grpo_league2_ILI_seed103"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 4,
+   "e4b_run_name": "grpo_league2_ILI_seed104",
+   "is1_run_name": "is1_league2_ILI_seed104",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s4-5/training.jsonl",
+    "line": 1,
+    "sha256": "4dc51bb1f877ec99f39ea43d145e77c1efc7da8cce94e8d7d310056378c916fe"
+   },
+   "adapter_sha256": "19e68c285638ebd75f128556e72b877a50c4b9fa647bbf6190f21045289f19ca",
+   "found_at": "grpo_league2_ILI_seed104"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 5,
+   "e4b_run_name": "grpo_league2_ILI_seed105",
+   "is1_run_name": "is1_league2_ILI_seed105",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s4-5/training.jsonl",
+    "line": 5,
+    "sha256": "9ae6ca43f464bfdf24b1e15f2e533e0326ace7a13440dbb05542541f610e6df7"
+   },
+   "adapter_sha256": "e4ee01b988b654776c424e69eebb9fc21933af4f1cae11e8fd46afc450ac85f5",
+   "found_at": "grpo_league2_ILI_seed105"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 6,
+   "e4b_run_name": "grpo_league2_ILI_seed106",
+   "is1_run_name": "is1_league2_ILI_seed106",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s6-7/training.jsonl",
+    "line": 1,
+    "sha256": "c6940158119d34fb917bc219594389eaaf538e6b2385cb86b9d16a45ef046bd2"
+   },
+   "adapter_sha256": "d5a6dcaf9a95e8e908a111dc8df0a55afa0a21de319c2d40392f961ba754610b",
+   "found_at": "grpo_league2_ILI_seed106"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 7,
+   "e4b_run_name": "grpo_league2_ILI_seed107",
+   "is1_run_name": "is1_league2_ILI_seed107",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s6-7/training.jsonl",
+    "line": 5,
+    "sha256": "f3f4f4489fc609a48b99582fe23be0e38afc0762db4790c559106ae5a2746105"
+   },
+   "adapter_sha256": "2a7f03cc00de961ffbfc257274c2ae4039d1c1e69d4a0d2bbed4004f28d75b4b",
+   "found_at": "grpo_league2_ILI_seed107"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 8,
+   "e4b_run_name": "grpo_league2_ILI_seed108",
+   "is1_run_name": "is1_league2_ILI_seed108",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s8-9/training.jsonl",
+    "line": 1,
+    "sha256": "cad6e5a0d07220dee2f0bcf939bdc66a238b3ebc469ebe28b9b340e267804e41"
+   },
+   "adapter_sha256": "1aed2e7be8212ef16fc28c5ee1b29363c0e6c937956467f859d464869f083378",
+   "found_at": "grpo_league2_ILI_seed108"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 9,
+   "e4b_run_name": "grpo_league2_ILI_seed109",
+   "is1_run_name": "is1_league2_ILI_seed109",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s8-9/training.jsonl",
+    "line": 5,
+    "sha256": "a7fdfd4deba224ae0649bc111319a5d6ca550f09a6e4540ecee901a4fd4b0180"
+   },
+   "adapter_sha256": "eb4be40aa173dddc8be768d0948e0a1ddb1e628ac3fa663e2a1b4a5d9b71f4eb",
+   "found_at": "grpo_league2_ILI_seed109"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 10,
+   "e4b_run_name": "grpo_league2_ILI_seed110",
+   "is1_run_name": "is1_league2_ILI_seed110",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s10-11/training.jsonl",
+    "line": 1,
+    "sha256": "c7f8dfd50fb7a5439a6bf981f3be2fe55f23e5c0043977ff45ef1e159bd84918"
+   },
+   "adapter_sha256": "78acb0b91f965f7a39955f735a03a12a50f5a37de5bc05092db6e14119743ddd",
+   "found_at": "grpo_league2_ILI_seed110"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 11,
+   "e4b_run_name": "grpo_league2_ILI_seed111",
+   "is1_run_name": "is1_league2_ILI_seed111",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s10-11/training.jsonl",
+    "line": 3,
+    "sha256": "15e7bb58032328aa5b584a774d5aaec44f294b660be620f2935d3696c8bea5ac"
+   },
+   "adapter_sha256": "ef4b56f90013afaaae71c6b55b15db98bb4e0c938aaa9ebfe834f6dfa1523f59",
+   "found_at": "grpo_league2_ILI_seed111"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 12,
+   "e4b_run_name": "grpo_league2_ILI_seed112",
+   "is1_run_name": "is1_league2_ILI_seed112",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s12-13/training.jsonl",
+    "line": 1,
+    "sha256": "bb177c3328f2bc4e5a3bb2cc5cb69c1f529236c8b728882d8dbf2ae561a4abd3"
+   },
+   "adapter_sha256": "8289ff1cdda42af424f9b21d9c8c1a4c14767f0c6e8d0851ac6a92bb30cfc3d2",
+   "found_at": "grpo_league2_ILI_seed112"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 13,
+   "e4b_run_name": "grpo_league2_ILI_seed113",
+   "is1_run_name": "is1_league2_ILI_seed113",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s12-13/training.jsonl",
+    "line": 3,
+    "sha256": "c07d089186180ff167754b371491ff4d4aefcf9676c7173b4cc974d20b6d5f62"
+   },
+   "adapter_sha256": "61180773f09911fee1c2ccd7fbff52c05309c333b92384b03b41d7ce9a709527",
+   "found_at": "grpo_league2_ILI_seed113"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 14,
+   "e4b_run_name": "grpo_league2_ILI_seed114",
+   "is1_run_name": "is1_league2_ILI_seed114",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s14-15/training.jsonl",
+    "line": 1,
+    "sha256": "c950ed5f480755c52ad0c6fc98c2dc28f688300deef3deddd52ef47b7521e34b"
+   },
+   "adapter_sha256": "846c158782ee46016e876bf4e25567e5c2b3a9c885bd7a980b50f4cdf8002169",
+   "found_at": "grpo_league2_ILI_seed114"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 15,
+   "e4b_run_name": "grpo_league2_ILI_seed115",
+   "is1_run_name": "is1_league2_ILI_seed115",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s14-15/training.jsonl",
+    "line": 3,
+    "sha256": "459b690556223c4bc254576d9e5092b4f9d53a2614170c115e4531b409e149a6"
+   },
+   "adapter_sha256": "80e8cce4178faa4f18412f2f736906721c5537abdbc3ca94cd1d8c91930ae29d",
+   "found_at": "grpo_league2_ILI_seed115"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 16,
+   "e4b_run_name": "grpo_league2_ILI_seed116",
+   "is1_run_name": "is1_league2_ILI_seed116",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s16-17/training.jsonl",
+    "line": 1,
+    "sha256": "d9cefbf457fa8183196df8e3d19aa794c42196eb5a40c3d21f06292f3e105b18"
+   },
+   "adapter_sha256": "cf63bdbf9d7d40e23c93497681b64c00690bc95f1310440e47008d5bab4642bc",
+   "found_at": "grpo_league2_ILI_seed116"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 17,
+   "e4b_run_name": "grpo_league2_ILI_seed117",
+   "is1_run_name": "is1_league2_ILI_seed117",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s16-17/training.jsonl",
+    "line": 3,
+    "sha256": "60ae68fc7e34025e6dabae6b4b0442de93c2c0be12c76bec22e94d82cd807c2f"
+   },
+   "adapter_sha256": "49eb901032ac22858b17ba7aa591571f204c7a6690180f0a26d637defffa8b11",
+   "found_at": "grpo_league2_ILI_seed117"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 18,
+   "e4b_run_name": "grpo_league2_ILI_seed118",
+   "is1_run_name": "is1_league2_ILI_seed118",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s18-19/training.jsonl",
+    "line": 1,
+    "sha256": "e3f084bc0843545eda4103ae2bb543d0528994ff414e04ed0f954beae98eb688"
+   },
+   "adapter_sha256": "436ad9241a817b47e70e637bb6be9ba1ba4f7a90e44f8a22fd326668f0298043",
+   "found_at": "grpo_league2_ILI_seed118"
+  },
+  {
+   "block": "IS ILI",
+   "table": "ILI",
+   "arm": "league2",
+   "seed": 19,
+   "e4b_run_name": "grpo_league2_ILI_seed119",
+   "is1_run_name": "is1_league2_ILI_seed119",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s18-19/training.jsonl",
+    "line": 3,
+    "sha256": "abc9fe88eb0d13327574e4985e0bc9e15240f39786837ed0c6abb01b5479b8df"
+   },
+   "adapter_sha256": "8abd0401747f63b2208ed63ec4ea85457e7856f4954ba3c79b23fc9831f0edd2",
+   "found_at": "grpo_league2_ILI_seed119"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 0,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed100",
+   "is1_run_name": "is1_norelabel2_ILI_seed100",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s0-1/training.jsonl",
+    "line": 4,
+    "sha256": "93abc3db2adfd0c6d3182a140db77c8d76d7793aa77ae0497684667ef7099171"
+   },
+   "adapter_sha256": "5cd8b3f8f834cd98c6c0b6059e209f693cc29cbc7bb1421149a4ecf91e5458ac",
+   "found_at": "grpo_norelabel2_ILI_seed100"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 1,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed101",
+   "is1_run_name": "is1_norelabel2_ILI_seed101",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s0-1/training.jsonl",
+    "line": 8,
+    "sha256": "a7a94758a51a1e4f2a27a9b02a0e4fb2889139938aeabd9c10015e172bf57233"
+   },
+   "adapter_sha256": "605833299074b54c5c566b8b7116531dd55aa04e88a879600ad1e0a23e77e49f",
+   "found_at": "grpo_norelabel2_ILI_seed101"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 2,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed102",
+   "is1_run_name": "is1_norelabel2_ILI_seed102",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s2-3/training.jsonl",
+    "line": 4,
+    "sha256": "0a5a8f1729cf1157dd4881902211ccf806c5dd16ae5c0164824471ca2243e83c"
+   },
+   "adapter_sha256": "d33fa447309bcf8885da806bad56c761c2783cedf445a04158dfde5f85a5b33b",
+   "found_at": "grpo_norelabel2_ILI_seed102"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 3,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed103",
+   "is1_run_name": "is1_norelabel2_ILI_seed103",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s2-3/training.jsonl",
+    "line": 8,
+    "sha256": "ec83031ec0b63a3b459373aafcfb04e0d268642ab53b1ff1435ee898b752fe38"
+   },
+   "adapter_sha256": "38a3d1b205181cc5db90b2c773b24dcfd1757a1ccf14aa2a60021631e631f5da",
+   "found_at": "grpo_norelabel2_ILI_seed103"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 4,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed104",
+   "is1_run_name": "is1_norelabel2_ILI_seed104",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s4-5/training.jsonl",
+    "line": 4,
+    "sha256": "8542bbfc870c042a5c6577391d551217387a4318bd4bbb2315708a6af6f4e106"
+   },
+   "adapter_sha256": "ed7eacddf0738abf5ea9b9d6b56ad91bebc28418ed2732d2d80ec666209ddb6e",
+   "found_at": "grpo_norelabel2_ILI_seed104"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 5,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed105",
+   "is1_run_name": "is1_norelabel2_ILI_seed105",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s4-5/training.jsonl",
+    "line": 8,
+    "sha256": "8a40608b023b921d0441ea382abea78b095e77df617530bded5e41ca2759cc4a"
+   },
+   "adapter_sha256": "96c9397c0206a43f8e6fac371b05b873c9f0319301601963d1afc82b5e4de84d",
+   "found_at": "grpo_norelabel2_ILI_seed105"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 6,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed106",
+   "is1_run_name": "is1_norelabel2_ILI_seed106",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s6-7/training.jsonl",
+    "line": 4,
+    "sha256": "45b211f595d983a4bd0fd36363c2de5def0cbd46ee38ae65a970711d7d7b9b44"
+   },
+   "adapter_sha256": "771df59084ef1559e0efeeaf938325ada930d013ac625ceb78a785aed51a0861",
+   "found_at": "grpo_norelabel2_ILI_seed106"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 7,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed107",
+   "is1_run_name": "is1_norelabel2_ILI_seed107",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s6-7/training.jsonl",
+    "line": 8,
+    "sha256": "b7c83eb17a91b2cd7e7d9b1686b2a0ac9f6267365d3bcf667f0140bb2f026095"
+   },
+   "adapter_sha256": "72f0cabfccdfc993ead2f09f061c02483d86af8c5c8cdd004e1a79371a93cfcc",
+   "found_at": "grpo_norelabel2_ILI_seed107"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 8,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed108",
+   "is1_run_name": "is1_norelabel2_ILI_seed108",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s8-9/training.jsonl",
+    "line": 4,
+    "sha256": "6946514438453f9efd54b58babc0c10ad298f431fe4842194e8ee4ecd03101d0"
+   },
+   "adapter_sha256": "4253f6c46be5ac24c17c1fb2bc67eaefec89e142c2be2c3b54155b4401fb2f49",
+   "found_at": "grpo_norelabel2_ILI_seed108"
+  },
+  {
+   "block": "MEM ILI",
+   "table": "ILI",
+   "arm": "norelabel2",
+   "seed": 9,
+   "e4b_run_name": "grpo_norelabel2_ILI_seed109",
+   "is1_run_name": "is1_norelabel2_ILI_seed109",
+   "status": "adopted",
+   "e4b_record": {
+    "file": "results/e4b/search/ETTh1_T336/s8-9/training.jsonl",
+    "line": 8,
+    "sha256": "0b06a93d17df28c5bfa7887e91a201057fe0d4473f2caf3d6e97b4f1747fd89e"
+   },
+   "adapter_sha256": "9d8de1574ab7ff20697e9193793a6e4e5996abaf8d9ffc68a641bd7786d6272b",
+   "found_at": "grpo_norelabel2_ILI_seed109"
+  }
+ ]
+}
