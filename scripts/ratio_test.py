@@ -12,7 +12,10 @@ under results/final/test_<id>/ (<arm>_h<horizon>_s<seed>.npy) and refuses unless
 committed unchanged, as revin_twin_test.py does.
 
 Example (after the owner has committed results/final/test_<id>/):
-    python scripts/ratio_test.py --prereg prereg/final_v2.json --pair patchtst42_revin_off patchtst42_paired
+    python scripts/ratio_test.py --prereg prereg/final_v2.json --pair patchtst42_revin_off_ETTh1 patchtst42_bridge_ETTh1
+
+Extra pairs carry no threshold flag (A35 addendum 1: the RQ3C ratio is descriptive, no threshold claim; critic
+docs/verdicts/RQ3C.md item 7).
 """
 
 from __future__ import annotations
@@ -96,7 +99,7 @@ def load_arm(prereg: dict, save_dir: Path, arm: str) -> tuple[str, dict[int, np.
     return arms[0]["dataset"], per
 
 
-def ratio_pair(prereg: dict, save_dir: Path, a: str, b: str) -> dict:
+def ratio_pair(prereg: dict, save_dir: Path, a: str, b: str, claim: bool = True) -> dict:
     dataset_a, per_a = load_arm(prereg, save_dir, a)
     dataset_b, per_b = load_arm(prereg, save_dir, b)
     if dataset_a != dataset_b:
@@ -106,9 +109,10 @@ def ratio_pair(prereg: dict, save_dir: Path, a: str, b: str) -> dict:
     boot = prereg.get("bootstrap", {})
     blocks = {h: INPUT_LEN[dataset_a] + h for h in per_a}
     result = ratio_bootstrap(per_a, per_b, blocks, n_resamples=int(boot.get("resamples", 4000)), seed=int(boot.get("seed", 0)))
-    result.update({"a": a, "b": b, "dataset": dataset_a, "horizons": sorted(per_a), "threshold": THRESHOLD,
-                   "more_than_5pct_lower": bool(result["high"] < THRESHOLD),
+    result.update({"a": a, "b": b, "dataset": dataset_a, "horizons": sorted(per_a),
                    "per_horizon_ratio": {str(h): float(per_a[h].mean() / per_b[h].mean()) for h in sorted(per_a)}})
+    if claim:
+        result.update({"threshold": THRESHOLD, "more_than_5pct_lower": bool(result["high"] < THRESHOLD)})
     return result
 
 
@@ -128,7 +132,7 @@ def analyze(prereg: dict, save_dir: Path, extra_pairs: list[tuple[str, str]]) ->
             adj = ratio_bootstrap(per_a, per_b, blocks, n_resamples=int(boot.get("resamples", 4000)),
                                   level=1.0 - alpha / m, seed=int(boot.get("seed", 0)))
             claims[name] = {"level": 1.0 - alpha / m, "high": adj["high"], "claimed": bool(adj["high"] < THRESHOLD)}
-    extra = {f"{a} / {b}": ratio_pair(prereg, save_dir, a, b) for a, b in extra_pairs}
+    extra = {f"{a} / {b}": ratio_pair(prereg, save_dir, a, b, claim=False) for a, b in extra_pairs}
     return {"prereg": prereg["id"], "rule": "docs/RQ3_test_plan_2026-12-03.md Phase 0", "threshold": THRESHOLD,
             "primary": primary, "holm_claims": claims, "extra": extra}
 
@@ -151,8 +155,10 @@ def main() -> int:
     result = analyze(prereg, save_dir, [tuple(p) for p in args.pair])
     out = ROOT / "results" / "final" / f"test_{prereg['id']}_ratio.json"
     out.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    for name, r in {**result["primary"], **result["extra"]}.items():
+    for name, r in result["primary"].items():
         print(f"{name}: ratio {r['ratio']:.4f} [{r['low']:.4f}, {r['high']:.4f}]; more than 5% lower: {r['more_than_5pct_lower']}")
+    for name, r in result["extra"].items():
+        print(f"{name}: ratio {r['ratio']:.4f} [{r['low']:.4f}, {r['high']:.4f}] (descriptive, no threshold claim)")
     print(f"wrote {out}")
     return 0
 

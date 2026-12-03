@@ -14,6 +14,15 @@ Updated by every loop iteration. Newest first.
   the caption states the selection the RevIN-off arm does carry, per-arm SDs added, the seed-spread header
   relabelled. Pre-test items (A35 addendum 4 on the outcome gap, scripts/rq3c_test.py, ratio_test.py's extra-pair
   output, owner_test_run.sh) follow. Verdict verbatim in docs/verdicts/RQ3C.md.
+* Pre-test items of the RQ3C critic (A35 addendum 4, dated): the outcome gap closed and the interval fixed;
+  scripts/rq3c_test.py with synthetic tests (horizons and seeds fixed, branch printed mechanically, reads only
+  committed saved runs); ratio_test.py's extra pair carries no threshold flag; owner_test_run.sh points at
+  final_v2 with a guard against any second test read; digests appended to docs/rq3c.sha256. Not applied: the 80-run
+  grid check inside rq3c_val_check.py (non-blocking; the recorded output lists all 80 runs and the verifier checked
+  the grid), left so the script that produced preflight_val.json stays as it ran. Owner's steps: commit
+  prereg/final_v2.json with the dated amendment withdrawing final_v1 (scripts/build_prereg_spec.py --id final_v2
+  --items E6,RQ3C --winner-arm table_best, then scripts/prereg.py), and register Phase 0's 5% rule or leave its
+  primary claims unquoted.
 * zaratan_job.json records dirty_worktree_not_shipped true for the MIG submit (17:08:13 ET). zrun stores only that a
   tracked file was modified, not which; the only uncommitted tracked change seen in this checkout between 17:04 and
   18:40 ET was the docs/ISSUES.md row of unknown authorship (later carried into 52072ad7). zrun ships committed HEAD

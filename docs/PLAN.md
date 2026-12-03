@@ -596,3 +596,30 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
 * Addendum 3 says the A100 job "was cancelled at 17:10 ET". Correction: Slurm 24405708 ended at 17:04:25 ET (sacct End,
   CANCELLED, zero elapsed); addendum 3 was committed at 17:04:30 ET, before the MIG job was submitted (17:08:13 ET) and
   before any RQ3C record existed (the first finished 17:23:09 ET). The original line is left as written.
+
+## Amendment A35, addendum 4 (3 Dec 2026, after the RQ3C validation values were read, before any test row; critic docs/verdicts/RQ3C.md items 5 to 8)
+
+* Outcome gap closed. Addendum 1's outcomes left "p at most 0.05 and the table_best minus RevIN-off interval entirely
+  above zero" uncovered and did not fix the interval. Now: (b) applies when p is at most 0.05 and the interval lies
+  entirely below zero; (a) applies when p is at most 0.05 otherwise, and the report states whether the interval includes
+  zero or lies above it; (c) applies when p is above 0.05. The interval is leaguetst.eval.stats.endpoint_bootstrap with
+  a = table_best_ETTh1, b = patchtst42_revin_off_ETTh1, the prereg's resamples (4,000) and seed (0), blocks L + T, 95%
+  two-sided percentile. The wording attached to (a), (b) and (c) in addendum 1 is unchanged.
+* "Lower" means one-sided p at most 0.05 (with 184,756 relabellings p cannot equal 0.05 exactly).
+* scripts/rq3c_test.py computes all of it from the committed saved test runs only: the exact one-sided permutation
+  (scripts/revin_twin_test.py's function) on the ten per-seed four-horizon endpoints, the RevIN-off minus bridge and the
+  table_best minus RevIN-off intervals, the branch printed mechanically, per-horizon means descriptive with no
+  per-horizon p, and the backend offset per horizon (bridge minus patchtst42_ETTh1) with each E6 run's GPU. Horizons
+  (96, 192, 336, 720) and seeds (2021 to 2030) are fixed in the script, not options; it refuses unless the prereg holds
+  that grid for every arm it uses. Synthetic tests in tests/test_rq3c_test.py.
+* scripts/ratio_test.py: an extra pair carries no threshold flag (the RQ3C ratio is descriptive); its example names the
+  registered pair patchtst42_revin_off_ETTh1 / patchtst42_bridge_ETTh1. Phase 0's 5% rule for the primaries is not
+  registered in this file or prereg/; until the owner registers it with a date, its primary "claims" are not quoted.
+* scripts/owner_test_run.sh points at prereg/final_v2.json (408 checkpoints), refuses if results/test_access.log has any
+  entry or any results/final/test_* folder exists (the earlier checks refused only a repeat of the same id), and runs
+  rq3c_test.py and ratio_test.py (the RQ3C pair as a descriptive extra pair) after revin_twin_test.py.
+* Digests of rq3c_test.py, ratio_test.py, revin_twin_test.py, owner_test_run.sh and rq3c_val_check.py are appended to
+  docs/rq3c.sha256. prereg/final_v2.json and the dated amendment withdrawing final_v1 are the owner's commit.
+* Disclosure: written after the RQ3C validation values were read (the report's RQ3C section). Nothing here depends on
+  them: the branch rule follows the critic's text, which was written from the registration, and the fixed grid matches
+  addendum 1.
