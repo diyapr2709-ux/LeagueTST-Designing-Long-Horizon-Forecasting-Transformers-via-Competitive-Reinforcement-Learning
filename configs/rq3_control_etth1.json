@@ -1,0 +1,52 @@
+{
+ "arms": [
+  {
+   "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.3,
+    "ff_ratio": 8,
+    "instance_norm": false,
+    "n_heads": 4,
+    "n_layers": 3,
+    "patch_len": 16,
+    "stride": 8
+   },
+   "name": "patchtst42_revin_off",
+   "seeds": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026,
+    2027,
+    2028,
+    2029,
+    2030
+   ]
+  },
+  {
+   "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.3,
+    "ff_ratio": 8,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 3,
+    "patch_len": 16,
+    "stride": 8
+   },
+   "name": "patchtst42_bridge",
+   "seeds": [
+    2021,
+    2022,
+    2023
+   ]
+  }
+ ],
+ "dataset": "ETTh1",
+ "epochs": 100,
+ "patience": 100
+}
