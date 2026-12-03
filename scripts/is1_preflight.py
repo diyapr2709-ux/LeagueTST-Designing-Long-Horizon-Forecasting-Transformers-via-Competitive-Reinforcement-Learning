@@ -7,6 +7,11 @@ path in $IS1_ENV_TARBALL), recorded; the installed package versions; the GPU (nv
 (--picks) that the GPU is an A100-SXM4-40GB MIG 1g.5gb slice and that data/trainval matches MANIFEST.json and is
 not writable. Exit status 1 when any check fails, so `set -e` stops the job before it runs.
 
+Addendum 1 (docs/prereg_IS1.md, 3 Dec 2026): nvidia-smi -L lists a MIG slice on its own indented line under its GPU, so
+the registered name never occurs on one line and the first check stopped every pick task. A pick job now needs both
+torch.cuda.get_device_name(0) equal to the registered name (the name every PICK_IS1 row stores and the analysis checks)
+and a "MIG 1g.5gb Device" line under an A100-SXM4-40GB GPU in nvidia-smi -L.
+
     python scripts/is1_preflight.py --out logs/preflight.json
     python scripts/is1_preflight.py --picks --out logs/preflight_picks.json
 """
@@ -18,6 +23,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -27,7 +33,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 PACKAGES = ("torch", "transformers", "peft", "accelerate", "huggingface_hub", "numpy", "scipy")
-MIG = "A100-SXM4-40GB MIG 1g.5gb"
+# is1_registry.PICK_DEVICE["gpu"] (a test checks they agree): torch.cuda.get_device_name(0) on a 1g.5gb slice
+MIG = "NVIDIA A100-SXM4-40GB MIG 1g.5gb"
 
 
 def sha256(path: Path) -> str:
@@ -108,13 +115,46 @@ def check(picks: bool) -> dict:
     if not picks:
         problems += adapters_problems(os.environ.get("IS1_ADAPTERS"))
     if picks:
-        if not record["nvidia_smi_L"] or MIG not in record["nvidia_smi_L"]:
-            problems.append(f"pick jobs run only on {MIG}; found {record['nvidia_smi_L']!r}")
+        record["torch_gpu"] = torch_gpu_name()
+        problems += mig_problems(record["nvidia_smi_L"], record["torch_gpu"])
         record["trainval"], found = trainval()
         problems += found
     record["problems"] = problems
     record["ok"] = not problems
     return record
+
+
+def torch_gpu_name() -> str | None:
+    """The name PICK_IS1 rows record (leaguetst/table.py: torch.cuda.get_device_name)."""
+    try:
+        import torch
+
+        return torch.cuda.get_device_name(0) if torch.cuda.is_available() else None
+    except Exception as error:  # noqa: BLE001 - recorded as the problem below
+        return f"unavailable: {error}"
+
+
+def smi_shows_mig(smi: str | None) -> bool:
+    """nvidia-smi -L lists each MIG slice on an indented line under its GPU:
+        GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-...)
+          MIG 1g.5gb      Device  0: (UUID: MIG-...)"""
+    gpu = None
+    for line in (smi or "").splitlines():
+        if re.match(r"\s*GPU \d+:", line):
+            gpu = line
+        elif gpu and "A100-SXM4-40GB" in gpu and re.match(r"\s*MIG\s+1g\.5gb\s+Device\s+\d+:", line):
+            return True
+    return False
+
+
+def mig_problems(smi: str | None, torch_gpu: str | None) -> list[str]:
+    """Addendum 1: a pick job runs only on a 1g.5gb slice of an A100-SXM4-40GB, by both torch and nvidia-smi."""
+    problems = []
+    if torch_gpu != MIG:
+        problems.append(f"pick jobs run only on {MIG}; torch.cuda.get_device_name(0) gives {torch_gpu!r}")
+    if not smi_shows_mig(smi):
+        problems.append(f"nvidia-smi -L shows no MIG 1g.5gb device under an A100-SXM4-40GB GPU; found {smi!r}")
+    return problems
 
 
 def _has(command: str) -> bool:
