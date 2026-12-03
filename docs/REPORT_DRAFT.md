@@ -317,9 +317,19 @@ Kendall tau (referee vs true table mean) on proposals, and the difference agains
 | ETTh1 T=336 | grpo_none_from_ILI | 10 | 0.635 | -0.053 [-0.115, +0.008] | no |
 | ETTh1 T=336 | grpo_uniform_from_ILI | 5 | 0.720 | -0.041 [-0.088, +0.006] | no |
 | ETTh1 T=336 | qwen_prompted | 10 | 0.733 | +0.020 [-0.021, +0.060] | yes |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league2_from_ILI | 20 | 0.723 | -0.006 [-0.030, +0.018] | yes |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ILI | 20 | 0.699 | -0.039 [-0.062, -0.015] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_none2_from_ILI | 10 | 0.742 | -0.014 [-0.075, +0.048] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ILI | 10 | 0.735 | -0.020 [-0.080, +0.040] | no |
+| ETTh1 T=336 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.772 | -0.002 [-0.025, +0.022] | yes |
 | ILI T=24 | grpo_league_from_ETTh1 | 10 | 0.507 | +0.072 [+0.003, +0.141] | yes |
 | ILI T=24 | grpo_none_from_ETTh1 | 10 | 0.520 | +0.115 [+0.063, +0.168] | yes |
 | ILI T=24 | qwen_prompted | 10 | 0.549 | +0.009 [-0.041, +0.059] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league2_from_ETTh1 | 20 | 0.557 | +0.025 [-0.023, +0.074] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_league_e4_from_ETTh1 | 20 | 0.531 | +0.089 [+0.047, +0.130] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_none2_from_ETTh1 | 10 | 0.580 | +0.040 [-0.014, +0.094] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | +0.061 [-0.030, +0.151] | yes |
+| ILI T=24 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.553 | +0.018 [-0.009, +0.044] | yes |
 
 ## E8: where the variance is
 
