@@ -46,8 +46,8 @@ Addendum to prereg/final_v1.json and docs/PLAN.md, dated, before any test row is
 > Secondary magnitude test, per dataset. R = (mean over seeds and horizons of table_best's per-window test MSE) /
 > (the same for PatchTST/42), with the two-level bootstrap of eval_test.py (seed rows per arm, then one circular
 > window-block resample per horizon shared by both arms; 4,000 resamples; seed 0). "More than 5% lower" is claimed
-> for a dataset only if the 95% interval of R lies entirely below 0.95, with Holm over the two datasets at alpha
-> 0.05. The primary comparison (difference below zero) is unchanged and remains the primary. Whatever the interval shows is
+> for a dataset only if the interval of R lies entirely below 0.95 at level 1 - 0.05 / 2 (the two datasets;
+> Bonferroni, at least as strict as Holm); the 95% interval is reported beside it. The primary comparison (difference below zero) is unchanged and remains the primary. Whatever the interval shows is
 > reported: above 0.95, straddling it, or below it. The threshold 0.05 was chosen on 3 Dec 2026 after the validation
 > means of the E6 arms were seen (docs/REPORT_DRAFT.md) and before any test row existed; the validation ratios were
 > 0.917 (ETTh1) and 0.912 (ILI).
@@ -74,11 +74,12 @@ Registered reading: secondary, one-sided seed permutation (H1: the RevIN-off Pat
 on the 4-horizon test mean), and its ratio interval as in Phase 0, listed beside the others, no multiplicity
 correction across secondaries (stated). table_best against this arm is descriptive only.
 
-Backend: same card family as the E6 arms (Modal A10G, profile diyapr; E6's ETTh1 runs took a median 127 s each, so
-about 1.5 GPU-hours, within the $3.5 E6 reserve noted in docs/STATE.md). Only Diya can launch it (profile rule). If
-it must run on the academic Slurm cluster instead, add a bridge (patchtst42_ETTh1 at 3 seeds x 4 horizons on the
-same device) and report the offset, because the E4b replication check found backend effects as large as the effects
-tested.
+Backend (design approved by Anirudh's session, 3 Dec): H100s on the academic Slurm cluster, login-a, with PatchTST/42
+itself retrained at the same 10 seeds x 4 horizons in the same jobs (patchtst42_paired), so the registered reading
+compares arms trained on one device; the E4b replication check found backend effects as large as the effects tested,
+and a 3-seed bridge would estimate that offset with about as much noise as the effect. 80 runs, hard cap 600 SU.
+Registration text: docs/RQ3_control_registration_2026-12-03.md; runner scripts/run_arms.py (scripts/run_local.py is
+pinned and stays unchanged).
 
 Spec: new arms need trained checkpoints with registered validation MSE, so the spec is rebuilt as final_v2 with
 scripts/build_prereg_spec.py (same primary comparisons, same rank checks, the new arm added), final_v1 is withdrawn
