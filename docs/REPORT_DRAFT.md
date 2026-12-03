@@ -331,6 +331,32 @@ Kendall tau (referee vs true table mean) on each run's proposals; the difference
 | ILI T=24 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | +0.061 [-0.030, +0.151] | -0.085 [-0.137, -0.033] | yes | 0.54, -0.06 [-0.41, +0.30] |
 | ILI T=24 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.553 | +0.018 [-0.009, +0.044] | -0.012 [-0.040, +0.015] | yes | 0.61, +0.13 [-0.36, +0.62] |
 
+## A24 addendum 3: the referee against epoch-k ranking on the same proposals
+
+On each run's proposals (the sets E5 scored, the same referee and pool), Kendall tau against the true table mean of the referee's prediction and of the epoch-k value (best validation MSE in epochs 1 to k of the seed-2021 curve, k the table's chosen screening epoch), with the mean difference referee minus epoch-k over runs and its t interval over runs at level 1 - 0.05/k, k the methods in the file; 'referee above epoch-k' is yes when that interval lies above 0, with no margin and no claim beyond the interval.
+
+| setting (tag) | method | runs | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |
+|---|---|---|---|---|---|---|
+| ETTh1 T=336 (e4, k=3) | grpo_league_from_ILI | 10 | 0.670 | 0.253 | +0.417 [+0.291, +0.543] | yes |
+| ETTh1 T=336 (e4, k=3) | grpo_none_from_ILI | 10 | 0.635 | 0.265 | +0.370 [+0.260, +0.480] | yes |
+| ETTh1 T=336 (e4, k=3) | grpo_uniform_from_ILI | 5 | 0.720 | 0.352 | +0.368 [+0.240, +0.495] | yes |
+| ETTh1 T=336 (e4, k=3) | qwen_prompted | 10 | 0.733 | 0.182 | +0.551 [+0.488, +0.615] | yes |
+| ETTh1 T=336 (e4, k=3) | qwen_re | 10 | 0.794 | 0.192 | +0.602 [+0.446, +0.757] | yes |
+| ETTh1 T=336 (e4b, k=3) | grpo_league2_from_ILI | 20 | 0.723 | 0.261 | +0.462 [+0.300, +0.625] | yes |
+| ETTh1 T=336 (e4b, k=3) | grpo_league_e4_from_ILI | 20 | 0.699 | 0.322 | +0.377 [+0.311, +0.442] | yes |
+| ETTh1 T=336 (e4b, k=3) | grpo_none2_from_ILI | 10 | 0.742 | 0.201 | +0.541 [+0.267, +0.814] | yes |
+| ETTh1 T=336 (e4b, k=3) | grpo_norelabel2_from_ILI | 10 | 0.735 | 0.465 | +0.270 [-0.011, +0.550] | no |
+| ETTh1 T=336 (e4b, k=3) | qwen_prompted_v2 | 20 | 0.772 | 0.140 | +0.632 [+0.582, +0.682] | yes |
+| ILI T=24 (e4, k=1) | grpo_league_from_ETTh1 | 10 | 0.507 | 0.039 | +0.468 [+0.390, +0.545] | yes |
+| ILI T=24 (e4, k=1) | grpo_none_from_ETTh1 | 10 | 0.520 | 0.054 | +0.466 [+0.386, +0.546] | yes |
+| ILI T=24 (e4, k=1) | qwen_prompted | 10 | 0.549 | 0.200 | +0.348 [+0.261, +0.436] | yes |
+| ILI T=24 (e4, k=1) | qwen_re | 10 | 0.607 | 0.302 | +0.306 [+0.204, +0.408] | yes |
+| ILI T=24 (e4b, k=1) | grpo_league2_from_ETTh1 | 20 | 0.557 | 0.176 | +0.381 [+0.285, +0.476] | yes |
+| ILI T=24 (e4b, k=1) | grpo_league_e4_from_ETTh1 | 20 | 0.531 | 0.109 | +0.422 [+0.360, +0.484] | yes |
+| ILI T=24 (e4b, k=1) | grpo_none2_from_ETTh1 | 10 | 0.580 | 0.115 | +0.465 [+0.370, +0.560] | yes |
+| ILI T=24 (e4b, k=1) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | 0.059 | +0.413 [+0.243, +0.584] | yes |
+| ILI T=24 (e4b, k=1) | qwen_prompted_v2 | 20 | 0.553 | 0.168 | +0.385 [+0.330, +0.439] | yes |
+
 ## E8: where the variance is (two-way ANOVA sum-of-squares shares, descriptive)
 
 Each table's validation MSE is split by a balanced two-way ANOVA into the architecture factor (patch length, stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and their interaction; with one seed per config the interaction column is interaction plus seed noise and the two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and 32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.
