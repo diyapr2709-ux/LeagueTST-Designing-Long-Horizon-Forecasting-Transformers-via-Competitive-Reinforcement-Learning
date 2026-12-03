@@ -13,6 +13,10 @@ Updated by every loop iteration. Newest first.
   plain-random comparison missing from the table, no family-size, margin or registration disclosure, the handoff's
   1d sentence), all applied in scripts/report.py and docs/HANDOFF_2026-12-01.md; report regenerated; allowed and
   never-write wording in docs/verdicts/E5_e4b.md (verbatim). Re-review requested; verifier re-score pending.
+* Verifier re-score of both E5 files: PASS, every field bit for bit from an independent implementation
+  (results/verify/E5_e4b/); two disclosures added to the report caption (training-set proposals dropped before
+  scoring; ETTh1's tau_true is mostly the seed-2021 value). Critic re-review of 8d1a2ce6: REVISE on one typed
+  number, now computed from the files (604a4e87); final re-review requested.
 
 ## 2026-12-03 (RQ3 control arm, Amendment A35; owner's session)
 
