@@ -330,19 +330,23 @@ def e5_section() -> list[str]:
              "matched test asks whether the proposals' quality band and instance-norm mix explain the referee's "
              "accuracy on them, not whether the referee ranks the proposals as well as random configs; read the plain "
              "column for the latter. An interval above zero is not a superiority finding (A24 registers "
-             "non-inferiority only).", "",
+             "non-inferiority only). Top-2 regret (A24's secondary metric): the best true value among the referee's top two "
+             "picks minus the best in the set, in pooled seed SD units, on the proposals and as the difference against the "
+             "matched sets with its interval; descriptive. The referee was not used inside the league (GRPO's reward is the "
+             "full table lookup; only E3's referee replay arm used it), so E5 audits a component of a design that was not run.", "",
              "| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
-             "non-inferiority shown |", "|---|---|---|---|---|---|---|"]
+             "non-inferiority shown | top-2 regret (seed SD): proposals, diff vs matched [interval] |", "|---|---|---|---|---|---|---|---|"]
     for e in files:
         tag = e.get("tag")
         setting = f"{e['dataset']} T={e['horizon']} " + (f"({tag} arms, A24 addendum 2)" if tag else
                                                       "(E4 arms, as recorded 27 Nov)")
         for method, v in sorted(e["methods"].items()):
             s = v["summary"]
-            m, q = s["tau_true"]["matched"], s["tau_true"]["plain"]
+            m, q, t2 = s["tau_true"]["matched"], s["tau_true"]["plain"], s["top2_regret_sd"]
             lines.append(f"| {setting} | {method} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
                          f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | "
-                         f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} |")
+                         f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} | "
+                         f"{t2['proposals']:.2f}, {t2['matched']['diff']:+.2f} [{t2['matched']['low']:+.2f}, {t2['matched']['high']:+.2f}] |")
     return lines
 
 
