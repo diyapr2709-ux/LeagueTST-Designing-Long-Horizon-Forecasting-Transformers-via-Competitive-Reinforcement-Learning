@@ -333,11 +333,12 @@ Kendall tau (referee vs true table mean) on each run's proposals; the difference
 
 ## E8: where the variance is (two-way ANOVA sum-of-squares shares, descriptive)
 
-Each table's validation MSE is split by a balanced two-way ANOVA into the architecture factor (patch length, stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and their interaction; with one seed per config the interaction column is interaction plus seed noise and the two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and 32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra top-100 rows are unused).
+Each table's validation MSE is split by a balanced two-way ANOVA into the architecture factor (patch length, stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and their interaction; with one seed per config the interaction column is interaction plus seed noise and the two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and 32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.
 
 | setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | seed noise | instance_norm main effect, lower mean | runs at the cap: all / RevIN on / RevIN off |
 |---|---|---|---|---|---|---|---|---|
 | ETTh1 T=336 | raw | 1 | 0.08 | 0.85 | 0.07 | n/a | 83.4%, off | 32.1% / 63.5% / 0.7% |
+| ETTh1 T=336 | log | 1 | 0.08 | 0.85 | 0.07 | n/a | 82.9%, off | 32.1% / 63.5% / 0.7% |
 | ILI T=24 | raw | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.3%, on | 0.4% / 0.8% / 0.0% |
 | ILI T=24 | log | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.7%, on | 0.4% / 0.8% / 0.0% |
 
@@ -345,7 +346,7 @@ E8 measures the normalisation effect inside the table's grid at one horizon and 
 
 ## A23 item 1: the 30-epoch cap check (item REVIN, ETTh1 T=336, validation)
 
-20 twin pairs (the same config with instance_norm off and on) retrained for 100 epochs with patience 100 at seed [2021], against their E1 values at the 30-epoch cap. On minus off: positive means the RevIN-off twin is lower. Descriptive; registered 23 Nov (A23) before any test evaluation; no interval.
+20 twin pairs (the same config with instance_norm off and on) retrained for 100 epochs with patience 100 at seed 2021, against their E1 values at the 30-epoch cap. On minus off: positive means the RevIN-off twin is lower. Descriptive; registered 23 Nov (A23) before any test evaluation; no interval.
 
 | pair (off config) | on minus off at the cap (E1) | on minus off at 100 epochs (REVIN) | best epoch off / on at 100 |
 |---|---|---|---|
@@ -370,7 +371,7 @@ E8 measures the normalisation effect inside the table's grid at one horizon and 
 | p24s24l4h8d16f4r2n0i | +0.0318 | +0.0357 | 76 / 100 |
 | p8s8l2h2d16f1r0n0i | +0.0739 | +0.0789 | 76 / 17 |
 
-Mean on minus off: +0.0585 at the cap (19 of 20 pairs with off lower), +0.0615 at 100 epochs (19 of 20 with off lower). RevIN-on best epochs at 100: median 53, 10 of 20 beyond the cap; RevIN-off: median 66, 16 of 20 beyond.
+Mean on minus off: +0.0585 at the cap (19 of 20 pairs with off lower), +0.0615 at 100 epochs (19 of 20 with off lower). RevIN-on best epochs at 100: median 53, 10 of 20 beyond the cap; RevIN-off: median 66, 16 of 20 beyond. The on-minus-off gap did not shrink when both twins trained to 100 epochs.
 
 ## E6: final training, validation MSE by arm (test split not opened)
 

@@ -187,7 +187,7 @@ def anova_section(rows: list[dict]) -> list[str]:
              "32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per "
              "table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: "
              "results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra "
-             "top-100 rows are unused).", "",
+             "top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.", "",
              "| setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | "
              "seed noise | instance_norm main effect, lower mean | runs at the cap: all / RevIN on / RevIN off |",
              "|---|---|---|---|---|---|---|---|---|"]
@@ -226,7 +226,8 @@ def revin_section(rows: list[dict]) -> list[str]:
     cap = sorted({int(r["training"]["epochs"]) for r in e1.values()}) or ["?"]
     lines = ["", f"## A23 item 1: the {cap[0]}-epoch cap check (item REVIN, {dataset} T={horizon}, validation)", "",
              f"{len(pairs)} twin pairs (the same config with instance_norm off and on) retrained for 100 epochs with patience "
-             f"100 at seed {sorted({int(r['seed']) for r in revin})}, against their E1 values at the {cap[0]}-epoch cap. On "
+             f"100 at seed {', '.join(str(x) for x in sorted({int(r['seed']) for r in revin}))}, against their E1 values at the "
+             f"{cap[0]}-epoch cap. On "
              "minus off: positive means the RevIN-off twin is lower. Descriptive; registered 23 Nov (A23) before any test "
              "evaluation; no interval.", "",
              "| pair (off config) | on minus off at the cap (E1) | on minus off at 100 epochs (REVIN) | best epoch off / on at 100 |",
@@ -249,7 +250,10 @@ def revin_section(rows: list[dict]) -> list[str]:
         lines += ["", f"Mean on minus off: {mean(d30):+.4f} at the cap ({sum(v > 0 for v in d30)} of {len(d30)} pairs with off lower), "
                       f"{mean(d100):+.4f} at 100 epochs ({sum(v > 0 for v in d100)} of {len(d100)} with off lower). RevIN-on best "
                       f"epochs at 100: median {median(best_on):.0f}, {sum(b > cap[0] for b in best_on)} of {len(best_on)} beyond the "
-                      f"cap; RevIN-off: median {median(best_off):.0f}, {sum(b > cap[0] for b in best_off)} of {len(best_off)} beyond."]
+                      f"cap; RevIN-off: median {median(best_off):.0f}, {sum(b > cap[0] for b in best_off)} of {len(best_off)} beyond."
+                      + (" The on-minus-off gap did not shrink when both twins trained to 100 epochs."
+                         if d30 and mean(d100) >= mean(d30) else
+                         " The on-minus-off gap shrank when both twins trained to 100 epochs.")]
     return lines
 
 
