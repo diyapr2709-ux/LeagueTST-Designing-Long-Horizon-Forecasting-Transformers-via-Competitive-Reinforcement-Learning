@@ -16,7 +16,9 @@ Updated by every loop iteration. Newest first.
   difference, so no further GPU run is proposed for RQ2 or RQ3.
 * A24 addendum 3 registered (79b205c6) before any value: the referee against epoch-k ranking on the same proposal sets;
   scripts/e5_epochk.py is being written by a developer agent in its own worktree with synthetic-fixture tests; the real
-  run follows the merge of that code.
+  run follows the merge of that code. Merged (c4cae6ed; 14 tests) and run once (7755b9cf): four files
+  results/e5/<setting>_epochk_<e4|e4b>.json; the e4 tag covers every run file under results/search today, so it
+  includes K4F's qwen_re (k 5 on ETTh1, 4 on ILI). Report section "A24 addendum 3". Verifier and critic requested.
 * A36 registered (f1742fca) and run once (8b9d45ac): window-block bootstrap of E8's shares on ETTh1 T=336 (2,368
   seed-2021 per-window files checked against the ledger, block L + T = 672 of 2,545 windows shared by every config,
   4,000 resamples, seed 0, unresampled shares equal results/anova/ETTh1_T336.json within 1e-9). Intervals in the report
