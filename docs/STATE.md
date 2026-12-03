@@ -2,6 +2,21 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (E8 verified and revised; RQ3C on the MIG slices; owner's session)
+
+* RQ3C submitted on the MIG slices after A35 addendum 3: zrun job arch-20261203-17-rq3c-etth1-mig (Slurm 24405724, 8 tasks
+  of one horizon and one five-seed block, 01:40:00 limit, worst case 93.3 SU, code 40a6d054); exact name in the zrun
+  registry. No RQ3C value read at this commit.
+* E8: verifier re-score PASS, all three anova files reproduced exactly (results/verify/E8/). Critic REVISE (seven items,
+  docs/verdicts/E8.md): the report's E8 section now carries the grid, seed, horizon, cap and validation scope, labels the
+  one-seed interaction column as interaction plus seed noise, prints the instance_norm main effect with its direction and
+  the runs-at-cap shares by instance_norm over the rows E8 used, uses "two-way ANOVA sum-of-squares shares", and carries
+  the critic's item 7 sentence; a new report section renders A23 item 1 (item REVIN, 20 twin pairs at 30 and 100 epochs).
+  Correction to the 23 Nov entries below: their "83%", "64% of RevIN-on configs peak at the cap" and "32% of ETTh1 runs"
+  were typed from a session's scratch output, not emitted by report.py; the computed values now stand in the report's
+  E8 table and the old lines are left as written. Critic re-review and a verifier re-score of the new report numbers
+  requested.
+
 ## 2026-12-03 (E5 on the E4b proposals, A24 addendum 2; owner's session)
 
 * RQ2 on the architect's current proposals: A24 addendum 2 committed (62bf1346) before any E4b proposal was scored, then

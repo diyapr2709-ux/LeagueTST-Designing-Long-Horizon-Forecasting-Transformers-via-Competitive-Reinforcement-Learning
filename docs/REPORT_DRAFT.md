@@ -331,13 +331,46 @@ Kendall tau (referee vs true table mean) on each run's proposals; the difference
 | ILI T=24 (e4b arms, A24 addendum 2) | grpo_norelabel2_from_ETTh1 | 10 | 0.472 | +0.061 [-0.030, +0.151] | -0.085 [-0.137, -0.033] | yes |
 | ILI T=24 (e4b arms, A24 addendum 2) | qwen_prompted_v2 | 20 | 0.553 | +0.018 [-0.009, +0.044] | -0.012 [-0.040, +0.015] | yes |
 
-## E8: where the variance is
+## E8: where the variance is (two-way ANOVA sum-of-squares shares, descriptive)
 
-| setting | scale | seeds | architecture | training setting | interaction | seed noise |
-|---|---|---|---|---|---|---|
-| ETTh1 T=336 | raw | 1 | 0.08 | 0.85 | 0.07 | n/a |
-| ILI T=24 | raw | 3 | 0.29 | 0.20 | 0.18 | 0.33 |
-| ILI T=24 | log | 3 | 0.29 | 0.20 | 0.18 | 0.33 |
+Each table's validation MSE is split by a balanced two-way ANOVA into the architecture factor (patch length, stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and their interaction; with one seed per config the interaction column is interaction plus seed noise and the two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and 32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra top-100 rows are unused).
+
+| setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | seed noise | instance_norm main effect, lower mean | runs at the cap: all / RevIN on / RevIN off |
+|---|---|---|---|---|---|---|---|---|
+| ETTh1 T=336 | raw | 1 | 0.08 | 0.85 | 0.07 | n/a | 83.4%, off | 32.1% / 63.5% / 0.7% |
+| ILI T=24 | raw | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.3%, on | 0.4% / 0.8% / 0.0% |
+| ILI T=24 | log | 3 | 0.29 | 0.20 | 0.18 | 0.33 | 3.7%, on | 0.4% / 0.8% / 0.0% |
+
+E8 measures the normalisation effect inside the table's grid at one horizon and one seed; the E6 twin (A23) measures it for one config at 10 seeds and 100 epochs on validation; RQ3C (A35) tests whether it transfers to PatchTST/42's own shape, which is outside the grid. Only RQ3C's registered test reading, under A35 addendum 1 outcomes (a) to (c), speaks to test, and none of them licenses 'the architecture contributes'. The five architecture fields are not crossed under the A10 cap, so their per-field shares are not an orthogonal split of the architecture share; the three setting fields are fully crossed.
+
+## A23 item 1: the 30-epoch cap check (item REVIN, ETTh1 T=336, validation)
+
+20 twin pairs (the same config with instance_norm off and on) retrained for 100 epochs with patience 100 at seed [2021], against their E1 values at the 30-epoch cap. On minus off: positive means the RevIN-off twin is lower. Descriptive; registered 23 Nov (A23) before any test evaluation; no interval.
+
+| pair (off config) | on minus off at the cap (E1) | on minus off at 100 epochs (REVIN) | best epoch off / on at 100 |
+|---|---|---|---|
+| p12s12l1h8d16f1r3n0i | +0.0617 | +0.0646 | 66 / 82 |
+| p12s12l2h4d16f1r3n0i | +0.0665 | +0.0706 | 66 / 99 |
+| p12s12l4h2d16f4r3n0i | +0.0893 | +0.0909 | 66 / 82 |
+| p12s12l4h4d16f2r0n0i | +0.0734 | +0.0796 | 66 / 17 |
+| p16s16l1h16d16f2r2n0i | +0.0632 | +0.0666 | 66 / 82 |
+| p16s16l3h16d16f2r1n0i | +0.0535 | +0.0583 | 66 / 82 |
+| p16s8l3h16d16f1r0n0i | +0.0847 | +0.0876 | 66 / 11 |
+| p16s8l3h16d16f2r3n0i | +0.0783 | +0.0787 | 13 / 17 |
+| p16s8l3h4d16f4r0n0i | +0.0532 | +0.0532 | 13 / 17 |
+| p16s8l3h8d16f4r0n0i | +0.0606 | +0.0606 | 13 / 13 |
+| p24s12l1h2d16f1r1n0i | +0.0549 | +0.0591 | 66 / 96 |
+| p24s12l4h2d16f2r0n0i | -0.0030 | -0.0012 | 66 / 13 |
+| p24s24l1h16d16f1r0n0i | +0.0540 | +0.0594 | 76 / 99 |
+| p24s24l1h4d16f2r1n0i | +0.0416 | +0.0478 | 66 / 97 |
+| p24s24l2h16d16f4r1n0i | +0.0430 | +0.0493 | 66 / 100 |
+| p24s24l2h2d32f2r1n0i | +0.0746 | +0.0746 | 13 / 11 |
+| p24s24l3h8d32f2r3n0i | +0.0622 | +0.0618 | 66 / 17 |
+| p24s24l4h16d32f1r0n0i | +0.0525 | +0.0539 | 81 / 24 |
+| p24s24l4h8d16f4r2n0i | +0.0318 | +0.0357 | 76 / 100 |
+| p8s8l2h2d16f1r0n0i | +0.0739 | +0.0789 | 76 / 17 |
+
+Mean on minus off: +0.0585 at the cap (19 of 20 pairs with off lower), +0.0615 at 100 epochs (19 of 20 with off lower). RevIN-on best epochs at 100: median 53, 10 of 20 beyond the cap; RevIN-off: median 66, 16 of 20 beyond.
 
 ## E6: final training, validation MSE by arm (test split not opened)
 

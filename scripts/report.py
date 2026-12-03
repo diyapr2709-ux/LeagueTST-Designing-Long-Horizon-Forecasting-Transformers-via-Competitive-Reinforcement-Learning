@@ -154,20 +154,107 @@ def replay_sections() -> list[str]:
     return lines
 
 
-def anova_section() -> list[str]:
-    lines = []
-    for path in sorted((ROOT / "results" / "anova").glob("*.json")):
-        a = load(path)
-        if not lines:
-            lines = ["", "## E8: where the variance is", "",
-                     "| setting | scale | seeds | architecture | training setting | interaction | seed noise |", "|---|---|---|---|---|---|---|"]
+def cap_rates(rows: list[dict], dataset: str, horizon: int, seeds_used: int) -> dict:
+    """E1 runs whose best epoch is the table's epoch cap: share of all runs and by instance_norm (critic E8 item 3)."""
+    e1 = [r for r in rows if r["item"] == "E1" and r["dataset"] == dataset and int(r["horizon"]) == int(horizon)]
+    if seeds_used == 1 and e1:  # the rows E8 used: one seed per config, the first appended (seed 2021 on ETTh1)
+        first = min(int(r["seed"]) for r in e1)
+        e1 = [r for r in e1 if int(r["seed"]) == first]
+    at_cap = lambda r: int(r["best_epoch"]) >= int(r["training"]["epochs"])
+    out = {"cap": sorted({int(r["training"]["epochs"]) for r in e1}), "all": None, "on": None, "off": None}
+    if e1:
+        out["all"] = sum(map(at_cap, e1)) / len(e1)
+        for key, flag in (("on", True), ("off", False)):
+            group = [r for r in e1 if bool(r["model_config"]["instance_norm"]) is flag]
+            out[key] = sum(map(at_cap, group)) / len(group) if group else None
+    return out
+
+
+def anova_section(rows: list[dict]) -> list[str]:
+    """E8: two-way ANOVA sum-of-squares shares of each table (scripts/anova.py); wording per docs/verdicts/E8.md."""
+    files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json"))]
+    files = [a for a in files if a]
+    if not files:
+        return []
+    pct = lambda v: f"{100 * v:.1f}%" if v is not None else "n/a"
+    lines = ["", "## E8: where the variance is (two-way ANOVA sum-of-squares shares, descriptive)", "",
+             "Each table's validation MSE is split by a balanced two-way ANOVA into the architecture factor (patch length, "
+             "stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and "
+             "their interaction; with one seed per config the interaction column is interaction plus seed noise and the "
+             "two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two "
+             "marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose "
+             "best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and "
+             "32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per "
+             "table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: "
+             "results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra "
+             "top-100 rows are unused).", "",
+             "| setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | "
+             "seed noise | instance_norm main effect, lower mean | runs at the cap: all / RevIN on / RevIN off |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    fmt = lambda v: f"{v:.2f}" if v is not None else "n/a"
+    for a in files:
         share = a["share"]
-        fmt = lambda v: f"{v:.2f}" if v is not None else "n/a"
+        inter = share["interaction"] if share["interaction"] is not None else share["interaction_plus_noise"]
+        norm = a["main_effects"]["instance_norm"]
+        lower = "off" if norm["means"]["False"] < norm["means"]["True"] else "on"
+        caps = cap_rates(rows, a["dataset"], a["horizon"], int(a["seeds_used"]))
         lines.append(f"| {a['dataset']} T={a['horizon']} | {'log' if a['log_scale'] else 'raw'} | {a['seeds_used']} | "
-                     f"{fmt(share['architecture'])} | {fmt(share['training_setting'])} | "
-                     f"{fmt(share['interaction'] if share['interaction'] is not None else share['interaction_plus_noise'])} | "
-                     f"{fmt(share['seed_noise'])} |")
+                     f"{fmt(share['architecture'])} | {fmt(share['training_setting'])} | {fmt(inter)} | "
+                     f"{fmt(share['seed_noise'])} | {pct(norm['share'])}, {lower} | "
+                     f"{pct(caps['all'])} / {pct(caps['on'])} / {pct(caps['off'])} |")
+    lines += ["", "E8 measures the normalisation effect inside the table's grid at one horizon and one seed; the E6 twin (A23) "
+                  "measures it for one config at 10 seeds and 100 epochs on validation; RQ3C (A35) tests whether it transfers to "
+                  "PatchTST/42's own shape, which is outside the grid. Only RQ3C's registered test reading, under A35 addendum 1 "
+                  "outcomes (a) to (c), speaks to test, and none of them licenses 'the architecture contributes'. The five "
+                  "architecture fields are not crossed under the A10 cap, so their per-field shares are not an orthogonal split "
+                  "of the architecture share; the three setting fields are fully crossed."]
     return lines
+
+
+def revin_section(rows: list[dict]) -> list[str]:
+    """A23 item 1: the 30-epoch cap check, item REVIN (20 twin pairs retrained to 100 epochs, seed 2021, validation)."""
+    revin = [r for r in rows if r["item"] == "REVIN"]
+    if not revin:
+        return []
+    dataset, horizon = revin[0]["dataset"], int(revin[0]["horizon"])
+    e1 = {(r["config_id"], int(r["seed"])): r for r in rows
+          if r["item"] == "E1" and r["dataset"] == dataset and int(r["horizon"]) == horizon}
+    pairs: dict[tuple, dict] = {}
+    for r in revin:
+        key = tuple(sorted((k, v) for k, v in r["model_config"].items() if k != "instance_norm")) + (int(r["seed"]),)
+        pairs.setdefault(key, {})["on" if r["model_config"]["instance_norm"] else "off"] = r
+    cap = sorted({int(r["training"]["epochs"]) for r in e1.values()}) or ["?"]
+    lines = ["", f"## A23 item 1: the {cap[0]}-epoch cap check (item REVIN, {dataset} T={horizon}, validation)", "",
+             f"{len(pairs)} twin pairs (the same config with instance_norm off and on) retrained for 100 epochs with patience "
+             f"100 at seed {sorted({int(r['seed']) for r in revin})}, against their E1 values at the {cap[0]}-epoch cap. On "
+             "minus off: positive means the RevIN-off twin is lower. Descriptive; registered 23 Nov (A23) before any test "
+             "evaluation; no interval.", "",
+             "| pair (off config) | on minus off at the cap (E1) | on minus off at 100 epochs (REVIN) | best epoch off / on at 100 |",
+             "|---|---|---|---|"]
+    d30, d100, best_on, best_off = [], [], [], []
+    for key in sorted(pairs, key=lambda k: pairs[k]["off"]["config_id"]):
+        pair = pairs[key]
+        if "on" not in pair or "off" not in pair:
+            continue
+        off, on = pair["off"], pair["on"]
+        seed = int(off["seed"])
+        e_off, e_on = e1.get((off["config_id"], seed)), e1.get((on["config_id"], seed))
+        at_cap = (e_on["best_val_mse"] - e_off["best_val_mse"]) if e_off and e_on else None
+        at100 = on["best_val_mse"] - off["best_val_mse"]
+        if at_cap is not None:
+            d30.append(at_cap)
+        d100.append(at100); best_on.append(int(on["best_epoch"])); best_off.append(int(off["best_epoch"]))
+        lines.append(f"| {off['config_id']} | {fmt_signed(at_cap)} | {at100:+.4f} | {off['best_epoch']} / {on['best_epoch']} |")
+    if d100:
+        lines += ["", f"Mean on minus off: {mean(d30):+.4f} at the cap ({sum(v > 0 for v in d30)} of {len(d30)} pairs with off lower), "
+                      f"{mean(d100):+.4f} at 100 epochs ({sum(v > 0 for v in d100)} of {len(d100)} with off lower). RevIN-on best "
+                      f"epochs at 100: median {median(best_on):.0f}, {sum(b > cap[0] for b in best_on)} of {len(best_on)} beyond the "
+                      f"cap; RevIN-off: median {median(best_off):.0f}, {sum(b > cap[0] for b in best_off)} of {len(best_off)} beyond."]
+    return lines
+
+
+def fmt_signed(v) -> str:
+    return f"{v:+.4f}" if v is not None else "n/a"
 
 
 def picks_section() -> list[str]:
@@ -445,7 +532,7 @@ def main() -> int:
     else:
         lines += table_section(rows) + seed_section(rows)
         lines += resolution_section() + fidelity_section() + e3b_section() + replay_sections() + claims_section()
-        lines += picks_section() + e4b_section() + e5_section() + anova_section()
+        lines += picks_section() + e4b_section() + e5_section() + anova_section(rows) + revin_section(rows)
         lines += arms_section(rows)
         lines += test_section()
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
