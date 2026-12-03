@@ -24,6 +24,9 @@ Updated by every loop iteration. Newest first.
   scripts/ratio_test.py with tests). Merged into local main below without conflict; RQ3C stays registered on
   scripts/rq3_control_run.py. An uncommitted docs/ISSUES.md row about the IS1 pick resubmission (author unknown; the
   other session on this machine says it is not its work) is left as it is for its author or the owner.
+* After the merge: 61499cc6 had renamed the bridge arm to patchtst42_paired in the registered arms file; restored to the
+  A35 content (digest check 6 of 6 OK), Soumitra's spec test repointed to patchtst42_bridge, ISSUES row. The
+  running job is unaffected (it shipped 40a6d054).
 
 ## 2026-12-03 (E5 on the E4b proposals, A24 addendum 2; owner's session)
 

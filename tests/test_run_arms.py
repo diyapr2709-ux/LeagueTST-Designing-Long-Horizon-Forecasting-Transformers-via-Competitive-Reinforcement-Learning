@@ -57,14 +57,16 @@ def test_run_local_is_the_pinned_file() -> None:
     assert pinned["scripts/run_local.py"] == digest
 
 
-def test_committed_control_spec_is_patchtst42_paired_with_its_revin_off_twin() -> None:
+def test_committed_control_spec_is_patchtst42_bridge_with_its_revin_off_twin() -> None:
+    """The registered arm names (A35, docs/rq3c.sha256): the 61499cc6 rename to patchtst42_paired came after the
+    registration and the launch (job 24405724 writes config_id patchtst42_bridge), so the registered name stands."""
     from leaguetst.table import patchtst42_config
 
     spec = json.loads((ROOT / "configs" / "rq3_control_etth1.json").read_text())
     base = patchtst42_config("ETTh1")
     arms = {a["name"]: a for a in spec["arms"]}
     assert spec["dataset"] == "ETTh1" and spec["epochs"] == 100 and spec["patience"] == 100
-    assert set(arms) == {"patchtst42_revin_off", "patchtst42_paired"}
+    assert set(arms) == {"patchtst42_revin_off", "patchtst42_bridge"}
     assert arms["patchtst42_revin_off"]["model_config"] == dict(base, instance_norm=False)
-    assert arms["patchtst42_paired"]["model_config"] == base
-    assert arms["patchtst42_revin_off"]["seeds"] == arms["patchtst42_paired"]["seeds"] == list(range(2021, 2031))
+    assert arms["patchtst42_bridge"]["model_config"] == base
+    assert arms["patchtst42_revin_off"]["seeds"] == arms["patchtst42_bridge"]["seeds"] == list(range(2021, 2031))
