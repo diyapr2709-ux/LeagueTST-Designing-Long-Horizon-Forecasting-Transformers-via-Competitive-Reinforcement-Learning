@@ -17,3 +17,15 @@ Scope: results/anova/ETTh1_T336.json, ILI_T24.json, ILI_T24_log.json (scripts/an
   (2021, 200 extra rows unused); the five architecture fields are not crossed under the A10 cap, so their main-effect
   shares do not sum to the architecture share (0.058 against 0.082 on ETTh1) and are not an orthogonal split; the three
   setting fields are fully crossed (4 x 4 x 2); no ETTh1 log-scale run exists; unequal seeds are handled by truncation.
+
+## Follow-up re-score of the report's new E8 and A23 item 1 numbers (commit b71d85bf), 2026-12-03: PASS
+
+* rescore_cap_revin.py and cap_revin_comparison.json: all 84 printed quantities in the two report sections reproduce
+  exactly (largest absolute difference 0.0): the instance_norm main-effect shares and directions; runs at the cap over
+  the rows E8 used (ETTh1 760 of 2,368 all, 752 of 1,184 RevIN on, 8 of 1,184 RevIN off; ILI 29 of 7,104, 28 of 3,552,
+  1 of 3,552); the 20 REVIN twin pairs (mapping unambiguous two ways; E1 keys unique), their on-minus-off values at the
+  cap and at 100 epochs, the means (+0.0585, +0.0615), the counts with off lower (19 of 20 both; the exception is
+  p24s12l4h2d16f2r0n0i at -0.0030 at the cap), and the best-epoch medians and beyond-cap counts.
+* Note: the RevIN-on best epochs at 100 are bimodal (11 to 24 for 10 pairs, 82 to 100 for 10), so the median 53 is a
+  midpoint between clusters; "10 of 20 beyond the cap" carries the information.
+* The ETTh1 log-scale file (9a9985b2) was computed after this re-score; its re-score is recorded below when it arrives.
