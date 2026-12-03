@@ -590,3 +590,9 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
 * Reading: descriptive still (no comparison, no claim); the interval shows how much of the share is window-sampling
   noise over the validation months. It does not address seed noise (one seed) or selection optimism. No value existed
   when this was written.
+
+## Amendment A35, addendum 3, correction (3 Dec 2026, after the RQ3C run; critic docs/verdicts/RQ3C.md item 1)
+
+* Addendum 3 says the A100 job "was cancelled at 17:10 ET". Correction: Slurm 24405708 ended at 17:04:25 ET (sacct End,
+  CANCELLED, zero elapsed); addendum 3 was committed at 17:04:30 ET, before the MIG job was submitted (17:08:13 ET) and
+  before any RQ3C record existed (the first finished 17:23:09 ET). The original line is left as written.

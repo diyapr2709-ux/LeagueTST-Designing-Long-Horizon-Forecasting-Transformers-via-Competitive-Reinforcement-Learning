@@ -4,6 +4,21 @@ Updated by every loop iteration. Newest first.
 
 ## 2026-12-03 (RQ3C recorded; owner's session)
 
+* Correction (critic docs/verdicts/RQ3C.md item 1): the entry below says the A100 job was cancelled at 17:10 ET; Slurm
+  24405708 ended at 17:04:25 ET, five seconds before addendum 3 was committed (17:04:30), before the MIG job was
+  submitted (17:08:13) and before any RQ3C record existed (17:23:09). The original line is left as written.
+* Critic on the RQ3C record and the report's validation section: REVISE. The record is sound (dating, bridge,
+  fallback, final_v1's primaries unchanged by a trial final_v2 build). Fixed in report.py: the paired seed count
+  and per-seed range are removed (a test in all but name, on the windows where the hypothesis was formed),
+  table_best is no longer set beside the RQ3C arms (it would decide outcomes (a) against (b) before the test),
+  the caption states the selection the RevIN-off arm does carry, per-arm SDs added, the seed-spread header
+  relabelled. Pre-test items (A35 addendum 4 on the outcome gap, scripts/rq3c_test.py, ratio_test.py's extra-pair
+  output, owner_test_run.sh) follow. Verdict verbatim in docs/verdicts/RQ3C.md.
+* zaratan_job.json records dirty_worktree_not_shipped true for the MIG submit (17:08:13 ET). zrun stores only that a
+  tracked file was modified, not which; the only uncommitted tracked change seen in this checkout between 17:04 and
+  18:40 ET was the docs/ISSUES.md row of unknown authorship (later carried into 52072ad7). zrun ships committed HEAD
+  only, and every record carries the clean hash 40a6d054.
+
 * RQ3C job arch-20261203-170450-rq3c-etth1-mig (Slurm 24405724): 8 of 8 tasks COMPLETED 0:0 on MIG 1g.5gb slices,
   1 h 13 to 1 h 18 each against the 1 h 40 limit, 70.7 SU (worst case 93.3); watched by the monitor agent (14 polls, no
   alert). zrun fetch verdict PASS on all seven checks; zrun place put 80 records, 80 checkpoints and 80 per-window files

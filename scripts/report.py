@@ -53,7 +53,8 @@ def seed_section(rows: list[dict]) -> list[str]:
     for row in rows:
         by_config[(row["item"], row["dataset"], row["horizon"], row["config_id"])][row["seed"]] = row["best_val_mse"]
     lines = ["", "## Seed spread of table entries", "",
-             "| item | dataset | T | configs with 3 seeds | median seed SD | median SD / mean |", "|---|---|---|---|---|---|"]
+             "Configs (or, for E6 and RQ3C, named arms) with at least 3 seeds; each arm counts once.", "",
+             "| item | dataset | T | configs or arms with 3+ seeds | median seed SD | median SD / mean |", "|---|---|---|---|---|---|"]
     summary: dict[tuple, list[tuple[float, float]]] = defaultdict(list)
     for (item, dataset, horizon, _), seeds in by_config.items():
         if len(seeds) >= 3:
@@ -81,7 +82,8 @@ def arms_section(rows: list[dict]) -> list[str]:
     lines = ["", "## E6: final training, validation MSE by arm (test split not opened)", "",
              "Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best "
              "value in epochs 1 to 30 (A23), means over seeds. RQ3C arms (A35) were trained outside Modal and carry "
-             "their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run.", "",
+             "their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run. "
+             "RQ3C's RevIN-off arm is not compared with table_best before the test (A35 addendum 1, outcomes (a) and (b)).", "",
              "| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |",
              "|---|---|---|---|---|---|---|---|"]
     for (dataset, horizon, arm, item), group in sorted(groups.items()):
@@ -102,53 +104,52 @@ def rq3c_section(rows: list[dict]) -> list[str]:
     """A35 (RQ3 control arm): the descriptive validation-only reading, before the test; wording per docs/verdicts/RQ3C.md.
 
     Per horizon: the same-device bridge (PatchTST/42 on the cluster) against E6's PatchTST/42 (the backend offset, with
-    each E6 run's card), and the RevIN-off arm against the bridge (same device, the same ten seeds); then the four-horizon
-    endpoint per seed (mean over horizons, as the registered test's endpoint). No statistic: the registered reading is on
-    the test split, once (A35 addendum 1).
+    each E6 run's card), and the RevIN-off arm against the bridge as a difference of means; then the four-horizon
+    endpoint. No statistic and no per-seed count: the registered statistic is unpaired and on the test split, once
+    (A35 addendum 1). table_best is not set beside these arms before the test (outcomes (a) and (b)).
     """
     val = defaultdict(dict)
     gpus = defaultdict(lambda: defaultdict(int))
+    wanted = {("RQ3C", "patchtst42_revin_off"), ("RQ3C", "patchtst42_bridge"), ("E6", "patchtst42")}
     for r in rows:
-        if r["dataset"] != "ETTh1":
-            continue
-        if (r["item"], r["config_id"]) in (("RQ3C", "patchtst42_revin_off"), ("RQ3C", "patchtst42_bridge"),
-                                            ("E6", "patchtst42"), ("E6", "table_best")):
+        if r["dataset"] == "ETTh1" and (r["item"], r["config_id"]) in wanted:
             key = (r["item"], r["config_id"])
             val[key][(int(r["horizon"]), int(r["seed"]))] = float(r["val"]["mse"])
             gpus[key][r.get("gpu") or r.get("device") or "unknown"] += 1
-    off, bridge, e6, best = (val.get(k, {}) for k in (("RQ3C", "patchtst42_revin_off"), ("RQ3C", "patchtst42_bridge"),
-                                                     ("E6", "patchtst42"), ("E6", "table_best")))
+    off, bridge, e6 = (val.get(k, {}) for k in (("RQ3C", "patchtst42_revin_off"), ("RQ3C", "patchtst42_bridge"),
+                                               ("E6", "patchtst42")))
     if not off or not bridge:
         return []
     horizons = sorted({h for h, _ in bridge})
     seeds = sorted({s for _, s in bridge} & {s for _, s in off})
     card = lambda key: ", ".join(f"{n} on {g}" for g, n in sorted(gpus[key].items()))
+    stats = lambda vals: (float(np.mean(vals)), float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0)
+    cell = lambda d, h: stats([d[(h, s)] for s in seeds if (h, s) in d]) if any((h, s) in d for s in seeds) else None
+    ms = lambda v: "n/a" if v is None else f"{v[0]:.4f} ({v[1]:.4f})"
     lines = ["", "## RQ3C (A35): PatchTST/42 with instance norm off, validation only, before the test", "",
-             "Validation MSE (the selection split, val.mse), means over seeds 2021 to 2030. The bridge is PatchTST/42 itself "
-             f"retrained on the same device as the RevIN-off arm ({card(('RQ3C', 'patchtst42_bridge'))}); E6's PatchTST/42 ran "
-             f"{card(('E6', 'patchtst42'))}, so 'bridge minus E6' is the backend offset, which mixes device and job type (E6: "
-             "three concurrent workers, one thread each; RQ3C: one process, four threads). 'RevIN-off minus bridge' is on one "
-             "device and the same ten seeds. Neither RQ3C arm was chosen on these windows, so neither carries the selection "
-             "optimism of table_best (shown for reference, E6). Descriptive only: the registered reading is the one-sided exact "
-             "permutation on the test split, once, under A35 addendum 1, and none of its outcomes licenses 'the architecture "
-             "contributes'; these numbers change no rule.", "",
-             "| T | bridge | E6 PatchTST/42 | bridge minus E6 | RevIN-off | RevIN-off minus bridge | seeds with RevIN-off lower | table_best (E6) |",
-             "|---|---|---|---|---|---|---|---|"]
-    mean = lambda d, h: float(np.mean([d[(h, s)] for s in seeds if (h, s) in d])) if any((h, s) in d for s in seeds) else None
-    fmt = lambda v, sign=False: "n/a" if v is None else (f"{v:+.4f}" if sign else f"{v:.4f}")
+             "Validation MSE (the selection split, val.mse), mean (SD) over seeds 2021 to 2030. The bridge is PatchTST/42 "
+             f"itself retrained on the same device as the RevIN-off arm ({card(('RQ3C', 'patchtst42_bridge'))}); E6's "
+             f"PatchTST/42 ran {card(('E6', 'patchtst42'))}, so 'bridge minus E6' is the backend offset, which mixes device and "
+             "job type (E6: three concurrent workers, one thread each; RQ3C: one process, four threads). 'RevIN-off minus "
+             "bridge' is a difference of means on one device. No statistic is computed on validation; the registered "
+             "statistic is unpaired and on the test split (A35 addendum 1). Neither RQ3C arm was chosen among configs on "
+             "these windows, but the RevIN-off hypothesis was formed on them (E1, E8, the A23 twin), each run's checkpoint "
+             "is the best of its 100 validation epochs (as in E6), and on ETTh1 a model without RevIN (DLinear) has had lower "
+             "validation and higher test MSE than PatchTST/42 (PLAN A7). These validation values do not anticipate the "
+             "registered test reading. table_best is not set beside these arms here: table_best minus RevIN-off decides "
+             "between outcomes (a) and (b) of A35 addendum 1 and is read on the test split only; on validation it would "
+             "carry table_best's selection on these windows and a device difference (A10G against MIG).", "",
+             "| T | bridge, mean (SD) | E6 PatchTST/42, mean (SD) | bridge minus E6 | RevIN-off, mean (SD) | RevIN-off minus bridge |",
+             "|---|---|---|---|---|---|"]
     for h in horizons:
-        b, e, o, t = mean(bridge, h), mean(e6, h), mean(off, h), mean(best, h)
-        lower = sum(1 for s in seeds if off[(h, s)] < bridge[(h, s)])
-        lines.append(f"| {h} | {fmt(b)} | {fmt(e)} | {'n/a' if e is None else f'{b - e:+.5f}'} | {fmt(o)} | "
-                     f"{fmt(o - b, True)} | {lower} of {len(seeds)} | {fmt(t)} |")
-    endpoint = lambda d: {s: float(np.mean([d[(h, s)] for h in horizons])) for s in seeds if all((h, s) in d for h in horizons)}
-    eo, eb, ee, et = endpoint(off), endpoint(bridge), endpoint(e6), endpoint(best)
-    diffs = [eo[s] - eb[s] for s in seeds if s in eo and s in eb]
-    em = lambda d: f"{np.mean(list(d.values())):.4f}" if d else "n/a"
-    lines += ["", f"Four-horizon endpoint (per seed, the mean over T = {', '.join(str(h) for h in horizons)}; then the mean over "
-                  f"seeds): bridge {em(eb)}, E6 PatchTST/42 {em(ee)}, RevIN-off {em(eo)}, table_best (E6) {em(et)}. RevIN-off "
-                  f"minus bridge per seed: mean {np.mean(diffs):+.4f}, {sum(d < 0 for d in diffs)} of {len(diffs)} seeds lower, "
-                  f"range {min(diffs):+.4f} to {max(diffs):+.4f}. Validation only."]
+        b, e, o = cell(bridge, h), cell(e6, h), cell(off, h)
+        lines.append(f"| {h} | {ms(b)} | {ms(e)} | {'n/a' if e is None else f'{b[0] - e[0]:+.5f}'} | {ms(o)} | "
+                     f"{o[0] - b[0]:+.4f} |")
+    endpoint = lambda d: [float(np.mean([d[(h, s)] for h in horizons])) for s in seeds if all((h, s) in d for h in horizons)]
+    eb, ee, eo = stats(endpoint(bridge)), (stats(endpoint(e6)) if endpoint(e6) else None), stats(endpoint(off))
+    lines += ["", f"Four-horizon endpoint (per seed, the mean over T = {', '.join(str(h) for h in horizons)}; then mean (SD) "
+                  f"over seeds): bridge {ms(eb)}, E6 PatchTST/42 {ms(ee)}, RevIN-off {ms(eo)}; RevIN-off minus bridge "
+                  f"{eo[0] - eb[0]:+.4f} (difference of means). Validation only."]
     return lines
 
 

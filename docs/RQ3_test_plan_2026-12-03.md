@@ -133,3 +133,10 @@ with PatchTST/64, not /42). The deck and the report use the registered wording f
   process (143 s cold from scratch storage).
 * Registration text: docs/PLAN.md Amendment A35; digests docs/rq3c.sha256. Phase 0 (scripts/ratio_test.py, the 5% rule)
   and Phase 2 are unchanged and stay with their owners.
+
+## 8. Note, 3 Dec 2026 (critic docs/verdicts/RQ3C.md, non-blocking)
+
+Section 7's "H100-to-A10G offset" and "paired by seed" are superseded by docs/PLAN.md A35 addenda 1 to 3: the arms ran on
+MIG 1g.5gb slices (addendum 3), the offset is the same-device bridge minus E6's PatchTST/42 (25 A10 and 15 A10G runs),
+and the registered statistic is the unpaired one-sided exact permutation ("paired by seed" means only that both arms use
+seeds 2021 to 2030).
