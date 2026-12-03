@@ -32,6 +32,9 @@ Updated by every loop iteration. Newest first.
   10 seeds so the registered reading is same-device, one process per horizon, reading rule and offset reporting fixed,
   digests in docs/rq3c.sha256. The report's E6 arms table now also lists RQ3C arms with their item and GPU
   (scripts/report.py), and build_prereg_spec.py takes --items for final_v2. Nothing trained at this commit.
+* Device change (A35 addendum 2, owner's choice 16:57 ET): the H100 job below never started (PENDING on priority for
+  46 min, start estimate 21:00 to 17:40); cancelled with zrun, no task ran, no record written. Resubmitted with
+  --gpu a100 (worst case 160 SU); job name and Slurm id in the next entry.
 * RQ3C launched after the addendum: zrun job arch-20261203-161054-rq3c-etth1 (Slurm 24405580), 4 H100 tasks (one
   horizon each), 50 min limit, worst case 480 SU on the arch cap, code 682c1905, the registered command verbatim.
   No RQ3C value read at this commit.

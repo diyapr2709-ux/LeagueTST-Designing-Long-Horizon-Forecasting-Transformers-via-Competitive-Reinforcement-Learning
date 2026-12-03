@@ -516,3 +516,16 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
   results/e5/ILI_T24.json exactly but widens its intervals, because K4F's qwen_re runs (29 Nov) now sit under
   results/search and raise k from 3 to 4 on that table. The recorded files are therefore left as they are, and the E4b
   scoring uses --only-extra so its k counts the E4b methods alone.
+
+## Amendment A35, addendum 2 (3 Dec, before any RQ3C run: device changed from H100 to A100)
+
+* The H100 job arch-20261203-161054-rq3c-etth1 (Slurm 24405580, submitted 16:10 ET) never started: it stayed PENDING on
+  priority for 46 minutes with Slurm's start estimate moving between 21:00 and 17:40 ET. The owner chose at 16:57 ET to
+  cancel it (zrun cancel; no task ran, no record written, no SU charged beyond zero elapsed) and to run on A100 instead.
+* The registered command is the same with `--gpu a100` in place of `--gpu h100`; everything else in A35 and addendum 1
+  stands (arms, seeds, recipe, item RQ3C, one process per horizon, 4 tasks, 50 min limit, fetch, place and ledger path,
+  statistic, fallback, outcomes). Worst case 4 x 50/60 h x 48 SU/h = 160 SU; expected about 85 to 110 SU at 0.5 to 0.9 s
+  per epoch (the README measured 0.68 s on an A100 for this model); one relaunch permitted as before.
+* The bridge arm's label becomes a100 (zrun sets it from the device the task gets). The descriptive offset is therefore
+  patchtst42_bridge (A100) minus E6's patchtst42 (25 A10 and 15 A10G runs), as in addendum 1 with the device name changed.
+  No RQ3C value existed when this was written.
