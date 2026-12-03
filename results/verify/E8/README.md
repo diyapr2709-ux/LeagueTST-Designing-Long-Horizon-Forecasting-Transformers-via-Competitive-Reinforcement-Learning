@@ -1,0 +1,19 @@
+# E8 (RQ3 variance decomposition): independent verifier re-score, 2026-12-03
+
+Scope: results/anova/ETTh1_T336.json, ILI_T24.json, ILI_T24_log.json (scripts/anova.py, 23 Nov, E1 rows). Verdict: PASS.
+
+* rescore_e8.py: independent numpy implementation (design choices decoded from each row's model_config, not from
+  leaguetst.Space) reproduces every number of all three files exactly (comparison.json: largest absolute difference 0.0
+  over 71, 72 and 72 numbers).
+* ETTh1: 2,268 configs have one seed and 100 have three; anova.py keeps one seed per config (the first appended row,
+  seed 2021 for all 2,368), so interaction and seed noise cannot be separated and the file reports interaction_plus_noise.
+  Sensitivity with the 3-seed means where available: architecture 0.081, training setting 0.857, interaction plus noise
+  0.062, instance_norm share 0.839 against 0.834; conclusions unchanged.
+* Balance: 74 x 32 configs present in both tables (ILI x 3 seeds); no NaN cell; rows with non-finite values would be
+  dropped and an empty cell raises; E1 has none. channel_mode is independent in every row.
+* The report's E8 table matches the JSON at the printed precision; STATE's 23 Nov line (83%, 1.106 against 1.166) matches
+  instance_norm share 0.8338 and the two means.
+* Notes: the ETTh1 row's "interaction" cell is interaction plus noise (label it); the single ETTh1 seed should be named
+  (2021, 200 extra rows unused); the five architecture fields are not crossed under the A10 cap, so their main-effect
+  shares do not sum to the architecture share (0.058 against 0.082 on ETTh1) and are not an orthogonal split; the three
+  setting fields are fully crossed (4 x 4 x 2); no ETTh1 log-scale run exists; unequal seeds are handled by truncation.
