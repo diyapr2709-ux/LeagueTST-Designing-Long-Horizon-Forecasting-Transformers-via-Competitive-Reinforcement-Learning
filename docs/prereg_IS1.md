@@ -281,11 +281,12 @@ that report and the preflight's message; no IS1 record value.
   a larger slice, no GPU, and torch and nvidia-smi disagreeing all fail. In docs/is1.sha256 only the line of
   scripts/is1_preflight.py changes (b45b7930... to 129e8ddc...).
 * **Commit.** The picks run at the commit with which the owner merges this addendum into main (M below). The searches
-  stay at 4f01b1ba and are not rerun. Between 4f01b1ba and M, scripts/is1_preflight.py is the only file under leaguetst/,
-  scripts/ or configs/ that differs, so every file the picks train or score with (scripts/run_local.py, scripts/picks.py,
-  leaguetst/) is byte-identical. The analysis's single-commit check covers the search records and their preflights; each
-  PICK_IS1 row records its own commit, M. The cluster checkout moves from 4f01b1ba to M once, before the first pick job,
-  and stays there.
+  stay at 4f01b1ba and are not rerun. Between 4f01b1ba and M, every file listed in docs/is1.sha256 except
+  scripts/is1_preflight.py is byte-identical, and every pick job's preflight checks this, so the files the picks train
+  and score with (scripts/run_local.py, scripts/picks.py, the pinned modules under leaguetst/) are unchanged. Files that
+  other work adds to main in between are not on the pick path and are listed by `git diff --stat 4f01b1ba M`. The
+  analysis's single-commit check covers the search records and their preflights; each PICK_IS1 row records its own
+  commit, M. The cluster checkout moves from 4f01b1ba to M once, before the first pick job, and stays there.
 * **Budget.** No block remains. The picks are projected at most 75.6 SU (section 9), so the total stays under the budget
   (810.0 + 75.6 = 885.6 of 1,000). `python scripts/is1_analysis.py budget` prints the measured spend before the arrays
   are submitted.
