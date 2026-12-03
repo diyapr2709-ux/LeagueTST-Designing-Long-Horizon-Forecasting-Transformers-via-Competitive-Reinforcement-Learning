@@ -570,3 +570,21 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
   (results/e4b/search, --only-extra)), tests on synthetic fixtures; scripts/report.py renders one table. Written before
   this addendum is applied to any run file; run once per setting and tag; verifier re-score and critic before the
   report uses it. No value existed when this was written.
+
+## Amendment A36, 3 Dec, before any value is computed: an interval for E8's shares by window-block bootstrap
+
+* E8's shares (results/anova/) are descriptive point values with no interval (rule 6; critic docs/verdicts/E8.md,
+  non-blocking note 2). A1 saved every E1 run's per-window validation errors at the best epoch, so the ETTh1 T=336 table
+  can be resampled over validation windows without any new training.
+* Method (scripts/anova_blockboot.py): the 2,368 seed-2021 per-window files of the ETTh1 T=336 table (each checked against
+  the ledger's perwindow_sha256; each file's mean must equal the row's recorded best_val_mse within 1e-4, else the script
+  refuses); a circular block resample of windows with the registered test's block length L + T (input length plus
+  horizon; leaguetst.eval.stats._block_index), the same block index for every config so the table stays paired by window;
+  4,000 resamples, generator seed 0; for each resample the per-config means form a one-seed table and the two-way ANOVA
+  shares (architecture, training setting, interaction plus noise) and the instance_norm main-effect share are computed
+  with anova.py's formulas; 95% percentile intervals. The unresampled values must equal results/anova/ETTh1_T336.json
+  within 1e-9 or the script refuses. Raw scale (the selection metric's). ILI is not covered (its per-window files are not
+  in this checkout). Output results/anova/ETTh1_T336_blockboot.json; scripts/report.py prints the intervals under E8.
+* Reading: descriptive still (no comparison, no claim); the interval shows how much of the share is window-sampling
+  noise over the validation months. It does not address seed noise (one seed) or selection optimism. No value existed
+  when this was written.
