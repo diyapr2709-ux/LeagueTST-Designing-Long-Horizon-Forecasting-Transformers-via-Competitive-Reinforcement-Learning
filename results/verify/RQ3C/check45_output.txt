@@ -1,0 +1,33 @@
+('RQ3C', 'patchtst42_bridge'): max |val.mse - best_val_mse| = 0, rows differing = 0 of 40
+('E6', 'patchtst42'): max |val.mse - best_val_mse| = 0, rows differing = 0 of 40
+('RQ3C', 'patchtst42_revin_off'): max |val.mse - best_val_mse| = 0, rows differing = 0 of 40
+('E6', 'table_best'): max |val.mse - best_val_mse| = 0, rows differing = 0 of 40
+
+Per-horizon (val.mse):
+96 ['0.6761', '0.6761', '-0.00005', '0.6820', '+0.0059', '2 of 10', '0.6828'] | unrounded diffs: -4.678168887528589e-05 0.0059447375507327704
+192 ['0.9217', '0.9218', '-0.00005', '0.9093', '-0.0125', '8 of 10', '0.8958'] | unrounded diffs: -4.5065199301141945e-05 -0.012455973720771785
+336 ['1.1652', '1.1651', '+0.00004', '1.0834', '-0.0818', '10 of 10', '1.0747'] | unrounded diffs: 4.222142805221374e-05 -0.08178430028379369
+720 ['1.4425', '1.4425', '-0.00007', '1.2118', '-0.2306', '10 of 10', '1.2044'] | unrounded diffs: -6.77660482573117e-05 -0.23060926909777457
+
+Endpoint: bridge 1.0513, E6 PatchTST/42 1.0514, RevIN-off 0.9716, table_best (E6) 0.9645. RevIN-off minus bridge per seed: mean -0.0797, 10 of 10 seeds lower, range -0.0941 to -0.0593
+bridge cards: {'NVIDIA A100-SXM4-40GB MIG 1g.5gb': 40} | E6 patchtst42 cards: {'NVIDIA A10': 25, 'NVIDIA A10G': 15}
+E6 patchtst42 A10/A10G per horizon: {96: (5, 5), 192: (7, 3), 336: (7, 3), 720: (6, 4)}
+report 96 ['0.6761', '0.6761', '-0.00005', '0.6820', '+0.0059', '2 of 10', '0.6828'] match
+report 192 ['0.9217', '0.9218', '-0.00005', '0.9093', '-0.0125', '8 of 10', '0.8958'] match
+report 336 ['1.1652', '1.1651', '+0.00004', '1.0834', '-0.0818', '10 of 10', '1.0747'] match
+report 720 ['1.4425', '1.4425', '-0.00007', '1.2118', '-0.2306', '10 of 10', '1.2044'] match
+endpoint text matches
+caption card counts match: True
+uses val.mse wording in caption: True
+
+E6 table RQ3C rows:
+patchtst42_bridge 96 ['0.6761', '0.0024', '0.6775', '0.6774'] match
+patchtst42_bridge 192 ['0.9217', '0.0023', '0.9224', '0.9222'] match
+patchtst42_bridge 336 ['1.1652', '0.0051', '1.1736', '1.1652'] match
+patchtst42_bridge 720 ['1.4425', '0.0096', '1.4817', '1.4425'] match
+patchtst42_revin_off 96 ['0.6820', '0.0058', '0.6852', '0.6836'] match
+patchtst42_revin_off 192 ['0.9093', '0.0137', '0.9148', '0.9095'] match
+patchtst42_revin_off 336 ['1.0834', '0.0107', '1.1017', '1.0834'] match
+patchtst42_revin_off 720 ['1.2118', '0.0062', '1.2267', '1.2118'] match
+
+MISMATCHES: []

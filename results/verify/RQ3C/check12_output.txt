@@ -1,0 +1,14 @@
+ledger RQ3C rows 80 zaratan rows 80
+fields only in ledger rows: ['appended_at'] | appended_at values: ['2026-12-03T23:28:14+00:00']
+row-for-row equal in order: True ; equal as sets by row_id: True ; distinct row_ids: 80
+ledger line range of RQ3C rows: 11837 to 11916 contiguous: True
+sources: [('zaratan:mig-1g.5gb:job24405724_0:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_0', 10), ('zaratan:mig-1g.5gb:job24405724_1:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_1', 10), ('zaratan:mig-1g.5gb:job24405724_2:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_2', 10), ('zaratan:mig-1g.5gb:job24405724_3:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_3', 10), ('zaratan:mig-1g.5gb:job24405724_4:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_4', 10), ('zaratan:mig-1g.5gb:job24405724_5:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_5', 10), ('zaratan:mig-1g.5gb:job24405724_6:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_6', 10), ('zaratan:mig-1g.5gb:job24405724_7:runs/arch/arch-20261203-170450-rq3c-etth1-mig/task_7', 10)]
+E6 ETTh1 distinct training dicts: 1 {'{"adam_beta1": 0.95, "batch_size": 128, "epochs": 100, "first_epoch_lr_factor": 0.04, "learning_rate": 0.0001, "lr_schedule": "type3", "patience": 100}'}
+RQ3C distinct training dicts: 1
+E6 patchtst42 ETTh1 distinct model_configs: 1
+revin_off vs bridge differing keys: {'instance_norm'} | revin_off instance_norm: False | configs in revin_off: 1
+grid cells: 80 all once: True
+epochs_charged/run: Counter({(100, 100): 80}) diverged: 0
+files checked: 240 | max |perwindow mean - val.mse|: 2.4761383388138825e-08 | max |perwindow mean - best_val_mse|: 2.4761383388138825e-08 | max |val.mse - best_val_mse|: 0.0 | n_samples: [((96, 2785), 20), ((192, 2689), 20), ((336, 2545), 20), ((720, 2161), 20)]
+zaratan_verify verdict: PASS | checks: ['PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS']
+FAILS: 0
