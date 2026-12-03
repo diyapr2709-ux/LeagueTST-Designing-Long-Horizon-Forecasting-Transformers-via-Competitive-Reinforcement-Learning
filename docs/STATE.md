@@ -58,7 +58,9 @@ Updated by every loop iteration. Newest first.
   restoring run_local.py to the pinned bytes, the same fix as c5638097 here, plus scripts/run_arms.py and
   scripts/ratio_test.py with tests). Merged into local main below without conflict; RQ3C stays registered on
   scripts/rq3_control_run.py. An uncommitted docs/ISSUES.md row about the IS1 pick resubmission (author unknown; the
-  other session on this machine says it is not its work) is left as it is for its author or the owner.
+  other session on this machine says it is not its work) was meant to stay uncommitted; the ISSUES commit 52072ad7
+  (zrun accounting row) staged the whole file and carried it in. Its content agrees with the merge (the IS1 preflight fix
+  is on origin/main at 7cb57ba2). Left as committed; the owner or its author may amend.
 * After the merge: 61499cc6 had renamed the bridge arm to patchtst42_paired in the registered arms file; restored to the
   A35 content (digest check 6 of 6 OK), Soumitra's spec test repointed to patchtst42_bridge, ISSUES row. The
   running job is unaffected (it shipped 40a6d054).
