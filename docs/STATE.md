@@ -2,6 +2,26 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (deep-reasoning analyses, A24 addendum 3, A36; owner's session)
+
+* Owner's scope for the rest of the session: RQ2 and RQ3 only; the RQ3C job (Slurm 24405724) running on the MIG slices,
+  watched by a monitor agent (polls every 5 min, fetches at the end, places nothing).
+* Two read-only deep-reasoning agents wrote docs/reasoning_RQ2_2026-12-03.md and docs/reasoning_RQ3_2026-12-03.md
+  (not registrations; numbers from named files). Findings carried into the pipeline: the referee was never used inside
+  the league (GRPO's reward is the full table lookup; only E3's referee replay arm used it), now stated in the report's
+  E5 caption; A24's secondary metric top-2 regret was in every E5 file and not rendered, now a report column (verifier
+  PASS, results/verify/E5_e4b/); the A10/A10G split of E6's PatchTST/42 arm cannot matter at the effect sizes seen
+  (same-config same-seed runs reproduce across cards within 0.006 against a 0.087 gap; reasoning_RQ3 section 3,
+  arithmetic on ledger rows, not a registered result); no single ILI arm could decompose that table's three-field
+  difference, so no further GPU run is proposed for RQ2 or RQ3.
+* A24 addendum 3 registered (79b205c6) before any value: the referee against epoch-k ranking on the same proposal sets;
+  scripts/e5_epochk.py is being written by a developer agent in its own worktree with synthetic-fixture tests; the real
+  run follows the merge of that code.
+* A36 registered (f1742fca) and run once (8b9d45ac): window-block bootstrap of E8's shares on ETTh1 T=336 (2,368
+  seed-2021 per-window files checked against the ledger, block L + T = 672 of 2,545 windows shared by every config,
+  4,000 resamples, seed 0, unresampled shares equal results/anova/ETTh1_T336.json within 1e-9). Intervals in the report
+  under E8; values in results/anova/ETTh1_T336_blockboot.json. Verifier re-score and critic requested.
+
 ## 2026-12-03 (E8 verified and revised; RQ3C on the MIG slices; owner's session)
 
 * RQ3C submitted on the MIG slices after A35 addendum 3: zrun job arch-20261203-17-rq3c-etth1-mig (Slurm 24405724, 8 tasks
