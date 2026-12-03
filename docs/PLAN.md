@@ -46,8 +46,9 @@ record, commit. No pushes to GitHub; the owner pushes.
           rivals, 10 seeds each (A5); Qwen with anonymised field names (A4).
 - [x] E4b League GRPO version 2 (A34; recorded 1 Dec, docs/verdicts/E4b.md): diagnosis of E4 (docs/E4b_diagnosis.md), fixes, and a new
           registered transfer experiment on Zaratan (docs/prereg_E4b.md) beside E4, which is unchanged.
-- [ ] E5  Referee audits on the table: Kendall tau and top-2 regret on
-          architect proposals against random configs.
+- [x] E5  Referee audits on the table: Kendall tau and top-2 regret on
+          architect proposals against random configs. Ticked 3 Dec: E4 arms (A24, 24 to 27 Nov) and E4b arms
+          (A24 addendum 2, results/e5/*_e4b.json), verifier bit-for-bit PASS, critic ACCEPT (docs/verdicts/E5_e4b.md).
 - [x] Pick reseeds (27 Nov): every method's picks at the 25 and 50 budget
           points on 2 fresh seeds (A3).
 - [ ] E6  Final training at 4 horizons per dataset, 10 seeds per arm (A8):
