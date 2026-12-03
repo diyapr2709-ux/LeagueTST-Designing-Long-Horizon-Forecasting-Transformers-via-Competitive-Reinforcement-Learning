@@ -2,19 +2,19 @@
  "analysis": "ST detectable effects",
  "descriptive": true,
  "provenance": {
-  "git_hash": "1c90bed2afab8f95332d81fc39d6ca3113aa0ded",
+  "git_hash": "3d179b77aa06c5f48b37f72d760e9eb288097402",
   "inputs_sha256": {
    "docs/claims/E3.json": "bf82ccda09ec9192708fe95cd5aa4a0327913196c4b1099c9e4bb3a6bd97b0d6",
    "results/ablations/AB-C.json": "9d0b005fb1fd09469f4c257acf4ac0c670cfe2f1748550e775468a6724c56b26",
    "results/ablations/AB-L.json": "b82641d9142f4496ed29cf32620589d281acb08130ae2035f9584e3e81b96ce2",
    "results/ablations/AB-X.json": "d0d7b62990e2ef5d9d41d4d22dd6a0e772394c05df5f74a9ee34d278e335e7b6",
-   "results/ablations/LLM.json": "e0c57a2e5febaa04b0c974616ba6f27f9f3980d76bc74f9fe9215ba63fdd6fbd",
-   "results/e5/ETTh1_T336.json": "cf5d7a79de57ed6e35843696e7dad015e1d2aab8de98eb9db9ff15c4d4517dda",
-   "results/e5/ILI_T24.json": "fde064fc71a561f17ecf3378ddc5d335b17326790c274793ad82f5381ae31b02",
+   "results/ablations/LLM.json": "c3d4fd483bc6024a98dbe0df9bcf311381aa8c721c3f03bb1f35f31d1b2dc330",
+   "results/e5/ETTh1_T336.json": "acf1f47a05f57da41872c187622a3a425d399ff29ce61e2c7b6c835abab051d9",
+   "results/e5/ILI_T24.json": "0a1bda8bd35e7c59c3a9ddab86923fab43da85c9bbdffa61f38bdb319c8e34e3",
    "results/independent/E4_soumitra.json": "f191b5e67bd1d1c9f00434c91fa461eb3bcd972bccc6d056675e5bb89eb611e8",
    "results/ledger.jsonl": "b5e1b558718844daebc8225b9ac8557fd1aecfc47b34d32944c6b28a110a0f36",
-   "results/picks/ETTh1_T336_analysis.json": "0da2e8c45c822df58e358a6a53b6fb8977d9c0f132c32020c937c68d8dfb11e5",
-   "results/picks/ILI_T24_analysis.json": "4ad2c36baf5400018da7c9b1d2d3034c49802e3b47e3239b11563a3197296fa8",
+   "results/picks/ETTh1_T336_analysis.json": "9707d307b81f691488903281692f56fe415e82335344a644cd704617bcbc0c48",
+   "results/picks/ILI_T24_analysis.json": "20d8075c353916d673af951bcfb5d1a4226fe788f62cb4a4ee0049fd239fcda9",
    "results/search/E3/ETTh1_T336/cpu_runs.jsonl": "77c509887c67a41de0f87381d08caf33afc6f491c5d7444771ad1239109acc8c",
    "results/search/E3/ETTh1_T336/qwen_prompted_runs.jsonl": "04aa248107a09839f84645ba1e2dfa8808dc33609b29024c9ae5a7374f9b8ba3",
    "results/search/E3/ILI_T24/cpu_runs.jsonl": "093885b956513e3ce831adfb6942aa3f3bd6281331adddcaef19a16e47130c8f",
@@ -24,7 +24,7 @@
    "results/search/E4/ILI_T24/grpo_none_from_ETTh1_runs.jsonl": "c1fe5d6020a86ae6733cc8f7dac1b53f32fa8435aaeb31dbd0bfa68b35bdce22"
   },
   "script": "scripts/ablations/power.py",
-  "script_sha256": "2b878a0153f91b64dbf268a1f26c35a0ef26f2a73f280fcfffc911fb39c84cc3",
+  "script_sha256": "8fedaefcb9111a6c4931eed3351accdf69ef4b2088d5778196176619f5ba4f4e",
   "versions": {
    "numpy": "2.5.4",
    "optuna": "5.1.0",
@@ -2672,7 +2672,7 @@
    "unit": "pooled seed SD"
   },
   {
-   "comparison": "AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; not of record), ILI AUC: anon vs ref_local",
+   "comparison": "AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6), ILI AUC: anon vs ref_local",
    "detectable_80": 0.4247222746110605,
    "diff": 0.3626994639887373,
    "family": 3,
@@ -2689,7 +2689,7 @@
    "unit": "pooled seed SD"
   },
   {
-   "comparison": "AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; not of record), ILI AUC: repair vs ref_local",
+   "comparison": "AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6), ILI AUC: repair vs ref_local",
    "detectable_80": 0.491039784149428,
    "diff": 0.02642050529427964,
    "family": 3,
@@ -2782,7 +2782,7 @@
    "unit": "Spearman rho"
   },
   {
-   "comparison": "AB-P scale trend on the RTX (registered in AB2, statistic fixed in AB5; not of record)",
+   "comparison": "AB-P scale trend on the RTX (registered in AB2, statistic fixed in AB5; of record: LLM-registered.json, AB6)",
    "detectable_80": 0.33361708293519865,
    "diff": 0.42952841163858857,
    "family": 3,
@@ -2794,7 +2794,7 @@
    "unit": "Spearman rho"
   },
   {
-   "comparison": "AB-G KL trend on the RTX (registered in AB2; not of record)",
+   "comparison": "AB-G KL trend on the RTX (registered in AB2; of record: LLM-registered.json, AB6)",
    "detectable_80": 0.5322850887470398,
    "diff": -0.1697999870291681,
    "family": 2,
@@ -2806,7 +2806,7 @@
    "unit": "Spearman rho"
   },
   {
-   "comparison": "AB-G steps trend on the RTX (registered in Soumitra's AB4, 15db163; not of record)",
+   "comparison": "AB-G steps trend on the RTX (registered in Soumitra's AB4, 15db163; of record: LLM-registered.json, AB6)",
    "detectable_80": 0.3870763117279219,
    "diff": 0.7622310377083054,
    "family": 2,
@@ -2818,13 +2818,73 @@
    "unit": "Spearman rho"
   },
   {
+   "comparison": "E5 ILI: grpo_league_from_ETTh1, tau against matched sets",
+   "detectable_80": null,
+   "diff": 0.07225074541221763,
+   "family": 3,
+   "half_width": 0.06910555452755027,
+   "n": [
+    10
+   ],
+   "note": "half width of the registered interval; margin 0.05",
+   "unit": "Kendall tau"
+  },
+  {
+   "comparison": "E5 ILI: grpo_none_from_ETTh1, tau against matched sets",
+   "detectable_80": null,
+   "diff": 0.11506480109073261,
+   "family": 3,
+   "half_width": 0.05252425558566024,
+   "n": [
+    10
+   ],
+   "note": "half width of the registered interval; margin 0.05",
+   "unit": "Kendall tau"
+  },
+  {
    "comparison": "E5 ILI: qwen_prompted, tau against matched sets",
    "detectable_80": null,
    "diff": 0.009190225560032395,
-   "family": 1,
-   "half_width": 0.03867681511743396,
+   "family": 3,
+   "half_width": 0.0501519679142102,
    "n": [
     10
+   ],
+   "note": "half width of the registered interval; margin 0.05",
+   "unit": "Kendall tau"
+  },
+  {
+   "comparison": "E5 ETTh1: grpo_league_from_ILI, tau against matched sets",
+   "detectable_80": null,
+   "diff": -0.046288764796497295,
+   "family": 4,
+   "half_width": 0.056931718776915996,
+   "n": [
+    10
+   ],
+   "note": "half width of the registered interval; margin 0.05",
+   "unit": "Kendall tau"
+  },
+  {
+   "comparison": "E5 ETTh1: grpo_none_from_ILI, tau against matched sets",
+   "detectable_80": null,
+   "diff": -0.05333370644013415,
+   "family": 4,
+   "half_width": 0.06172714116211445,
+   "n": [
+    10
+   ],
+   "note": "half width of the registered interval; margin 0.05",
+   "unit": "Kendall tau"
+  },
+  {
+   "comparison": "E5 ETTh1: grpo_uniform_from_ILI, tau against matched sets",
+   "detectable_80": null,
+   "diff": -0.0408735519983489,
+   "family": 4,
+   "half_width": 0.04714072268095908,
+   "n": [
+    5
    ],
    "note": "half width of the registered interval; margin 0.05",
    "unit": "Kendall tau"
@@ -2833,8 +2893,8 @@
    "comparison": "E5 ETTh1: qwen_prompted, tau against matched sets",
    "detectable_80": null,
    "diff": 0.019861694189029,
-   "family": 1,
-   "half_width": 0.02934966947268404,
+   "family": 4,
+   "half_width": 0.040361876846098335,
    "n": [
     10
    ],

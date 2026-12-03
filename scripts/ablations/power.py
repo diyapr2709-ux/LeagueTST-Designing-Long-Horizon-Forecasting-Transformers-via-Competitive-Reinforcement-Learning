@@ -131,7 +131,7 @@ def abl_rows() -> list[dict]:
     out = family_rows(OUT / "AB-C.json", "AB-C, ILI AUC", lambda d: d["tables"]["ILI_T24"]["tests"])
     out += family_rows(OUT / "AB-X.json", "AB-X, ILI AUC", lambda d: d["tables"]["ILI_T24"]["tests"])
     out += family_rows(OUT / "LLM.json", "AB-P on the Mac (exploratory), ILI AUC", lambda d: d["mps"]["AB-P"]["tests"])
-    out += family_rows(OUT / "LLM-rtx.json", "AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; not of record), ILI AUC",
+    out += family_rows(OUT / "LLM-rtx.json", f"AB-P on the RTX (registered in AB2 and Soumitra's AB4, 15db163; {record_label()}), ILI AUC",
                        lambda d: {k: v for k, v in d.get("registered", {}).get("families", {}).get("AB-P", {}).get("tests", {}).items() if "diff" in v})
     data = json.loads((OUT / "AB-L.json").read_text())
     for dataset in ("ILI", "ETTh1"):
@@ -147,6 +147,12 @@ def abl_rows() -> list[dict]:
 
 
 TREND_AMENDMENT = {"scale trend": "AB2, statistic fixed in AB5", "KL trend": "AB2", "steps trend": "Soumitra's AB4, 15db163"}
+
+
+def record_label() -> str:
+    """AB6: once results/ablations/LLM-registered.json is committed it is the result of record for these families (the values here are LLM-rtx.json's,
+    compared with it field by field in LLM-registered_comparison.json and in the RTX section of docs/ablations.md). Wording only, no number changes."""
+    return "of record: LLM-registered.json, AB6" if (OUT / "LLM-registered.json").exists() else "not of record"
 
 
 def prompted_rows() -> list[dict]:
@@ -173,7 +179,7 @@ def trend_rows() -> list[dict]:
         for fam, size in (("AB-P", 3), ("AB-G", 2)):
             for name, t in fams.get(fam, {}).get("tests", {}).items():
                 if "rho" in t:
-                    rows.append({"comparison": f"{fam} {name} on the RTX (registered in {TREND_AMENDMENT.get(name, 'AB2')}; not of record)", "n": [t["n"]], "family": size, "unit": "Spearman rho",
+                    rows.append({"comparison": f"{fam} {name} on the RTX (registered in {TREND_AMENDMENT.get(name, 'AB2')}; {record_label()})", "n": [t["n"]], "family": size, "unit": "Spearman rho",
                                  "detectable_80": detectable_rho(t["n"], size), "diff": t["rho"], "p": t["p"]})
     return [{**r, "note": r.get("note") or note} for r in rows]
 

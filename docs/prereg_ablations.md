@@ -855,6 +855,612 @@ its author had seen no value. The registered secondary step analyses (i) to
 before any value was read by their author; they stay labelled as registered
 secondary analyses with this caveat. Nothing else in AB4, AB5 or AB6 changes.
 
+## Amendment AB7, part 1 (S1): equivalence bounds for registered nulls (2026-11-28, Anirudh, before results/ablations/TOST.json exists)
+
+Status: secondary and post hoc. Proposed by the strategy scout (docs/strategy_scout_2026-11-27.md, section 3, row S1)
+after every registered result had been seen. It adds no new runs, no new endpoint and no new claim; it re-reads the
+registered nulls ("not rejected") against a fixed margin so that each carries a bound. Nothing here is, or can
+become, an RQ1 claim or a claim under CLAUDE.md rule 6 (Welch t intervals, no paired block-bootstrap interval, no gate).
+
+What a result means. A row is "bounded" when the method's mean is shown to lie within one pooled seed SD of its
+comparator's mean at that budget. It does not mean the two perform the same; it means the difference, if any, is
+inside the noise floor as A18 measures it. A row that is not bounded is not evidence of a difference: it says the data
+cannot place the difference inside the margin, and the row's "margin needed" says how much wider the margin would
+have to be.
+
+Comparisons (fixed; the S1 list, nothing added or removed after the file exists).
+(a) Picks against random search on the fresh seeds 4001 and 4002: every method that has a committed `vs_random` test in
+    results/picks/ILI_T24_analysis.json and results/picks/ETTh1_T336_analysis.json, at budgets 25, 50 and 100, both
+    tables, on the same seed-level fresh-seed validation MSE that scripts/picks.py analyze gathered (the incumbents of the
+    E3 and E4 runs under results/search/, scored by the PICK rows of results/ledger.jsonl); the per-cell n is checked
+    against the committed analysis file and the script stops on any mismatch. 36 rows per table, 72 in all.
+(b) ILI held-out AUC over budgets 1 to 100, pooled seed-SD units, from common.by_seed exactly as every other analysis
+    reads it: E4 league (grpo_league_from_ETTh1) against none (grpo_none_from_ETTh1), against the portfolio
+    (portfolio_from_ETTh1) and against warm-started TPE (tpe_warm_from_ETTh1), all from results/search/E4/ILI_T24/*_runs.jsonl;
+    and E3 prompted Qwen (qwen_prompted) against random, from results/search/E3/ILI_T24/cpu_runs.jsonl and
+    qwen_prompted_runs.jsonl. 4 rows.
+
+Margins (fixed in this commit, before any TOST value is computed; never tuned).
+* Picks: one pooled seed SD of best validation MSE per table, the A18 anchor, exactly as leaguetst.search.replay
+  Table.seed_sd computes it from the E1 ledger rows (the unit every regret in docs/ablations.md uses). Its published
+  roundings are ILI 0.0098 and ETTh1 0.0132 (docs/ablations.md AB-N and ST robust; docs/STATE.md). The script
+  carries these roundings as constants (PICK_MARGIN_EXPECTED) and refuses to run when the computed anchor does not round
+  to them, so the margin cannot drift between this registration and the computation. The margin used is the exact
+  Table.seed_sd value and is written into the output.
+* AUC: one pooled seed SD. AUC is already in pooled-SD units, so the margin is 1.0 (AUC_MARGIN_SD).
+
+Statistic. Two one-sided Welch t tests on the difference of means (TOST): H0_lower, diff <= -margin; H0_upper,
+diff >= +margin; each at alpha 0.05; the TOST p is the larger of the two one-sided p values and the row is bounded
+when p <= 0.05, which is the 90% Welch interval lying inside (-margin, +margin). Deterministic; no permutation. Per row
+the file records: n, means, SDs, the difference, the 90% Welch interval, the margin, the two one-sided p values, the
+TOST p, the decision, and "margin needed" (|difference| plus the 90% half-width, the smallest margin at which the row
+would be bounded) with its ratio to the margin. For the picks the difference and the margin needed are also given in
+SD units.
+
+Holm. Over all rows of group (a) (72 rows, both tables together) and, separately, over all rows of group (b) (4 rows),
+on the TOST p values; reported beside the unadjusted decision as a conservative reading, not as the primary one.
+
+Output. results/ablations/TOST.json, written by scripts/ablations/tost.py through common.write_json, with
+common.provenance (git hash, script sha256, package versions, input digests: results/ledger.jsonl, the two picks
+analysis files, the E3 and E4 run files named above) and a status field reading: "post hoc (S1 of
+docs/strategy_scout_2026-11-27.md); margins anchored to the A18 pooled seed SD; registered by amendment AB7 before this
+file was computed". scripts/ablations/report.py renders it in a section after the ST power section (tost_section);
+until the file exists that section says it has not been computed. Unit tests: tests/test_tost.py (synthetic values and
+a toy table only; no real data was read while writing the script).
+
+Order of events. This amendment is committed first; the script runs once afterwards, on that commit, and its output is
+committed with it. The script refuses to write when scripts/ or leaguetst/ has uncommitted changes.
+
+Script of record: scripts/ablations/tost.py, sha256 6817bd189aca1e4658a308cb6f1461e923b67723fd247151f2bba1a05ad1b662 at the commit of this amendment. Any later change to the
+script, the margins or the comparison list is a new dated addendum, both outputs kept.
+
+## Amendment AB7, part 2 (S2, S3, S4): CPU replay arms (2026-11-28, Anirudh, before any run)
+
+Source: docs/strategy_scout_2026-11-27.md, section 3 rows S2, S3, S4, and section 2 (piBO, arXiv 2204.11051;
+Rodrigues and Egele as cited from the 26 Nov reports). Script of record: scripts/ablations/ab7_arms.py,
+sha256 686e9334acbbc70e093cf152ca8540185751dfc0fdf995d45cc7ad96fe0a6b37 (the committed digest; the run refuses a dirty tree, as llm_vs_baselines.py does).
+Tests: tests/test_ab7_arms.py, on a synthetic full-size table only. Output: results/ablations/AB7-arms.json
+(per-arm per-seed AUC and pick values, comparisons, mean with t interval per arm, provenance with the sha256
+of the prior file and of E3's committed ILI runs) and the run records results/ablations/AB7-arms/ILI_T24.jsonl.
+Nothing is written under results/search/. The report renders the file through report.ab7_section().
+
+Common frame. Every arm is a method with the signature of E3's CPU methods, replayed by common.replay through
+leaguetst.search.replay.Oracle on the E1 ILI_T24 table (3 seeds per config), budget 3,000 epochs (100 full
+runs of 30), the charging rule of A6 (every distinct lookup charged once; a run stops when the next charge
+would pass the budget), seeds range(30) as E3 and AB-X. random and tpe are re-run in this file as the
+references so every comparison shares the oracle's common random numbers; the file also records, as a check,
+the largest per-seed AUC difference between these re-runs and E3's committed cpu_runs.jsonl (expected 0).
+ETTh1 is not run: it has one seed per config, so the reseed arm is undefined and every endpoint is in-sample.
+
+Endpoints. (1) ILI held-out AUC: mean regret of the incumbent over budgets 1 to 100 in pooled seed-SD units,
+E3's endpoint (common.by_seed), with one change that matters only for the reseed arm: the incumbent is scored
+on the table seeds the run never saw (the drawn seed and, after a reseed, the second seed are both left out,
+so a reseeded pick is scored on the third seed). For every other arm this equals common.by_seed exactly
+(tested). (2) The pick at budget 100: the same held-out regret at 3,000 epochs. Both lower is better.
+
+Arms and parameters (fixed here; none may be tuned after a run).
+
+* reseed (S2, "reseed the incumbent"): random search for k = 40 distinct configs; then a second table seed
+  for the top m = 10 by observed value, each charged 30 epochs regardless of early stopping (a conservative
+  charge); the incumbent is thereafter the best 2-seed mean. The remaining budget is spent as random search
+  on new configs, each trained once, and a new config whose single-seed value beats the incumbent's 2-seed
+  mean is reseeded at once (same charge); configs with one seed never become the incumbent after the first
+  reseed. The second seed is fixed by (run seed, config id) and is never the seed the run drew. Before the
+  first reseed the arm is identical to random (same permutation, same incumbents).
+* prior_random (S3a) and prior_tpe (S3b), piBO style. Prior: the per-field marginals of the configs the
+  untrained Qwen 1.5B looked up on ETTh1 in E3, read from the committed
+  results/search/E3/ETTh1_T336/qwen_prompted_runs.jsonl (method qwen_prompted, 10 runs; the charges column,
+  one count per charged config; raw proposals are not stored, so repeats and invalid proposals are not
+  counted), Laplace-smoothed with alpha = 1 over the ILI space's domains; the file's sha256 is recorded in the
+  output. Weight of a config: prod_fields prior(field)^(beta/n), beta = N/10 = 10 with N = 100 configs, and
+  n the 1-based index of the evaluation about to be made (piBO's schedule; n = 1 for the first draw).
+  prior_random draws each unseen config with that weight (uniform over the feasible set otherwise).
+  prior_tpe: the 10 start-up configs are drawn as prior_random draws them; afterwards optuna's multivariate
+  TPE proposes as in E3's tpe() (same repair of an infeasible or repeated proposal to the nearest unseen
+  config, raw proposal discarded), with its candidate acquisition l(x)/g(x) multiplied by the same factor
+  (PriorTPESampler, a subclass overriding _compute_acquisition_func; the prior re-ranks the 24 candidates TPE
+  draws from l(x), as piBO re-weights EI over its candidates). No leaguetst/ code is changed; the TPE loop is
+  copied from leaguetst.search.replay.tpe. Nothing calls an LLM.
+* first_random and first_tpe (S4 i, Rodrigues' common first configuration): the first evaluated config of
+  every run is p16s8l3h8d16f2r2n1i (patch 16, stride 8, 3 layers, 8 heads, d_model 16, ff_ratio 2, dropout
+  0.2, RevIN on): the field-wise median of the space (element len//2 of each sorted domain: patch 16, stride
+  half, 3 layers, 8 heads, d_model 32, ff 2, dropout 0.2, RevIN on) is infeasible at ILI_T24, and the unique
+  nearest feasible config by fields changed moves d_model to 16. Implemented as portfolio([first]) and
+  tpe(warm_start=[first]) from leaguetst.search.replay; the script asserts the rule still yields this id.
+* epoch1_top10 (S4 ii, Egele's one epoch then top-K): rounds of K = 100 random configs screened at epoch 1
+  (charged 1 epoch each, 1/30 of a run) and the best 10 by the epoch-1 value trained in full, repeated until
+  the budget is spent: screened_search(k=1, group=100, promote=10, use_referee=False). The table stores
+  per-epoch validation curves, so the epoch-1 value is read directly (E2's chosen k on ILI is 1).
+
+Registered comparisons, one Holm family of 5 (common.compare: seed-level permutation p, Welch t interval,
+smallest detectable difference at 80% power; common.apply_holm):
+1. reseed vs random, ILI held-out AUC; 2. reseed vs random, pick at budget 100;
+3. prior_random vs random, AUC; 4. prior_tpe vs random, AUC; 5. prior_tpe vs tpe, AUC.
+Controls, reported with unadjusted p and intervals, not in the family and not tested as hypotheses:
+first_random vs random, first_tpe vs tpe, epoch1_top10 vs random, all AUC.
+
+Reading rule. A rejection in the family is reported as a secondary, post hoc finding about the replay table
+(the K7 scope of docs/ablations.md applies). These arms were designed after the failure analysis of the main
+results and can never become an RQ1 claim or change G4; a null is reported with its detectable difference.
+Every value in the report comes from AB7-arms.json through scripts/ablations/report.py.
+
+Expected cost: CPU only, no GPU, no Modal, no LLM call. On a synthetic table of the same size the eight arms
+take about 0.8 s per seed together (TPE-based arms 0.2 s each, the rest under 0.02 s), so 30 seeds run in
+under a minute of compute, and a few minutes of wall time with table loading.
+
+### AB3 addendum 5 (2026-11-28, exploratory, after the AB4 and E4 results were seen)
+
+Written after the AB3 Mac results (addenda 3 and 4), the AB4 RTX results and
+the E4 results were all seen, and after the lit-scout's report
+(docs/strategy_scout_2026-11-27.md, section 2 and row S6). Everything here is
+exploratory and changes no registered test, family size or endpoint. Per S6 it
+is registered as a new hypothesis, not a rescue: the AB3 and E4 step-trend
+results stand as reported, and nothing below revises them. The arms are never
+pooled with the RTX arms (ABL_*_local) or with any registered item.
+
+* What existed. AB3 trained ten GRPO league policies (training seeds 100 to
+  109) on the ETTh1 table with scripts/ablations/llm_mps.py and deployed each
+  once on ILI (deployment seeds 0 to 9) at 30, 60 and 120 steps, under
+  results/ablations/mps/ABL_G_steps_mps/ILI_T24/ (three run files of ten
+  records and training.jsonl of ten records). The LoRA adapters of every
+  policy at every checkpoint were saved under
+  results/runs/ABL_G_steps_mps/adapters/ (30 directories, gitignored, present
+  on the Mac that trained them). The untrained reference ABL_P_ref_mps has 30
+  ILI searches (seeds 0 to 29). Addendum 4's descriptive block showed the
+  trained policies' ILI lookups almost all RevIN-off (96 to 100 percent by
+  level against about 55 percent untrained; the critic's report gives 98
+  percent pooled), the preference that wins on ETTh1 and loses on ILI, and the
+  policies worse than the untrained model on ILI (the trained-at-all
+  comparison of addendum 3). The scout's section 2 names the GRPO ingredients
+  the literature diagnoses in this: within-group std normalisation of a
+  near-tied reward (Dr. GRPO, 2503.20783), updates on all-tied groups (DAPO,
+  2503.14476), the mode-seeking reverse KL (DPH-RL, 2509.07430; EvoTune,
+  2504.05108) and an absolute instead of incumbent-relative reward (CALM,
+  2505.12285). AB3's update has all of them.
+* Hypothesis (new, exploratory). Removing the std normalisation and the
+  all-tied updates, and optionally replacing the reverse KL by the forward KL,
+  changes what a policy trained on ETTh1 does on ILI: a lower RevIN-off share
+  of its ILI lookups and an ILI AUC closer to the untrained model's. A null
+  (same collapse, same AUC) is a valid result and says the collapse is not
+  these estimator choices.
+* Code. scripts/ablations/llm_mps_repaired.py imports the model work (load,
+  generate, sequence_logp for the rival scores), the search episode, the
+  records (environment, append, base_job) and every frozen rule from
+  llm_mps.py, and carries its own copy of train() with one flag per repair,
+  each defaulting to the AB3 behaviour, so with no flags the update is
+  llm_mps.py's exactly (tests/test_llm_mps_repaired.py checks the default
+  advantage, KL and reward formulas against llm_mps.py's). Differences from
+  llm_mps.py, all of them: (1) the advantage ``own - everyone.mean()`` without
+  the std division when ``--advantage centered``; (2) a step whose eight own
+  rewards are all equal after the wasted fill (``np.ptp(own) == 0``; the four
+  rival rewards do not enter the test) makes no update and is logged as
+  skipped when ``--skip-tied``; (3) the KL term is the exact token-level
+  forward KL over the trie's allowed tokens, ``sum_a p_ref(a) (log p_ref(a) -
+  log pi(a))``, instead of the k3 reverse estimator on the sampled token when
+  ``--kl forward``, computed by a new function (sequence_logp_full) that
+  returns the masked log-softmax for policy and reference, with -inf guarded;
+  (4) ``--reward incumbent`` (not used by the arms below) applies the CALM form
+  ``1 + delta`` if the proposal beats the incumbent and ``0.5 delta``
+  otherwise, with ``delta`` the reward minus the incumbent's reward (``-log
+  min(history.values())`` taken before the history update), to own and rival
+  rewards before the wasted fill; (5) ``--revin-on-deploy`` builds the
+  deployment trie from the RevIN-on configs only, with the full space in the
+  prompt and the full table in the Oracle (a decoding constraint, not a prompt
+  change); (6) ``--steps`` sets the training length (checkpoints at 30, 60 and
+  120 up to it) and ``--searches N`` deploys each policy N times with seeds p,
+  p + 10, p + 20; (7) the method name carries the flags
+  (grpo_league_from_ETTh1_steps30_centered_tied_mps and so on; the default set
+  is tagged ab3) so no run collides with AB3's, and every run and training
+  record carries the git hash, the flag set and the label exploratory. Model,
+  revision, prompt, trie construction, episode rules, recipe, group size 8,
+  four league rivals, LoRA r 16, lr 1e-4, beta 0.04, the 0.05 on-policy check
+  (a stopped policy is reported and not retrained) and the output layout are
+  AB3's; the records are read by scripts/ablations/llm_tests.py's runs_of.
+* Arms, each on the same Mac with the same code as its reference, item
+  ABL_G_repair_mps, ETTh1 source, ILI target, 10 policies (training seeds 100
+  to 109), 30 steps, 3 searches per policy (deployment seeds p, p + 10,
+  p + 20; 30 searches per arm):
+  * R1 = centered advantage + skip-tied (Dr. GRPO + DAPO dynamic sampling):
+    method grpo_league_from_ETTh1_steps30_centered_tied_mps.
+  * R2 = R1 + forward KL (DPH-RL, EvoTune):
+    method grpo_league_from_ETTh1_steps30_centered_tied_fkl_mps.
+  * R0 (deploy-only, no training) = the saved AB3 adapters at 30 steps
+    deployed on ILI with the RevIN-on decoding trie, 3 searches per policy:
+    method grpo_league_ab3adapters_from_ETTh1_steps30_revin_mps. It tests the
+    decoding constraint on the policies that already collapsed; each record
+    carries the adapter's sha256. It is the one arm whose policies are AB3's.
+* References, same Mac, same code: the untrained prompted reference
+  ABL_P_ref_mps on ILI (seeds 0 to 29, which contain every deployment seed
+  above) and AB3's grpo_league_from_ETTh1_steps30_mps (seeds 0 to 9, the same
+  policies at the same step with one search each). R1 and R2 differ from the
+  AB3 arm in the flags only, and by the two extra searches per policy.
+* Analysis: descriptive only, no test, no p value, no claim. Per arm: mean ILI
+  AUC with a 95 percent interval over the 30 searches (and the policy-level
+  mean over 10 policies, since a policy's three searches are dependent), the
+  RevIN-off share of lookups as addendum 4 defines it, lookups and repeat,
+  invalid and skipped-step rates, and the paired difference to the AB3 arm and
+  to the reference on the shared deployment seeds. Units stay as in addendum
+  3: policies for anything trained, search seeds for the reference. Written by
+  the committed analysis code into the exploratory block of the report, never
+  into a registered table, and never pooled with the RTX arms.
+* Budget and outputs: about 4.5 Mac-hours by AB3's measured rate (training.jsonl
+  and the run files of ABL_G_steps_mps: about 305 s for the first 30 steps of a
+  policy, about 88 s per ILI search): R1 and R2 about 1 h 45 min each (10 x (305 s
+  + 3 x 88 s) plus loading), R0 about 50 min (30 searches). One job at a time
+  (peak memory about 29 GB), in the order R0, R1, R2, from one queue started on the
+  commit of this addendum. Every run writes under results/ablations/mps/ABL_G_repair_mps/ILI_T24/
+  and adapters under results/runs/ABL_G_repair_mps/adapters/. Nothing is
+  written under results/search/ or to the ledger.
+* Step size. The centered advantage is in reward units (-log validation MSE), so
+  its magnitude differs from the std-normalised advantage's (about 1): R1 and R2
+  change the effective step size as well as the estimator, and a smaller collapse
+  could be smaller learning. training.jsonl records advantage_abs_mean and the
+  ETTh1 reward per step for every policy; the report gives them beside each arm's
+  ILI result, and a policy whose ETTh1 reward does not rise is read as "did not
+  learn", not as "did not collapse".
+* What this cannot show: with one source table and one target the arms cannot
+  separate a repaired estimator from luck of ten training seeds; a difference
+  here motivates a registered arm (prereg_E4 A31 form, GPU, Holm) and is not
+  itself evidence for RQ1 or RQ3.
+
+Launch (Mac, LLM venv, from the repo root; each relaunch keeps finished
+policies and searches):
+
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --item ABL_G_repair_mps
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py steps --source ETTh1 --target ILI --policies 10 --steps 30 --searches 3 --advantage centered --skip-tied --kl forward --item ABL_G_repair_mps
+    .venv-llm/bin/python scripts/ablations/llm_mps_repaired.py deploy-only --source ETTh1 --target ILI --policies 10 --level 30 --searches 3 --revin-on-deploy --item ABL_G_repair_mps
+
+### AB3 addendum 6 (2026-11-28, exploratory, after the critic's review of addendum 5; while R0 runs, before any of its outputs or R1's or R2's was read)
+
+Written after a critic's review of addendum 5 and while the queue of addendum 5 runs (started on its commit,
+cdcebdfe, in the order R0, R1, R2). When this was written no output of item ABL_G_repair_mps had been opened,
+listed or read: nothing under results/ablations/mps/ABL_G_repair_mps/, results/runs/ABL_G_repair_mps/ or
+results/logs/repair_*. The author had read addendum 5, scripts/ablations/llm_mps_repaired.py, llm_mps.py,
+llm_tests.py and report.py, and AB3's committed Mac outputs (ABL_G_steps_mps, ABL_P_ref_mps and
+results/ablations/LLM.json, already reported). Nothing below changes what the queue runs. Everything here is
+exploratory and changes no registered test, family size or endpoint; it adds one CPU reference and the analysis.
+
+* Step size: the caveat of addendum 5 is wrong and is replaced by this one. Addendum 5 said the centered
+  advantage changes the effective step size, so that a smaller collapse could be smaller learning. The update is
+  AdamW (lr 1e-4) after the gradient norm is clipped at 1.0 (llm_mps.py train(), copied in
+  llm_mps_repaired.py). Adam divides each update by the running RMS of the gradient, so a common scale on the
+  whole loss mostly cancels (exactly for a constant scale, apart from eps 1e-8 and the clip), and both KL terms
+  have zero gradient at the base model: the first updates of R1 and R2 are policy-gradient steps of about AB3's
+  size whatever the scale of the advantage. What the scale changes is the balance inside the loss
+  -A log pi + beta KL. Divided by mean |A|, the policy-gradient term keeps unit weight and the KL weight becomes
+  the effective beta, beta / mean |A|. AB3's std-normalised advantage has mean |A| of order 1 (at most
+  sqrt((8 + r) / 8), r <= 4 rivals), so its effective beta is about the nominal 0.04. The centered advantage is
+  in reward units (-log validation MSE): ETTh1 configs differ little in reward, while a wasted proposal is
+  filled with the group minimum minus 1, so mean |A| moves with the waste rate and can be far below 1, making
+  the KL possibly tens of times stronger. Consequences: (a) R1 is Dr. GRPO and DAPO's skip together with a much
+  stronger reverse KL, not the estimator change alone, and a smaller collapse in R1 can be policies held near
+  the base model by the KL; (b) R2 against R1 swaps the KL type under that same strong weight, so it does not
+  say what the forward KL would do at AB3's weight; (c) Adam's normalisation runs across steps, so a step whose
+  |A| is large against the run's recent steps moves more than one whose |A| is small, a weighting AB3's
+  per-step standardisation did not have; (d) the tied test sees the own rewards after the wasted fill, so a
+  tied group is in practice one whose eight proposals were all wasted (repeats or invalid): AB3 updated on such
+  a group (with rivals, a uniform negative advantage on the eight repeated samples; without rivals, A = 0 and a
+  KL-only step), R1 and R2 make no update. An update of R1 or R2 always has mean |A| > 0, since its own rewards
+  are not all equal.
+  * Pre-specified reporting: per update, mean |A| (advantage_abs_mean, logged by llm_mps_repaired.py) and the
+    effective beta, beta / mean |A|; per policy, its median over the updates; per arm, the median and range
+    over policies; per step (1 to 30), the median over policies of the KL, mean |A| and effective beta, and the
+    mean repeat and invalid rates, beside AB3's first 30 steps.
+  * What AB3 logged. AB3's training.jsonl rows carry step, episode, loss, kl, reward_mean, invalid_rate,
+    repaired_rate, repeat_rate, unique_rate, rivals, best_in_history, onpolicy_gap, onpolicy_mean,
+    training_epochs, seconds and driver_gb: not the advantage, and not the group's rewards (only the mean of
+    the valid own rewards), so AB3's mean |A| can be neither read nor rebuilt. What can be compared: (i) the KL
+    per step and per policy, with the same estimator for R1 (the k3 estimate of the reverse KL on the sampled
+    token, averaged over the completion's tokens; R2 logs the exact forward KL, see the manipulation check);
+    (ii) a bound: for the std-normalised advantage over n = 8 + r rewards the squared advantages sum to n
+    (population SD), so the eight own advantages have mean A^2 <= n / 8 and mean |A| <= sqrt((8 + r) / 8): 1 at
+    r = 0 and 1.22 at r = 4, r logged per step. AB3's effective beta is therefore at least
+    beta / sqrt((8 + r) / 8) = 0.033 at r = 4. That is a floor only: the logs give no ceiling (a step whose own
+    rewards sit at the group mean has |A| near 0). The report gives R1's and R2's measured effective beta
+    against the nominal 0.04 and AB3's floor, and the KL both logged; rebuilding AB3's |A| would need a rerun of
+    AB3's update with the advantage logged (llm_mps_repaired.py with no flags logs it), which is not part of
+    this addendum.
+* R0 is an oracle diagnostic, and it gets a RevIN-on reference. R0's decoding trie keeps only the RevIN-on
+  configs, a restriction chosen with knowledge of the target table: the RevIN-on half contains ILI's best
+  config, and the best RevIN-off config has regret 1.03 SD (addendum 4). R0's RevIN-off share is 0 by
+  construction (any other value is a bug) and is not an outcome, and its only references in addendum 5
+  (ABL_P_ref_mps, AB3's steps30) are unconstrained, so any gain of R0 over them may be the restriction itself.
+  * Reference (new, CPU, $0): random_revin_on, E3's random search restricted to the RevIN-on configs of the ILI
+    table: leaguetst.search.replay.random_search through common.replay and run_method, search seeds 0 to 29
+    (E3's seeds, which contain R0's deployment seeds p, p + 10, p + 20), E3's budget of 100 full runs
+    (common.MAX_EPOCHS, 3,000 epochs), E3's observation-noise rule, the Oracle and the scoring on the full ILI
+    table: held-out AUC over budgets 1 to 100 in pooled seed-SD units (common.by_seed), regret against the full
+    table's best config. Script scripts/ablations/revin_on_reference.py, sha256 9dafdc364cd096f5e01a4714383fcf97c302e3fde1cc351a9ba1213101d23dbe; it writes
+    results/ablations/revin-on-random.json and results/ablations/revin-on-random/ILI_T24.jsonl, refuses a dirty
+    tree and refuses to run until this file carries its sha256. It has not been run on the real table (tests on
+    a synthetic table only: tests/test_revin_on_reference.py).
+  * What R0 is read for: R0 minus random_revin_on per policy (the policy's mean over its three searches minus
+    the reference's mean over the same three seeds, n = 10) and per search (n = 30; equal seeds share the
+    Oracle's draws), t intervals, no test. That difference, not R0 against the unconstrained references, is
+    what R0 says about the AB3 policies inside the RevIN-on half. R0 against ABL_P_ref_mps and AB3's steps30 is
+    still reported, labelled as including what the restriction buys.
+* Manipulation check and updates. Addendum 5's "a policy whose ETTh1 reward does not rise is read as did not
+  learn" has no statistic, and AB-L's calibration showed the reward slope is too liberal (it rises within an
+  episode for a model that does not learn). The ILI RevIN-off share cannot be the check either: it is the
+  outcome, and a share near the untrained model's reads the same whether the repair worked or the policies
+  never moved.
+  * Statistic, from fields both AB3's and the repaired training.jsonl log: per policy, the mean of the logged
+    per-token KL to the base model over its last 5 updates at or before step 30 (all of them if it made fewer;
+    none, and not moved, if it made no update). For distributions near the base model both KL directions equal
+    half the chi-squared divergence to second order, so one threshold serves the reverse k3 estimate (AB3, R1)
+    and the exact forward KL (R2) near it; values far above it are not compared across the two.
+  * Threshold, descriptive, fixed now: a policy has moved from the base model when that mean is at least 0.002
+    nats per token. Basis, read for this purpose from AB3's committed training.jsonl: at step 1, before any
+    update, the logged KL of AB3's ten policies is 1.1e-4 to 1.9e-4 (numerical noise between the two bfloat16
+    passes: the adapter starts at zero, so the policy is the base model), and the same statistic for AB3's ten 30-step policies, all of which
+    collapsed (98 percent RevIN-off at 30 steps, addendum 4), runs from 0.0076 to 0.038 (median 0.0105). 0.002
+    is ten times the largest step-1 value and about a quarter of AB3's smallest. An arm passes when at least 8
+    of its 10 policies have moved; a policy the on-policy check stopped counts as not moved. Reading: an arm
+    that fails is read as policies held near the base model (consistent with the stronger effective KL above),
+    and a lower RevIN-off share or an AUC nearer the untrained model's is not read as an effect of the repaired
+    estimator; an arm that passes still differs from AB3 in the KL weight as well as the estimator, so no
+    difference is attributed to the estimator alone. Each arm's median is shown beside AB3's.
+  * Updates: per policy, 30 minus the tied steps skipped minus the steps whose episode had no budget left
+    (they log no row in either script), with both counts, beside AB3's first 30 steps (28 or 29 updates per AB3
+    policy). R1 and R2 make fewer updates than AB3 when they skip tied steps; the check is computed on the
+    updates they made.
+* Analysis code, committed with this addendum and before any output of R0, R1 or R2 was read:
+  scripts/ablations/repair_analysis.py (sha256 36438cc1c7d7f604b3d611536beb9f9a2be9fe9e70d8357ed008632e5c3e7f8c) and repair_section() in scripts/ablations/report.py,
+  wired after the Mac section; tests/test_repair_analysis.py runs it on synthetic records only, with every
+  path to the pilot replaced by a trap. It was written in a separate worktree of cdcebdfe, which holds no file
+  of the pilot. Per arm: mean ILI held-out AUC with a 95 percent t interval over the 30 searches and over the
+  10 policies (the unit); addendum 4's RevIN-off share of ILI lookups (llm_tests.revin_off_share), pooled and
+  per policy; lookups and repeat and invalid rates (llm_tests.diagnostics); updates, tied skips and no-budget
+  steps per policy; mean |A|, the effective beta, the KL at the last update and over the last five, and the
+  manipulation check; the paired differences to AB3's steps30 (same training seed, deployment seed p; and the
+  policy's mean minus that search) and to ABL_P_ref_mps on the shared seeds (per policy and per search); for
+  R0, the same against random_revin_on. Descriptive only, no p value. It writes results/ablations/LLM-repair.json
+  only when every arm is complete (every policy trained or stopped by the on-policy check, every search
+  present), refuses a dirty tree, and the report section reads only that file, so a report generated while
+  the pilot runs shows nothing from it.
+* Conditions for any sentence entering the paper (the critic's): a critic reviews the outputs
+  (results/ablations/LLM-repair.json and the rendered section) before any sentence is drafted; the policy is
+  the unit, n = 10 per trained arm, and the 30-search intervals are secondary; the wording is limited to
+  "exploratory; motivates a registered A31 arm" (no A31 arm is registered yet), with no claim of a fix, of an
+  estimator's effect, or of evidence for RQ1 or RQ3; and nothing from the pilot is compared, in text, table or
+  figure, with the RTX arms (ABL_*_local) or with the baselines.
+
+### AB7 addendum 1 (2026-11-28, after the critic's review of AB7; after TOST.json and AB7-arms.json were computed)
+
+Status: disclosure only. Written after results/ablations/TOST.json (8a9b2b71) and
+results/ablations/AB7-arms.json (f1a5b588) had been computed and read, and after a
+critic had reviewed both. It changes no test, margin, comparison, Holm family,
+endpoint, script or value: scripts/ablations/tost.py and scripts/ablations/ab7_arms.py,
+their sha256 digests in AB7 parts 1 and 2, and both output files stay as committed.
+What changes is the wording of the report and two labelled exploratory additions to it
+(scripts/ablations/report.py). The values quoted below are as report.py renders them in
+docs/ablations.md (sections "ST: equivalence bounds" and "AB7, part 2"); where the two
+differ, the report and the results files govern.
+
+1. How the margin's multiple was chosen (part 1). The anchor of every TOST margin, the
+   A18 pooled seed SD (Table.seed_sd), is external to the data being tested. The
+   multiple, one SD, is not: the strategy scout chose it after the registered
+   differences and their detectable effects had been seen
+   (docs/strategy_scout_2026-11-27.md, row S1, which gives as its reason that one SD is
+   "reachable given detectable effects of 0.0068 to 0.0103 on ILI"). Part 1's wording
+   ("fixed in this commit, before any TOST value is computed; never tuned") is true of
+   the commit; the report's earlier "not chosen from these data" and tost.py's
+   docstring ("external to the data being tested") claim more than that for the
+   multiple. The report now says so.
+
+2. The margins are wide (part 1). The 1.0 SD AUC margin is wider than the whole spread
+   of E3's ILI held-out AUC across methods (TPE 1.14 to prompted Qwen 1.81), and it
+   contains the one E3 comparison that claims a win after Holm (ILI TPE vs random at
+   budget 50, about -0.47 SD of held-out regret, docs/claims/E3.json; TPE's AUC gap
+   over random is about -0.38 SD), which would itself count as bounded at this margin.
+   The pick margin, one pooled seed SD, is about 80% of random search's own held-out
+   pick regret at budget 100 on ILI (1.24 SD in E3). A bounded row therefore rules out
+   only a difference larger than one seed SD; it is not evidence of no effect. The
+   report now leads its TOST section with the margin needed per row (TOST.json
+   margin_ratio) instead of the bounded counts.
+
+3. Holm is the reading for any named row (part 1). Unadjusted, 65 of 72 pick rows are
+   bounded; each is a statement about that row alone. After Holm over the 72 rows, 38
+   are bounded, and that is the count to use for any sentence that names a row or a set
+   of rows. The report gives the counts per table and budget (for example ETTh1 at
+   budget 50: 2 of 12 bounded after Holm) and states that no prompted-Qwen pick row is
+   bounded after Holm. Bounded does not mean no gain: four bounded rows have a 90%
+   interval that excludes zero in the method's favour (ILI pg_league at 100 and TPE at
+   25; ETTh1 pg_league at 25 and pg_uniform_rivals at 25), and the report lists them
+   with their Holm decisions.
+
+4. Repeated picks share one fresh value (part 1). A pick's fresh value is one number
+   per config (the mean of its runs on fresh seeds 4001 and 4002; tost.py
+   pick_values, scripts/picks.py fresh_values), so search seeds that pick the same
+   config contribute the same value, the n values of a cell are not independent, and
+   the Welch standard error is too small: every pick interval and TOST p is optimistic
+   by an amount not estimated. The report shows the distinct configs per cell, read
+   from the committed run traces that picks.py scores (as few as 11 distinct configs
+   among TPE's 30 ILI picks at budget 100).
+
+5. Order of events (part 1). The amendment (c59f7689) and the commit that added
+   TOST.json (8a9b2b71) are 23 s apart by commit time, and TOST.json records the
+   amendment's commit as its git hash. That no TOST value was computed or seen before
+   the amendment was committed rests on the author's attestation and on tost.py's
+   dirty-tree guard (it refuses to run while scripts/ or leaguetst/ has uncommitted
+   changes), not on an independent timestamp. Part 2 ran from its amendment's commit
+   (5d4c2a8d) and was committed about 24 minutes later (f1a5b588), on the same footing.
+
+6. The S3 prior's source (part 2). Part 2 calls the prior "the per-field marginals of
+   the configs the untrained Qwen 1.5B looked up on ETTh1 in E3", and AB7-arms.json's
+   definition of prior_random says "untrained Qwen's ETTh1 field marginals". The
+   prior counts the lookups (the charges column) of the 10 prompted Qwen searches on
+   ETTh1 in E3, and those searches had ETTh1's feedback in their context: it is what
+   they looked up while searching ETTh1, not the untrained model's knowledge alone.
+   860 of its 1,039 lookups (83%) have RevIN off, against 50% of random search's ILI
+   lookups (uniform over the feasible set) and 55% of prompted Qwen's own ILI lookups
+   (results/ablations/LLM.json). Reading of the one rejection in the family, prior_tpe
+   vs TPE (+0.46 SD [+0.24, +0.67], Holm p 0.0004), stated as the reading rule asks,
+   as a secondary, post hoc finding about the replay table: it reads as negative
+   transfer of ETTh1's winning preference (ETTh1's best config has RevIN off; ILI's
+   best RevIN-off config has regret 1.03 SD), like the cross-table portfolios'
+   rejections and the GRPO arms' RevIN collapse, not as a harm of the language
+   model's knowledge; it is in-table held-out AUC, against a TPE whose in-table
+   advantage over random does not replicate on the fresh-seed picks; and it shows that
+   a piBO-style prior decaying at beta = N/10 did not wash out against TPE within
+   N = 100 configs. No arm isolates the cause. The report renders the RevIN-off shares
+   from the files, describes the prior by its source and states every null with its
+   detectable difference.
+
+7. Unpaired tests under shared random numbers (part 2). The registered tests
+   (common.compare: seed-level permutation p, Welch interval) treat two arms as
+   independent samples, although every arm runs the same search seeds through the same
+   oracle (per-seed correlation of AUC about 0.68 for reseed against random and 0.98
+   for first_random against random). Unpaired by registration, they are conservative
+   under these shared random numbers. The report adds paired differences with t 95%
+   intervals and the per-seed correlation, computed from AB7-arms.json's seed-sorted
+   per-seed lists after checking that the run records hold the same seeds for every
+   arm; the column is post hoc and exploratory, has no Holm, and changes no decision
+   (for example, first_random vs random is -0.06 [-0.095, -0.024] paired, an
+   unadjusted control).
+
+8. The reseed arm's scoring (part 2). Its AUC is diluted: before its first reseed, after
+   40 configs, the arm is random search with the same permutation and incumbents, so
+   over the early budgets its AUC equals random's. Its pick is scored on one held-out
+   table seed (the third), random's on two. Its second seeds, about 12 per run, cost
+   about 12% of the 3,000-epoch budget. AB7-arms.json's "summary" block scores every
+   arm E3's way (common.summarise leaves out only the drawn seed), which for the reseed
+   arm counts the second seed a run saw (reseed AUC 1.264 there, 1.379 in "arms"). The
+   registered values are the file's "arms" and "tests"; report.py never reads
+   "summary", and the report says so.
+
+### AB3 addendum 7 (2026-11-29, exploratory, disclosure only, after the pilot's outputs and the critic's review were read)
+
+Status: disclosure only. Written after results/ablations/LLM-repair.json (computed once by
+scripts/ablations/repair_analysis.py on eccb602f, committed in 30917e5e) and its rendering in
+docs/ablations.md had been read, after a critic's review of both to the NeurIPS standard, and after an
+independent verifier's recomputation of the file from the raw records (every value agreed except the
+one field in (f)). It changes no analysis, value, reference or threshold: repair_analysis.py (sha256
+36438cc1c7d7f604b3d611536beb9f9a2be9fe9e70d8357ed008632e5c3e7f8c, addendum 6), the manipulation
+check (0.002 nats per token over the last 5 updates, 8 of 10 policies), the references (AB3's steps30,
+ABL_P_ref_mps, random_revin_on) and LLM-repair.json stay as committed. What changes is the wording of
+the report (repair_section in scripts/ablations/report.py): a reading block, arm definitions that say
+when no tied group occurred, addendum 6's mean |A| beside the registered script's, the split of |A| by
+waste, the number of policies behind each per-step median, and the count of the paired intervals. Every
+value it shows comes from LLM-repair.json, except addendum 6's mean |A| and the split by waste, which
+report.py reads from the pilot's committed training.jsonl only when LLM-repair.json names that file
+with the same sha256. The values quoted below are as report.py renders them in docs/ablations.md
+(section "Repaired GRPO on the Mac") or as read from the named records; where they differ, the report
+and the results files govern.
+
+(a) Git hashes and environment. Each job records runner.git_hash() when it starts. R0's 30 run records
+carry cdcebdfe (addendum 5's commit, on which the queue started; results/logs/repair_queue_status.txt,
+"QUEUE_START ... git cdcebdfe"). R1's and R2's 60 run records and 20 training records carry c5f3d84a:
+HEAD moved while the queue ran (addendum 6 and the critic's fixes, c3e326f0 to c5f3d84a, were committed
+13:23 to 13:34 ET on 28 Nov, while R0 ran; R1 started 14:56 ET). AB3's steps30 run and training records
+carry 0929d26f. The pilot's import set was determined by importing llm_mps_repaired.py (with plateau.py,
+which llm_mps.py imports lazily) and listing every module loaded from the repository:
+scripts/ablations/llm_mps_repaired.py, llm_mps.py, plateau.py and common.py, and leaguetst/ (architect,
+eval, models, search and utils modules); its table comes from results/ledger.jsonl (runner.table_rows),
+and the queue script is scripts/ablations/run_repair_queue.sh.
+
+    git diff --stat cdcebdfe c5f3d84a -- scripts/ablations/llm_mps_repaired.py scripts/ablations/llm_mps.py \
+        scripts/ablations/plateau.py scripts/ablations/common.py leaguetst/ \
+        scripts/ablations/run_repair_queue.sh results/ledger.jsonl
+
+prints nothing: no file the pilot imports or reads changed between the two hashes. The 12 files that did
+change (docs, revin_on_reference.py and its outputs, repair_analysis.py, report.py and tests) are not
+imported by the pilot. The same command from 0929d26f to cdcebdfe, without llm_mps_repaired.py and the
+queue script (neither existed at 0929d26f), also prints nothing, so AB3 and the pilot share every other
+imported file and the table.
+The env record of every run and training record (R0, R1, R2, AB3's ABL_G_steps_mps and ABL_P_ref_mps)
+is identical apart from its git hash: backend mps, Apple M4 Pro (MPS), macOS 27.2.1, model revision
+989aa7980e4cf806f80c7fef2b1adb7bc71aa306, torch 2.15.0, transformers 5.24.0, peft 0.22.0, accelerate
+1.16.0, huggingface_hub 2.4.0, numpy 2.5.4, scipy 1.18.1, scikit-learn 1.9.1.
+
+(b) Wall time. From results/logs/repair_queue_status.txt: R0 ran 12:51:38 to 14:56:43 ET on 28 Nov
+(about 2 h), R1 14:56:43 to 01:02:18 (about 10 h), R2 01:02:18 to 05:48:43 on 29 Nov (about 4.8 h):
+about 17 h in all, against the 4.5 h addendum 5 estimated in total (R0 about 50 min, R1 and R2 about
+1 h 45 min each). The likely cause is another MLX job on the same Mac competing for memory (the pilot's
+peak is about 29 GB). The records are consistent with that but do not establish it: the mean seconds
+per ILI search are 249 (R0), 209 (R1) and 121 (R2) against AB3's 92 (LLM-repair.json, diagnostics), and
+the training seconds per policy (training.jsonl) are 1,245 to 5,378 for R1's ten policies and R2's first
+four, against 287 to 295 for R2's last six, close to addendum 5's 305. Wall time affects no value:
+budgets are counted in epochs, seeds are fixed, the scripts read the clock only to log seconds, every
+job exited with rc=0, and repair_analysis.py found every policy trained and every search present.
+
+(c) The skip never acted. No tied group occurred: 0 tied skips in each of the 20 trained policies
+(LLM-repair.json, skipped_tied). R1 is therefore in effect the centered advantage alone (with its
+effective KL weight), R2 that with the exact forward KL, and nothing in the pilot tests DAPO's dynamic
+sampling. Addendum 5's description of R1 as "Dr. GRPO + DAPO dynamic sampling" names the flags that
+were set, not what acted. The report's arm definitions now say "no update on tied groups (none
+occurred)" (R1) and "no tied group occurred" (R2), computed from the file.
+
+(d) The effective-KL ratio is an upper bound. The report used to give R1's and R2's effective beta
+"against AB3's floor of 0.033". AB3 did not log the advantage, so its effective weight is known only to
+be at least 0.033 (addendum 6). The report now says R1's median effective beta (1.573) is up to 48
+times AB3's and R2's (1.421) up to 44 times: a bound, not an estimate. Per step, the median over
+policies runs from 0.162 to 3.528 (R1) and 0.201 to 3.222 (R2) over the steps resting on at least 5
+policies. The weight also swings from step to step, because |A| is bimodal by waste (verifier): updates
+whose group had a repeated or invalid proposal have median |A| 0.196 (R1, 120 updates; R2 0.196, 114),
+and those with none have 0.018 (R1, 162) and 0.020 (R2, 166), so the effective beta is about 11 (R1)
+and 10 (R2) times larger on an update without waste. This is computed by report.py from training.jsonl.
+
+(e) The reading the paper may carry is limited by addendum 6 and the critic. The wording stays
+"exploratory; motivates a registered A31 arm". The policy is the unit (n = 10), and any sentence names
+the confounds above: the centered advantage came with an effective KL weight up to 48 times AB3's, the
+skip never acted, and R0 is an oracle diagnostic. The paper must not say:
+  * that the repairs fix or mitigate the collapse (or any synonym);
+  * that Dr. GRPO or DAPO was tested (the skip never acted, and the centered advantage changed the KL
+    weight as well as the estimator);
+  * that the forward KL helps (the pilot has no R2-vs-R1 paired row, so it says nothing about the KL
+    type, and the KL type was swapped under the inflated weight);
+  * that the repaired policies learned ETTh1 (the ETTh1 reward's change from the first 5 to the last 5
+    steps is about the same in all three trained arms, +0.014, +0.010 and +0.008, the drift AB-L's
+    calibration shows for a model that does not learn; 3 of 10 R1 and 2 of 10 R2 policies moved less
+    than every AB3 policy; moved is not learned);
+  * that R0 "matches the untrained model" without the oracle qualifier (that comparison includes what
+    the RevIN-on restriction buys, and no untrained run restricted to RevIN-on exists; R0's matched
+    reference is RevIN-on random search);
+  * any p value, "significant", or a count of signs (worse for k of n) used as evidence; an interval of
+    the 14 in the paired table that excludes zero is descriptive, not a finding;
+  * any comparison, in text, table or figure, with the RTX arms (ABL_*_local) or the baselines;
+  * anything about RQ1 or RQ3.
+
+(f) A deviation of the registered code from the registered text (found by the verifier). Addendum 6
+defines mean |A| as "per policy, its median over the updates; per arm, the median and range over
+policies". repair_analysis.py (policy_training) takes each policy's mean over its updates instead, then
+the median over policies. The registered script's value in LLM-repair.json is 0.121 (R1) and 0.112
+(R2); by addendum 6's definition it is 0.0257 (policy range 0.0202 to 0.0347) for R1 and 0.0284 (0.0235
+to 0.1102) for R2. The two differ because |A| is bimodal (d). repair_analysis.py is registered by sha256
+and is not changed. The report shows both values, labelled "registered script: median of per-policy
+means" and "addendum 6's definition: median of per-policy medians". No other value is affected: the
+effective beta is computed per update as addendum 6 defines it (beta / |A| per update, the median per
+policy, then the median and range over policies), and mean |A| enters no other value.
+
+(g) Per-step medians resting on few policies (verifier). An episode that has run out of budget logs no
+row, so at step 15 only 7 (AB3), 2 (R1) and 3 (R2) policies logged an update. R2's per-step effective
+beta of 5.05 at step 15 rests on 3 policies. The per-step table now gives the number of policies behind
+each median, and a median resting on fewer than 5 policies is not to be read (the per-step range in (d)
+leaves such steps out).
+
+(h) Other checks (verifier, re-read for this addendum). No policy was stopped by the on-policy check:
+there is no errors.jsonl, and the largest onpolicy_mean in the pilot's training rows is 0.0064, against
+addendum 5's limit of 0.05. The adapter_sha256 in each of R0's 30 records equals the sha256 of
+adapter_model.safetensors in the AB3 steps30 adapter of the same policy (10 of 10;
+results/runs/ABL_G_steps_mps/adapters/, gitignored, on the Mac that trained them), so R0 deployed AB3's
+own 30-step policies.
+
+docs/neurips_checklist.md now lists addendum 5 as "complete 29 Nov; descriptive; critic-reviewed
+(addendum 7)".
+
+### AB3 addendum 8 (2026-11-29, disclosure only, wording)
+
+Addenda 5 to 7 and scripts/ablations/repair_analysis.py (its WORDING constant, registered by sha256 in addendum 6) limit
+the pilot's wording to "exploratory; motivates a registered A31 arm". The label came from the strategy scout
+(docs/strategy_scout_2026-11-27.md, row S6: "prereg_E4 A31"), which named the next free amendment number at the time.
+On main, A31 is now an unrelated amendment (docs/PLAN.md, "Amendment A31, 27 Nov": the K7 claims rule in
+scripts/replay.py and the test registration with table_best), so the label points at the wrong text. From this
+addendum on, the wording is "exploratory; motivates a future registered GPU arm (a new dated amendment to
+docs/prereg_E4.md)". report.py renders the corrected wording and quotes the registered one beside it;
+repair_analysis.py and results/ablations/LLM-repair.json are unchanged. No value, reference, threshold or reading
+changes. Every other condition of addenda 6 and 7 stands.
+
 ## Amendment AB7 (2026-12-01, Diya's session, before any AB7 value is computed and before any E4b value is read)
 
 Descriptive and post hoc: designed after E3, E4, K4F and the PICK reseeds were seen, from the judge's plan
@@ -965,3 +1571,5 @@ job average, not split by arm. Jobs that trained no E4b policy (the smoke test, 
 only. E4 trained on Modal and has no SU.
 (9) Output. results/ablations/AB7-breakeven.json and a summary generated from it, results/ablations/AB7-breakeven.md.
 Descriptive and post hoc; no claim under CLAUDE.md rule 6 rests on it.
+
+**Alias note (2026-12-03).** The two AB7 registrations are AB7-A (28 Nov, Anirudh): TOST equivalence bounds and CPU replay arms, and AB7-B (1 Dec): headroom audit and break-even.
