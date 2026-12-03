@@ -187,7 +187,7 @@ def anova_section(rows: list[dict]) -> list[str]:
              "best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and "
              "32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per "
              "table, validation MSE of the selection split; a window-block interval over validation windows for ETTh1 raw only "
-             "(A36, below; one seed, four blocks), no seed interval, no test implication. Verifier re-score: "
+             "(A36, below; one seed, block count stated there), no seed interval, no test implication. Verifier re-score: "
              "results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra "
              "top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.", "",
              "| setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | "
@@ -209,6 +209,7 @@ def anova_section(rows: list[dict]) -> list[str]:
         iv = b["interval"]
         n_blocks = math.ceil(b["windows"] / b["block"])
         last = b["windows"] - (n_blocks - 1) * b["block"]
+        # The marker is written by the verifier agent after it records its own re-score, never by the experimenter.
         verified = (ROOT / "results" / "verify" / "E8" / "blockboot_verified").exists()
         lines += ["", f"Window-block bootstrap (A36) on {b['dataset']} T={b['horizon']}, seed {b['seed']}, raw scale: "
                       f"{b['resamples']} circular block resamples of the {b['windows']} validation windows, block {b['block']} = L + T, "

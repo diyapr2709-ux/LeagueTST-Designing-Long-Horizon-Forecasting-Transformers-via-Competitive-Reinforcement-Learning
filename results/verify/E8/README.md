@@ -48,4 +48,7 @@ Scope: results/anova/ETTh1_T336.json, ILI_T24.json, ILI_T24_log.json (scripts/an
 * Monte Carlo noise (independent generator seed): interval ends move by at most 0.006 (instance_norm lower end), the
   others by at most 0.001; at 3 decimals only that lower end changes (0.620 to 0.626). The interval covers
   window-sampling variation only (one seed, no selection-optimism correction), as A36 states.
-* blockboot_verified: the marker scripts/report.py reads to drop "pending verifier re-score" from the A36 sentence.
+* blockboot_verified: the marker scripts/report.py reads to drop "pending verifier re-score" from the A36 sentence;
+  written by the verifier agent itself after checking that the recorded files equal its own, never by the experimenter
+  (critic A36 follow-up note 2). The experimenter copied rescore_a36.py and rescore_a36_output.json from the verifier's
+  scratch folder.
