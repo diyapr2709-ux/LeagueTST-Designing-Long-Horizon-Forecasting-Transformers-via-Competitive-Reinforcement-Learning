@@ -59,6 +59,9 @@ test; verifier re-scores it afterwards from the same files.
 
 ## 3. Phase 1 (recommended, optional): one control arm before the test
 
+Superseded on 3 Dec by section 7 and docs/PLAN.md Amendment A35 with its addendum 1 (backend, bridge seeds,
+item, statistic, fallback, outcome wording).
+
 PatchTST/42's own shape with instance normalisation off, on ETTh1: patch 16, stride 8, 3 layers, 4 heads, width 16,
 ff ratio 8, dropout 0.3, instance_norm false; 10 seeds x 4 horizons; the audited recipe, nothing tuned. The shape is
 outside the table's grid (ff ratio 8, stride 8 with patch 16), so this is a new training run, not a lookup.

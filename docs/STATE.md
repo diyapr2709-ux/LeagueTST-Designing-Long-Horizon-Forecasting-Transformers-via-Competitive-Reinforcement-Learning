@@ -13,6 +13,11 @@ Updated by every loop iteration. Newest first.
   10 seeds so the registered reading is same-device, one process per horizon, reading rule and offset reporting fixed,
   digests in docs/rq3c.sha256. The report's E6 arms table now also lists RQ3C arms with their item and GPU
   (scripts/report.py), and build_prereg_spec.py takes --items for final_v2. Nothing trained at this commit.
+* Critic on the A35 registration (c5638097): REVISE, six blocking items, all applied before any run in A35 addendum 1
+  (statistic, preflight fallback, outcome wording, offset label, submit and ledger path, final_v2 command); verdict
+  verbatim in docs/verdicts/RQ3C_registration.md. Verifier PASS (results/verify/RQ3C/registration_verifier.md).
+  Disclosure found by the critic: E6's ETTh1 PatchTST/42 arm ran 25 of 40 runs on NVIDIA A10 and 15 on A10G while
+  table_best and its twin ran on A10G only, so the E6 ETTh1 primary comparison is cross-device inside Modal.
 * Zaratan: the base env pack deleted this morning for quota is not rebuilt; a cold torch import from env/venv took 143 s
   on the login node, so the one-process driver pays it once per task (about 6 SU on an H100). ISSUES row.
 

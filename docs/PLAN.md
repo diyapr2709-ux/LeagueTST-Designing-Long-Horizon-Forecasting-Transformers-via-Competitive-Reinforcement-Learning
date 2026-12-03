@@ -451,3 +451,48 @@ The report writes no test number beside a search method's name.
   reported. Validation values of RQ3C are read after the run; they are not test values and change no rule above.
 * Digests of the arm file, the driver, the pinned run_local.py, the spec builder, the worker module and the recipe file:
   docs/rq3c.sha256.
+
+## Amendment A35, addendum 1 (3 Dec, after the critic's REVISE on c5638097, before any RQ3C run)
+
+Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text below replaces the corresponding A35 bullets.
+
+* Test statistic (blocking 1). The RQ3C secondary is a one-sided exact two-sample permutation over the 184,756
+  relabellings of the 10 per-seed endpoints (each seed's 4-horizon mean test MSE), as scripts/revin_twin_test.py computes
+  for the A23 twin, H1: patchtst42_revin_off_ETTh1 below patchtst42_bridge_ETTh1; the bootstrap interval resamples seed
+  rows per arm independently with the window blocks of eval_test.py. "Paired by seed" means only that both arms use
+  seeds 2021 to 2030. It is computed by scripts/rq3c_test.py, revin_twin_test.py with these two arm names, reading only
+  the saved per-window files of the committed test run; it refuses unless both arms have 10 seeds at all four horizons;
+  its digest enters docs/rq3c.sha256 before any test row is read. "Lower" means one-sided p at most 0.05, uncorrected.
+* Fallback (blocking 2). Before final_v2 is written, every RQ3C checkpoint is re-scored on the validation windows
+  through eval_test.preflight's NumPy path (validation only). If any of the 80 fails to reproduce its recorded
+  validation MSE within 1e-6 or is missing, final_v2 is not built, the test runs on final_v1, and RQ3C is reported as
+  validation-only. final_v2 is built whatever the RQ3C validation values show; this rule is fixed now.
+* Outcomes (blocking 3), replacing "What each outcome says": (a) p at most 0.05 and the descriptive interval of
+  table_best minus patchtst42_revin_off (two-level bootstrap; cross-device, with the offset below beside it) includes
+  zero: the ETTh1 gain is consistent with the normalisation setting alone. (b) p at most 0.05 and that interval below
+  zero: normalisation and the searched shape both contribute. (c) p above 0.05: a RevIN-off effect on PatchTST/42's
+  shape is not shown; the ETTh1 gain is not attributed to normalisation alone. None of these licenses "the architecture
+  contributes" or "the architecture claim rests on ILI".
+* Offset (blocking 4). The descriptive offset is patchtst42_bridge minus E6's patchtst42, whose 40 ETTh1 runs are 25 on
+  NVIDIA A10 and 15 on A10G (per horizon A10/A10G 5/5, 7/3, 7/3, 6/4; results/ledger.jsonl), as the difference of
+  10-seed means per horizon with each E6 run's GPU beside it. The offset mixes device and job type (E6: three
+  concurrent workers, one thread each; RQ3C: one process, four threads). Disclosure: E6's ETTh1 primary comparison is
+  itself cross-device inside Modal (table_best and its twin all on A10G, PatchTST/42 split A10 and A10G).
+* Submit and ledger path (blocking 5). The registered command, one array task per horizon:
+  `zrun submit --agent arch --worktree <main checkout> --gpu h100 --array 4 --time 00:50:00 --name rq3c-etth1 --
+  'H=(96 192 336 720); python scripts/rq3_control_run.py --item RQ3C --arms-file configs/rq3_control_etth1.json
+  --horizons ${H[$ZRUN_TASK]} --device cuda'`. After every task ends: `zrun fetch <job> --ckpt-items RQ3C` (verdict
+  must be PASS), `zrun place <job> --prefix results/runs/RQ3C --ckpt-items RQ3C`, then
+  leaguetst.ledger.append_rows on results/zaratan/<job>/ledger_rows.jsonl; records, per-window files and checkpoints
+  are committed. E6's rows came through collect_runs.py from Modal volumes; RQ3C's come through zrun.
+* final_v2 (blocking 6). Built with `python scripts/build_prereg_spec.py --id final_v2 --items E6,RQ3C --winner-arm
+  table_best --out results/final/prereg_spec.json` then scripts/prereg.py; scripts/owner_test_run.sh names
+  prereg/final_v1.json and test_final_v1 in six places and is re-pointed to final_v2, with its digest registered, in the
+  same dated amendment the owner commits.
+* Non-blocking items applied: the ratio patchtst42_revin_off / patchtst42_bridge and its two-level bootstrap interval
+  are descriptive, no threshold claim, and the script's digest enters the final_v2 amendment before any test row is
+  read; compute assumes 0.5 to 0.9 s per epoch (about 27 min and 260 SU at 0.7 s), the 50 min limit holds below about
+  1.35 s per epoch, and one relaunch (which resumes from records) is permitted and adds at most 480 SU to the worst
+  case; every secondary is reported with its uncorrected p, and "significant" is used only for the Holm-corrected
+  primaries; RQ3C's validation comparison is free of E6's selection optimism and may be shown labelled validation-only,
+  the registered reading stays the test; section 3 of the plan doc carries a supersession line.
