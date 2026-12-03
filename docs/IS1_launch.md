@@ -104,6 +104,17 @@ What each block runs (array task t covers seeds first + 2t and first + 2t + 1):
 
       S=$((0 + 2 * SLURM_ARRAY_TASK_ID)); E=$((S + 1 > 19 ? 19 : S + 1)); python scripts/is1_run.py run --table ILI --seeds $S-$E --arms norelabel2 --backend hpc:login-a --per-gpu 2 --root results/is1 --adapters "$IS1_ADAPTERS" --preflight "logs/preflight_${SLURM_JOB_ID}.json"
 
+Addendum 1 (3 Dec 2026, docs/prereg_IS1.md): the picks run at the commit that merges addendum 1 into main (M), not at
+4f01b1ba. Before the first pick job, move the cluster checkout once and keep it there:
+
+    git fetch origin && git checkout <M>      # if git refuses over an untracked results/is1/adopted.json: check that
+                                              # its sha256 equals `git show <M>:results/is1/adopted.json | sha256sum`,
+                                              # remove the untracked copy, and check out again
+    python scripts/is1_analysis.py budget     # measured spend; the picks are projected at most 75.6 SU
+
+The pick preflight needs a 1g.5gb slice (on a login node it fails by design), so check it with the first array task:
+submit `--array=0` of 06 alone; when its log shows `"ok": true`, submit the rest of 06 (`--array=1-<last>%10`) and 07.
+
 Picks, after every block has finished or failed (or after 2026-12-07 23:59 ET), on the same login:
 
     python scripts/is1_analysis.py collect

@@ -640,3 +640,32 @@ def test_an_adapter_that_cannot_be_copied_is_retrained(adoption):
              if e["is1_run_name"] == "is1_league2_ETTh1_seed100"][0]
     assert entry["status"] == "retrain" and "not copied" in entry["reason"]
     assert not (scratch / "is1_league2_ETTh1_seed100").exists()
+
+
+# Addendum 1 (docs/prereg_IS1.md, 3 Dec 2026): the pick preflight reads nvidia-smi -L's two-line MIG layout.
+A100_MIG_SMI = ("GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-00000000-0000-0000-0000-000000000000)\n"
+                "  MIG 1g.5gb      Device  0: (UUID: MIG-00000000-0000-0000-0000-000000000000)")
+
+
+def test_preflight_mig_name_is_the_registered_pick_device():
+    assert is1_preflight.MIG == is1_registry.PICK_DEVICE["gpu"] == MIG["gpu"]
+
+
+def test_preflight_accepts_a_1g5gb_slice_as_nvidia_smi_lists_it():
+    assert is1_preflight.MIG not in A100_MIG_SMI  # why the registered one-line check stopped every pick task
+    assert is1_preflight.smi_shows_mig(A100_MIG_SMI)
+    assert is1_preflight.smi_shows_mig(A100_MIG_SMI.replace("      Device  ", " Device "))
+    assert is1_preflight.mig_problems(A100_MIG_SMI, MIG["gpu"]) == []
+
+
+def test_preflight_still_stops_picks_on_any_other_device():
+    h100 = "GPU 0: NVIDIA H100 80GB HBM3 (UUID: GPU-1)"
+    full_a100 = "GPU 0: NVIDIA A100-SXM4-40GB (UUID: GPU-1)"
+    a100_80 = A100_MIG_SMI.replace("A100-SXM4-40GB", "A100-SXM4-80GB")
+    bigger_slice = A100_MIG_SMI.replace("MIG 1g.5gb", "MIG 2g.10gb")
+    for smi, gpu in [(h100, "NVIDIA H100 80GB HBM3"), (full_a100, "NVIDIA A100-SXM4-40GB"),
+                     (a100_80, "NVIDIA A100-SXM4-80GB MIG 1g.10gb"), (bigger_slice, "NVIDIA A100-SXM4-40GB MIG 2g.10gb"),
+                     (None, None), ("", "unavailable: no CUDA")]:
+        assert is1_preflight.mig_problems(smi, gpu), (smi, gpu)
+    assert is1_preflight.mig_problems(A100_MIG_SMI, "NVIDIA H100 80GB HBM3")  # torch must agree too
+    assert is1_preflight.mig_problems(h100, MIG["gpu"])  # and nvidia-smi too
