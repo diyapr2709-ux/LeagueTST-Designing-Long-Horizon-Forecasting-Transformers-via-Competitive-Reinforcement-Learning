@@ -551,3 +551,22 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
   mig-1g.5gb and the offset is patchtst42_bridge (MIG slice) minus E6's patchtst42 (25 A10 and 15 A10G runs).
   PICK_E4B's 748 rows were trained on the same slices, so the device is a known quantity in this project.
 * No RQ3C value existed when this was written.
+
+## Amendment A24, addendum 3 (3 Dec, before any value is computed: the referee against epoch-k ranking on the same proposals)
+
+* Question (RQ2, from docs/reasoning_RQ2_2026-12-03.md section 6 item 2): A9 kept the referee because it beats plain
+  epoch-k ranking on random table configs (results/fidelity/). Does that hold on the architect's proposal sets, where
+  E5 shows the referee's tau is lower than on plain random configs on ETTh1?
+* Method: for every run E5 scored (the E4 files under results/search and the E4b shard files under results/e4b/search,
+  the same proposal sets, the same referee fitted on the same 300 training configs, the same pool), the epoch-k
+  prediction of a proposal is the best validation MSE in epochs 1 to k of its seed-2021 curve (replay.py's lookup at
+  the table's chosen k: 3 on ETTh1, 1 on ILI). Per run: Kendall tau of the referee's prediction and of the epoch-k
+  value against the multi-seed mean (tau_true, as E5), and their difference referee minus epoch-k. Per method: mean of
+  both and of the difference over runs, t interval over runs at level 1 - 0.05/k with k the methods in the file (as A24).
+  Descriptive comparison; the referee "beats epoch-k on the proposals" when the interval of the difference lies above 0.
+  No margin, no claim under rule 6 beyond the interval.
+* Code: scripts/e5_epochk.py (new; reads the run files with e5_referee.run_files, writes
+  results/e5/<setting>_epochk_<tag>.json for the tag e4 (results/search, k methods as recorded there) and e4b
+  (results/e4b/search, --only-extra)), tests on synthetic fixtures; scripts/report.py renders one table. Written before
+  this addendum is applied to any run file; run once per setting and tag; verifier re-score and critic before the
+  report uses it. No value existed when this was written.
