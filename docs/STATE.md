@@ -24,7 +24,9 @@ Updated by every loop iteration. Newest first.
   4,000 resamples, seed 0; the 1e-9 agreement of the unresampled shares with results/anova/ETTh1_T336.json is an
   implementation check of the reimplemented formulas, not evidence for the interval). Intervals in the report under E8;
   values in results/anova/ETTh1_T336_blockboot.json. Critic REVISE on wording (block count four, caption, pending
-  verifier), applied; verdict verbatim in docs/verdicts/A36.md; verifier re-score pending.
+  verifier), applied; critic final ACCEPT; verifier PASS (results/verify/E8/rescore_a36.py, all 12 interval numbers within
+  1.2e-14; the marker blockboot_verified written by the verifier itself); verdicts verbatim in docs/verdicts/A36.md.
+  A36 closed; E8 stays descriptive (one seed).
 
 ## 2026-12-03 (E8 verified and revised; RQ3C on the MIG slices; owner's session)
 
