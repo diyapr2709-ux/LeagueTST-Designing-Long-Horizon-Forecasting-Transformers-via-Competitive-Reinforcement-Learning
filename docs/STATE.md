@@ -13,7 +13,11 @@ Updated by every loop iteration. Newest first.
   Values are in the report, not here. The registered reading stays the test (A35 addendum 1).
 * A35 addendum 1 fallback check (every RQ3C checkpoint re-scores its validation MSE within 1e-6 through the eval_test
   preflight's NumPy path, else final_v2 is not built): scripts/rq3c_val_check.py written and committed (3e602c13) before
-  it ran; running. Gates G1 to G6 for RQ3C running. Verifier and critic follow.
+  it ran. Result: 80 of 80 within 1e-6, worst gap 5.4e-08, PASS (results/verify/RQ3C/preflight_val.json), so RQ3C
+  may enter final_v2 under A35 addendum 1. The file's git_hash reads 1c3220af because the script stamps HEAD when it
+  writes, 15 min after it started at 3e602c13; scripts/rq3c_val_check.py and leaguetst/ are unchanged between the two.
+* Verifier on the RQ3C record and the report's validation section: PASS, no defect (results/verify/RQ3C/
+  record_verifier.md; independent torch re-score within 1.7e-8). Gates and critic pending.
 
 ## 2026-12-03 (deep-reasoning analyses, A24 addendum 3, A36; owner's session)
 
