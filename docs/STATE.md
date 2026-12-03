@@ -22,8 +22,8 @@ Updated by every loop iteration. Newest first.
 * origin/main moved by four commits while this ran (Anirudh's IS1 addendum 1 merge 7cb57ba2; Soumitra's 61499cc6
   restoring run_local.py to the pinned bytes, the same fix as c5638097 here, plus scripts/run_arms.py and
   scripts/ratio_test.py with tests). Merged into local main below without conflict; RQ3C stays registered on
-  scripts/rq3_control_run.py. An uncommitted docs/ISSUES.md row about the IS1 pick resubmission belongs to
-  another session on this machine and is left as it is.
+  scripts/rq3_control_run.py. An uncommitted docs/ISSUES.md row about the IS1 pick resubmission (author unknown; the
+  other session on this machine says it is not its work) is left as it is for its author or the owner.
 
 ## 2026-12-03 (E5 on the E4b proposals, A24 addendum 2; owner's session)
 
