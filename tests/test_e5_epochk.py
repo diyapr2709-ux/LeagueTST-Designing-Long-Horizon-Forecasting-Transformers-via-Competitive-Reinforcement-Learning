@@ -161,7 +161,7 @@ def test_report_renders_one_table_from_the_epochk_files(tmp_path: Path) -> None:
     text = "\n".join(report.e5_epochk_section(tmp_path))
     s = result["methods"]["grpo_league2"]["summary"]
     assert "## A24 addendum 3: the referee against epoch-k ranking on the same proposals" in text
-    assert "| setting (tag) | method | runs | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |" in text
+    assert "| setting (tag) | method | search seeds | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |" in text
     assert (f"| ILI T=24 (e4b, k=1) | grpo_league2 | 6 | {s['referee_tau']:.3f} | 0.500 | "
             f"{s['diff']:+.3f} [{s['low']:+.3f}, {s['high']:+.3f}] | yes |") in text
     assert "| ILI T=24 (e4b, k=1) | qwen_prompted_v2 | 4 |" in text and text.count("| no |") == 1

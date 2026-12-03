@@ -356,7 +356,8 @@ def e5_section() -> list[str]:
              "non-inferiority only). Top-2 regret (A24's secondary metric): the best true value among the referee's top two "
              "picks minus the best in the set, in pooled seed SD units, on the proposals and as the difference against the "
              "matched sets with its interval; descriptive. The referee was not used inside the league (GRPO's reward is the "
-             "full table lookup; only E3's referee replay arm used it), so E5 audits a component of a design that was not run.", "",
+             "full table lookup; only E3's referee replay arm used it), so E5 audits a component of a design that was not run. "
+             + e5_duplicates_note(files), "",
              "| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
              "non-inferiority shown | top-2 regret (seed SD): proposals, diff vs matched [interval] |", "|---|---|---|---|---|---|---|---|"]
     for e in files:
@@ -373,29 +374,108 @@ def e5_section() -> list[str]:
     return lines
 
 
+def duplicate_sets(entries: list[dict], key) -> list[str]:
+    """Search seeds whose per-run values are identical, which happens when two seeds proposed the same set."""
+    groups: dict[tuple, list] = defaultdict(list)
+    for e in entries:
+        groups[key(e)].append(e["seed"])
+    return [", ".join(str(x) for x in sorted(v)) for v in groups.values() if len(v) > 1]
+
+
+def e5_duplicates_note(files: list[dict]) -> str:
+    """One clause per method whose E5 runs contain identical proposal sets (critic A24 addendum 3, item 5)."""
+    notes = []
+    for e in files:
+        for method, v in sorted(e["methods"].items()):
+            key = lambda r: (r["n"], round(r["proposals"]["tau_true"], 12), round(r["proposals"]["tau_final"], 12),
+                             round(r["proposals"]["top2_regret_sd"], 12))
+            for seeds in duplicate_sets(v["runs"], key):
+                notes.append(f"{e['dataset']} T={e['horizon']}{' (' + e['tag'] + ')' if e.get('tag') else ''} {method}: search "
+                             f"seeds {seeds} proposed the identical set, so its runs count one set twice in the t interval")
+    return ("Identical proposal sets: " + "; ".join(notes) + ". ") if notes else ""
+
+
 def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
-    """A24 addendum 3: the referee against plain epoch-k ranking on the same proposal sets (RQ2); descriptive."""
+    """A24 addendum 3: the referee against plain epoch-k ranking on the same proposal sets (RQ2); descriptive.
+
+    Wording per docs/verdicts/E5_epochk.md; every number in the caption is computed from the files it names.
+    """
     e5_dir = e5_dir or ROOT / "results" / "e5"
     files = [load(p) for p in sorted(e5_dir.glob("*_epochk_*.json"))]
     files = [e for e in files if e]
     if not files:
         return []
-    lines = ["", "## A24 addendum 3: the referee against epoch-k ranking on the same proposals", "",
-             "On each run's proposals (the sets E5 scored, the same referee and pool), Kendall tau against the true "
-             "table mean of the referee's prediction and of the epoch-k value (best validation MSE in epochs 1 to k of "
-             "the seed-2021 curve, k the table's chosen screening epoch), with the mean difference referee minus "
-             "epoch-k over runs and its t interval over runs at level 1 - 0.05/k, k the methods in the file; "
-             "'referee above epoch-k' is yes when that interval lies above 0, with no margin and no claim beyond the "
-             "interval.", "",
-             "| setting (tag) | method | runs | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |",
-             "|---|---|---|---|---|---|---|"]
+    verified = (ROOT / "results" / "verify" / "E5_epochk" / "README.md").exists()
+    rows = [(e, m, v["summary"], v["runs"]) for e in files for m, v in sorted(e["methods"].items())]
+    diffs = [s["diff"] for _, _, s, _ in rows]
+    ek = [s["epochk_tau"] for _, _, s, _ in rows]
+    flags = sum(1 for _, _, s, _ in rows if s["referee_above_epochk"])
+    family_notes, extra_methods = [], set()
     for e in files:
-        setting = f"{e['dataset']} T={e['horizon']} ({e['tag']}, k={e['k']})"
-        for method, v in sorted(e["methods"].items()):
-            s = v["summary"]
-            lines.append(f"| {setting} | {method} | {s['runs']} | {s['referee_tau']:.3f} | {s['epochk_tau']:.3f} | "
-                         f"{s['diff']:+.3f} [{s['low']:+.3f}, {s['high']:+.3f}] | "
-                         f"{'yes' if s['referee_above_epochk'] else 'no'} |")
+        if e.get("tag") == "e4":
+            base = load(e5_dir / f"{e['dataset']}_T{e['horizon']}.json") or {"methods": {}}
+            extra = sorted(set(e["methods"]) - set(base["methods"]))
+            extra_methods |= set(extra)
+            lows = [v["summary"]["low"] for v in e["methods"].values()]
+            family_notes.append(f"{e['dataset']} {len(e['methods'])} methods against E5's {len(base['methods'])}"
+                                + (f" (extra: {', '.join(extra)})" if extra else "") + f", smallest lower end {min(lows):+.3f}")
+    fid_notes = []
+    for e in files:
+        if e.get("tag") != "e4":
+            continue
+        f = load(ROOT / "results" / "fidelity" / f"{e['dataset']}_T{e['horizon']}.json")
+        if f:
+            at = f["k"][str(f["chosen_k"])]
+            fid_notes.append(f"{e['dataset']} k = {f['chosen_k']}: epoch-k tau {at['tau_epoch_k_vs_true']:.3f}, referee "
+                             f"{at['tau_referee_vs_true']:.3f}, advantage {at['tau_referee_vs_true'] - at['tau_epoch_k_vs_true']:.3f} "
+                             f"on {f.get('n_eval', 'the')} random configs")
+    no_notes = []
+    for e, m, s, runs in rows:
+        if not s["referee_above_epochk"]:
+            d = [r["diff"] for r in runs]
+            t = [r["epochk_tau"] for r in runs]
+            no_notes.append(f"{e['dataset']} {m} ({e['tag']}): {sum(x > 0 for x in d)} of {len(d)} per-run differences positive "
+                            f"({min(d):+.3f} to {max(d):+.3f}); its epoch-k tau ranges from {min(t):+.3f} to {max(t):+.3f} across seeds")
+    dup_notes = []
+    for e in files:
+        for m, v in sorted(e["methods"].items()):
+            key = lambda r: (r["n"], round(r["referee_tau"], 12), round(r["epochk_tau"], 12))
+            for seeds in duplicate_sets(v["runs"], key):
+                dup_notes.append(f"{e['dataset']} {m} ({e['tag']}): search seeds {seeds} proposed the identical set, so its runs "
+                                 "count one set twice in the t interval")
+    e5_e4b = {e["dataset"]: load(e5_dir / f"{e['dataset']}_T{e['horizon']}_e4b.json") for e in files if e.get("tag") == "e4b"}
+    plain = [v["summary"]["tau_true"]["plain"]["diff"] for d in e5_e4b.values() if d for v in d["methods"].values()]
+    lines = ["", "## A24 addendum 3: the referee against epoch-k ranking on the same proposals", "",
+             "On each run's proposals (the same proposal sets, referee and pool as E5), Kendall tau against the table "
+             "value of the referee's prediction and of the epoch-k value (best validation MSE in epochs 1 to k of the "
+             "seed-2021 curve, k the table's chosen screening epoch), with the mean difference referee minus epoch-k over "
+             "search seeds and its t interval at level 1 - 0.05/k, k the methods in the file; 'referee above epoch-k' is "
+             "yes when that interval lies above 0, no margin, no claim beyond the interval; 'no' means the difference was "
+             "not shown above 0 at the file's level, not that epoch-k matches the referee. The referee's features are the "
+             "config fields and the first k validation and training values (replay._features), and it was fitted on the "
+             "final values of 300 fully trained random configs; the epoch-k value uses neither, and on ILI (k = 1) it is "
+             "the validation MSE after one epoch at the recipe's first-epoch rate eta/25, so 'above' is a cheap bar. On "
+             f"random configs (A9, results/fidelity/): {'; '.join(fid_notes)}. On the proposals the mean epoch-k tau per arm "
+             f"is {min(ek):.3f} to {max(ek):.3f} and the advantage {min(diffs):+.3f} to {max(diffs):+.3f}, above 0 for {flags} "
+             f"of {len(rows)} arms; the advantage is smaller on the proposals than on random configs for most arms, the "
+             "0.05 margin A24 derived from the random-config advantage was not re-derived, and no E5 flag depends on it. "
+             f"The e4 files hold every run file under results/search today, so they count {'; '.join(family_notes)}"
+             + (f"; the extra method{'s' if len(extra_methods) > 1 else ''} ({', '.join(sorted(extra_methods))}) "
+                "was not scored by E5 and ran on a mixed backend (search on MPS, A33)" if extra_methods else "") + ". "
+             + ("Rows not above 0: " + "; ".join(no_notes) + ". " if no_notes else "")
+             + ("Identical proposal sets: " + "; ".join(dup_notes) + ". " if dup_notes else "")
+             + (f"Relation to E5: on ETTh1 the referee ranks every E4b arm's proposals worse than plain random configs "
+                f"(E5 plain column, {min(plain):+.2f} to {max(plain):+.2f}) and better than those proposals' own epoch-k value; "
+                "both hold at once because epoch-k is a weak ranker on either set. " if plain else "")
+             + "This table is descriptive and changes no E5 non-inferiority row. "
+             + ("Verifier re-score: results/verify/E5_epochk/." if verified else "Verifier re-score pending."), "",
+             "| setting (tag) | method | search seeds | referee tau | epoch-k tau | diff [interval] | referee above epoch-k |",
+             "|---|---|---|---|---|---|---|"]
+    for e, m, s, _ in rows:
+        label = m + (" (not scored by E5; mixed backend, A33)" if m in extra_methods and e.get("tag") == "e4" else "")
+        lines.append(f"| {e['dataset']} T={e['horizon']} ({e['tag']}, k={e['k']}) | {label} | {s['runs']} | {s['referee_tau']:.3f} | "
+                     f"{s['epochk_tau']:.3f} | {s['diff']:+.3f} [{s['low']:+.3f}, {s['high']:+.3f}] | "
+                     f"{'yes' if s['referee_above_epochk'] else 'no'} |")
     return lines
 
 

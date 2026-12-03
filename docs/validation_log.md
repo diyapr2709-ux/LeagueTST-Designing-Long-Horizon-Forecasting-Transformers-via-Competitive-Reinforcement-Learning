@@ -385,3 +385,10 @@ the NumPy re-scorer.
 * Verifier: all four results/anova files reproduced exactly by an independent implementation; the report's new E8 and
   A23 item 1 numbers (84 quantities) exact (results/verify/E8/). Critic: REVISE then ACCEPT on b71d85bf
   (docs/verdicts/E8.md). report.py regenerates docs/REPORT_DRAFT.md; tests/test_report_test_section.py passes.
+
+## A24 addendum 3 and A36 (2026-12-03)
+
+* Full suite at 718cfe2e after merging origin/main and dev-epochk: 551 passed, 4 skipped. tests/test_e5_epochk.py 9,
+  tests/test_anova_blockboot.py 3, tests/test_e5_referee.py 3 pass; report.py regenerates docs/REPORT_DRAFT.md.
+* A36: verifier PASS (12 interval numbers within 1.2e-14), critic REVISE then ACCEPT (docs/verdicts/A36.md).
+* A24 addendum 3: verifier PASS (four files exact), critic REVISE on the caption, applied; re-review pending.

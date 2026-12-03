@@ -16,9 +16,18 @@ Updated by every loop iteration. Newest first.
   difference, so no further GPU run is proposed for RQ2 or RQ3.
 * A24 addendum 3 registered (79b205c6) before any value: the referee against epoch-k ranking on the same proposal sets;
   scripts/e5_epochk.py is being written by a developer agent in its own worktree with synthetic-fixture tests; the real
-  run follows the merge of that code. Merged (c4cae6ed; 14 tests) and run once (7755b9cf): four files
+  run follows the merge of that code. Merged (c4cae6ed; 9 new tests, 14 with the two neighbouring files) and run once
+  (7755b9cf): four files
   results/e5/<setting>_epochk_<e4|e4b>.json; the e4 tag covers every run file under results/search today, so it
   includes K4F's qwen_re (k 5 on ETTh1, 4 on ILI). Report section "A24 addendum 3". Verifier and critic requested.
+* A24 addendum 3 reviewed: verifier PASS (results/verify/E5_epochk/, all four files exact from independent code);
+  critic REVISE on the caption only (seven items: verifier citation, the qwen_re rows labelled and the e4 family
+  sizes computed, what the referee uses that epoch-k lacks with the fidelity numbers, the one 'no' row read as not
+  shown, identical proposal sets disclosed, the margin rationale not re-derived, the relation to E5), all applied
+  in report.py with every number computed from the files; verdict verbatim in docs/verdicts/E5_epochk.md. The
+  critic found that ILI norelabel2 search seeds 5 and 6 proposed the identical set (also in E5's e4b file, undetected
+  at its ACCEPT); report.py now detects identical per-run values and discloses them in both captions.
+  Re-review requested. Full suite on HEAD after the merges: 551 passed, 4 skipped.
 * A36 registered (f1742fca) and run once (8b9d45ac): window-block bootstrap of E8's shares on ETTh1 T=336 (2,368
   seed-2021 per-window files checked against the ledger, block L + T = 672 of 2,545 windows shared by every config,
   4,000 resamples, seed 0; the 1e-9 agreement of the unresampled shares with results/anova/ETTh1_T336.json is an
