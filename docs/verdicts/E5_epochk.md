@@ -75,3 +75,13 @@ Allowed and Never-write blocks of docs/verdicts/E5_epochk.md stand unchanged. Ap
 Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or results/zaratan/arch-20261203-170450-rq3c-etth1-mig.
 
 Applied after this re-review: the plain range is computed from the ETTh1 e4b file alone; the "smaller than on random configs" count is computed per table against the fidelity advantage at the chosen k; the tau-vs-final note added.
+
+## Final re-review of 348be975 (verbatim)
+
+Verdict: ACCEPT
+
+Checked, read-only: report.e5_epochk_section() and e5_section() are byte-identical to docs/REPORT_DRAFT.md; the plain-column range is computed from the ETTh1 e4b file alone and renders "-0.13 to -0.06", matching the five ETTh1 plain diffs (-0.132 to -0.056); the smaller-than-random count renders "8 of 10 arms on ETTh1 and 1 of 9 arms on ILI", equal to my recomputation against the fidelity tau-vs-true advantages at the chosen k (0.568, 0.348), with the tau-vs-final note (A24's 0.40 and 0.57) beside it; the duplicate-set clause (ILI norelabel2 seeds 5, 6), verifier citation (results/verify/E5_epochk/, PASS) and qwen_re labels are unchanged; both re-reviews are in docs/verdicts/E5_epochk.md verbatim; 9 tests pass; working tree clean.
+
+Non-blocking, for the final prose: the Allowed and Never-write blocks of docs/verdicts/E5_epochk.md stand. Any RQ2 sentence that uses this table must keep "ranks the proposals better than their own epoch-k value" apart from "holds on the proposals" (A24's matched test answers the latter), and must not omit that on ETTh1 the referee ranks every arm's proposals worse than plain random configs. Append this line to docs/verdicts/E5_epochk.md.
+
+Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or results/zaratan/arch-20261203-170450-rq3c-etth1-mig.

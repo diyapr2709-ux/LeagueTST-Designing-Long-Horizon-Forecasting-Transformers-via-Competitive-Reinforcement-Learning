@@ -27,7 +27,9 @@ Updated by every loop iteration. Newest first.
   in report.py with every number computed from the files; verdict verbatim in docs/verdicts/E5_epochk.md. The
   critic found that ILI norelabel2 search seeds 5 and 6 proposed the identical set (also in E5's e4b file, undetected
   at its ACCEPT); report.py now detects identical per-run values and discloses them in both captions.
-  Re-review requested. Full suite on HEAD after the merges: 551 passed, 4 skipped.
+  Re-review: REVISE on two caption sentences (an ILI value pooled into an ETTh1 range; a typed "for most arms" that was
+  false on ILI), both now computed from the files; final ACCEPT on 348be975 (docs/verdicts/E5_epochk.md). A24 addendum
+  3 closed. Full suite on HEAD after the merges: 551 passed, 4 skipped.
 * A36 registered (f1742fca) and run once (8b9d45ac): window-block bootstrap of E8's shares on ETTh1 T=336 (2,368
   seed-2021 per-window files checked against the ledger, block L + T = 672 of 2,545 windows shared by every config,
   4,000 resamples, seed 0; the 1e-9 agreement of the unresampled shares with results/anova/ETTh1_T336.json is an
