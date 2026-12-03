@@ -6,8 +6,8 @@ numbers (predicted effects, pair SDs, SU unit costs) are fixed here from records
 ``scripts/is1_analysis.py power`` recomputes them into results/is1/power.json and a test checks that the two agree.
 
 Every IS1 job (adoption copies, smoke, the four blocks, the picks) runs from one login. "run_by" in
-docs/is1_registration.json is the one field that may be edited by hand: "soumitra" (the default) or "diya" (the registered
-alternative). ``build()`` reads it back, so the edit needs nothing else in the registration; it is fixed before the first
+docs/is1_registration.json is the one field that may be edited by hand: "login-a" (the default) or "login-b" (the registered
+alternative). Logins are labels; which person holds which login is kept out of the repository. ``build()`` reads it back, so the edit needs nothing else in the registration; it is fixed before the first
 IS1 job, and the analysis checks every record's login against it.
 """
 
@@ -31,14 +31,14 @@ PICK_ITEM = "PICK_IS1"
 PICK_ITEMS = ("PICK_E4B", "PICK_IS1")  # fresh values: the union, PICK_E4B first for a (config, seed) in both
 PICK_DEVICE = {"device": "cuda", "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb"}
 DEADLINE = "2026-12-07T23:59:00-05:00"
-ACCOUNTS = {"soumitra": "zaratan:soumitra", "diya": "zaratan:diya"}  # the registered logins (nothing runs from Anirudh's)
+ACCOUNTS = {"login-a": "hpc:login-a", "login-b": "hpc:login-b"}  # the registered logins (nothing runs from Anirudh's)
 # The running login bills msai635-class, a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU,
-# unused 23.13 kSU; docs/is1_sbalance_2026-12-04.txt; Soumitra's own sbalance confirms his membership before his first
-# job). IS1's own budget is BUDGET_SU: no new block is submitted if the measured spend (sacct) plus that block's
+# unused 23.13 kSU; docs/is1_sbalance_2026-12-04.txt; the running login's own sbalance confirms its membership before
+# its first job). IS1's own budget is BUDGET_SU: no new block is submitted if the measured spend (sacct) plus that block's
 # projection would exceed it.
 SLURM_ACCOUNT = "msai635-class"
 BUDGET_SU = 1000.0
-RUN_BY = "soumitra"  # the default running login; "diya" is the registered alternative
+RUN_BY = "login-a"  # the default running login; "login-b" is the registered alternative
 # E4b's launch commit: every adopted policy's training record carries it.
 E4B_COMMIT = "e7d4e3f46caeb3d873cd10dad52fb735ba6a12a2"
 # Unit costs from E4b's verified job records (scripts/is1_analysis.py power recomputes them): SU per policy is the job
@@ -117,11 +117,13 @@ def block_su(block: dict[str, Any]) -> dict[str, float]:
 
 
 def su_plan() -> dict[str, Any]:
-    """Pre-launch SU sum on the running login: per block, one smoke, every pick, in all, and against the budget."""
+    """Pre-launch SU sum on the running login: per block, the smoke (one per table), every pick, in all, and against
+    the budget."""
     per_block = {b["block"]: round(block_su(b)["total"], 1) for b in BLOCKS}
-    total = round(sum(block_su(b)["total"] for b in BLOCKS) + SU["smoke"], 1)
+    smoke = len(TABLES) * SU["smoke"]
+    total = round(sum(block_su(b)["total"] for b in BLOCKS) + smoke, 1)
     return {"per_block": per_block, "gpu": round(sum(block_su(b)["gpu"] for b in BLOCKS), 1),
-            "picks_at_most": round(sum(block_su(b)["picks_at_most"] for b in BLOCKS), 1), "smoke": SU["smoke"],
+            "picks_at_most": round(sum(block_su(b)["picks_at_most"] for b in BLOCKS), 1), "smoke": round(smoke, 2),
             "total": total, "budget": BUDGET_SU, "headroom": round(BUDGET_SU - total, 1)}
 
 

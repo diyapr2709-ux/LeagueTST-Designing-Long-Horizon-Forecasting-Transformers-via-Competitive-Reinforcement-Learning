@@ -33,12 +33,14 @@ coordinator, improver, critic, judge and builder. No IS1 value existed when any 
   record in results/e4b/search/ (run name, policy seed, table, arm, code, steps, episode budget, item, model revision,
   git hash e7d4e3f4) and writes the adapter files' sha256 and the record's file, line and sha256 to
   results/is1/adopted.json; it is refused once any IS1 record exists. `expose` copies each adopted adapter from the path
-  given on the command line (Diya's scratch or a group-readable copy she places) into the running login's
+  given on the command line (the E4b login's scratch or a group-readable copy the owner places) into the running login's
   $IS1_ADAPTERS under IS1's run name, checks its sha256 against adopted.json, and writes the provenance file the runner
   checks, so scripts/is1_run.py deploys it without training (it refuses to start if an adopted seed is not exposed). An
   adapter that is missing, ambiguous, does not match its record, or cannot be copied with the recorded sha256 is
   retrained by IS1's own path at the same policy seed; its adopted.json entry says so, before any IS1 deployment. The
-  analysis reads an adopted policy's training record from E4b's file and line and checks the line's sha256.
+  analysis reads an adopted policy's training record from E4b's file and line and checks the line's sha256. No byte
+  digest of E4b's adapters was committed when they were trained, so an adapter's identity rests on its path (the run name)
+  and its training record's metadata, with its sha256 recorded at adoption.
 * **New trainings**: MEM at seeds 10 to 29 on ETTh1 and 10 to 19 on ILI (and any seed whose adoption fails). An IS1
   training job is E4b's version-2 job on the same table and policy seed; only the names, the output folder and the item
   differ (a test checks this). MEM on ETTh1 therefore mixes E4b's policies (seeds 0 to 9, trained 30 Nov at e7d4e3f4)
@@ -89,12 +91,13 @@ grpo_league2_from_<other> on the real table, seeds 0 to 19 (descriptive rows onl
 * Random search is label-equivariant: its outcome distribution on any copy equals its distribution on the real table,
   so its replay on the real table is the comparator for the copies. The replay is E3's random search with E3's
   observation noise; seeds 0 to 29 reproduce E3's random runs exactly (a test checks seeds 0 to 4 on both tables).
-* **One login runs every IS1 job** (the adoption copies, the smoke, the four blocks, the picks): Soumitra's by default,
-  Diya's as the registered alternative. "run_by" in docs/is1_registration.json is the one field edited by hand to switch,
-  before the first IS1 job; docs/is1_sbatch/ holds a complete set of job files for each of the two logins. Nothing runs
-  from Anirudh's login (he may not bill msai635-class, and his msml612-class balance is 0). Seeds run as array tasks of
-  two seeds. Every record names its login through e4b_run's --backend (zaratan:<login>), with the host and Slurm job id
-  that llm2 records; the analysis flags any record from a login other than run_by.
+* **One login runs every IS1 job** (the adoption copies, the smoke, the four blocks, the picks): login-a by default,
+  login-b as the registered alternative. Logins are labels; which person holds which login is kept out of the repository.
+  "run_by" in docs/is1_registration.json is the one field edited by hand to switch, before the first IS1 job;
+  docs/is1_sbatch/login-a/ and login-b/ hold a complete set of job files each. Nothing runs from Anirudh's login (he may
+  not bill msai635-class, and his msml612-class balance is 0). Seeds run as array tasks of two seeds. Every record names
+  its login label through e4b_run's --backend (hpc:<label>), with the host and Slurm job id that llm2 records; the
+  analysis flags any record from a login other than run_by.
 * **Device rules**: training and deployments on one A100 per task with two processes per GPU (E4b's); if the queue forces
   another GPU type, every remaining block moves together and the type is recorded. Picks only on 1g.5gb MIG slices of
   A100-SXM4-40GB: the preflight stops any other device and the analysis refuses a PICK_IS1 row from one.
@@ -163,7 +166,8 @@ grpo_league2_from_<other> on the real table, seeds 0 to 19 (descriptive rows onl
 * T2's pair SD is the closest measured analogue: a policy trained without relabelling and deployed against random search
   on the fresh-seed endpoint (it was trained on the other table, so it is not a memoriser). With a stated pair SD of 1.0,
   T2 would detect 0.592 at 30 pairs (power 0.99); the measured analogue is the registered basis, which is why MEM on
-  ETTh1 runs 30 seeds.
+  ETTh1 runs 30 seeds. The 1.366 comes from 10 pairs (95% range about 0.94 to 2.49); above a pair SD of about 1.46, T2's
+  power at the predicted effect falls below 0.80.
 * E4b's sign-flip simulation is stricter than the normal approximation (0.808 against 0.769 at 30 pairs); the simulated
   value is used for the paired test, the normal one for the two-sample test (500 replayed seeds).
 * Planning LQ50 on ETTh1 (pooled seed SD units, against random's replay mean 5.356): RE -1.417, TPE -2.010, untrained Qwen
@@ -215,7 +219,7 @@ grpo_league2_from_<other> on the real table, seeds 0 to 19 (descriptive rows onl
 | check | when | if it fails |
 |---|---|---|
 | K-IS1-0: pytest green; docs/is1.sha256 matches (each job's preflight); $IS1_ADAPTERS outside the git tree; the owner's written approval and her merge of this registration precede the first job's Slurm start; results/is1/adopted.json committed | before any job | no job |
-| K-IS1-1: smoke on the running login (scripts/is1_run.py smoke, 3 steps, every arm and copy): no error, invalid 0, on-policy mean gap at most 0.05 | before the blocks | fix with a test and a dated note here, rerun; a second failure: IS1 is reported as not run |
+| K-IS1-1: smoke on the running login (scripts/is1_run.py smoke on ETTh1 and on ILI, 3 steps, every arm and copy): no error, invalid 0, on-policy mean gap at most 0.05 | before the blocks | fix with a test and a dated note here, rerun; a second failure: IS1 is reported as not run |
 | K-IS1-2: at most 2 of an arm's policies per table stop on the on-policy check | after training | the arm is reported failed on that table; tests use completed seeds with the worst case; no relaunch with a looser limit |
 | K-IS1-3: budget, 1,000 SU for IS1 | before each block | `python scripts/is1_analysis.py budget --next "<block>"`: no new block is submitted if the measured spend (sacct, results/is1/jobs/) plus that block's projection would exceed 1,000 SU; a block not submitted is reported as not run |
 | K-IS1-4: deployments and picks complete by 2026-12-07 23:59 ET | deadline | what is missing counts as missing (D5); the report says what did not run |
@@ -226,15 +230,16 @@ grpo_league2_from_<other> on the real table, seeds 0 to 19 (descriptive rows onl
   deadline has passed.
 * SU (E4b's unit costs from its verified job records: 6.15 per new policy, its first deployment and its share of
   prompted searches included; 0.73 per further deployment, so 2.19 per adopted policy; 0.7 per prompted search; 0.161
-  per ETTh1 and 0.035 per ILI pick training; 3.49 for the smoke): IS ETTh1 110.4, MEM ETTh1 199.9, IS ILI 80.2, MEM ILI
-  100.8, smoke 3.5; about 495 SU on the running login (415.7 on A100s, at most 75.6 for picks), against the 1,000 SU
-  budget. A seed whose adoption fails costs about 5.4 SU more. Actual SU per job comes from sacct (results/is1/jobs/;
+  per ETTh1 and 0.035 per ILI pick training; 3.49 per table's smoke): IS ETTh1 110.4, MEM ETTh1 199.9, IS ILI 80.2,
+  MEM ILI 100.8, smokes 7.0 (ETTh1 and ILI); about 498 SU on the running login (415.7 on A100s, at most 75.6 for picks),
+  against the 1,000 SU budget. A seed whose adoption fails costs about 5.4 SU more. Actual SU per job comes from sacct (results/is1/jobs/;
   docs/IS1_launch.md).
 * Allocation: msai635-class, a class-wide shared allocation (Anirudh's sbalance of 4 Dec: limit 49.75 kSU, unused 23.13
   kSU, used 26.62 kSU; docs/is1_sbalance_2026-12-04.txt). The 1,400 SU figure used for E4b was the run manager's internal
   budget, not the allocation. The running login's own sbalance output is saved before its first job.
-* Naming: committed job records use the login label, not the user name, and drop scratch paths. Host names in llm2's
-  records are kept as the pinned code writes them (the open naming row of 2 Dec in docs/ISSUES.md).
+* Naming: scratch paths and host names remain in the run records, as in E4b, under the open naming row of 2 Dec
+  (docs/ISSUES.md); job records committed from the cluster carry the login label instead of the user name. Job names use
+  the login label (is1-<block>-login-a), never a person's or the cluster's name.
 
 ## 10. Owner record
 

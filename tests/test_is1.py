@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -50,8 +51,8 @@ def test_committed_registration_matches_its_builder():
     assert committed == is1_registry.build()
     assert committed["families"] == {"IS1": 2} and [c["table"] for c in committed["claims"]] == ["ETTh1", "ETTh1"]
     assert {c["role"] for c in committed["claims"]} == {"IS", "MEM"} and committed["demoted"] == []
-    assert committed["deadline"] == "2026-12-07T23:59:00-05:00" and committed["run_by"] == "soumitra"
-    assert committed["slurm_account"] == "msai635-class" and set(committed["accounts"]) == {"soumitra", "diya"}
+    assert committed["deadline"] == "2026-12-07T23:59:00-05:00" and committed["run_by"] == "login-a"
+    assert committed["slurm_account"] == "msai635-class" and committed["accounts"] == {"login-a": "hpc:login-a", "login-b": "hpc:login-b"}
     assert committed["budget"]["su"] == 1000.0 and committed["su_plan"]["total"] <= 1000.0
     assert committed["fresh"]["items"] == ["PICK_E4B", "PICK_IS1"] and committed["fresh"]["device"] == MIG
     assert "not built" in committed["anti_arm"] and "merge of the registration commit" in committed["approval"]
@@ -98,7 +99,7 @@ def plan(arms=("league2", "norelabel2"), prompted=True, seeds=(3, 4)):
     rows = [{"config_id": c, "seed": 2021, "val_curve": [1.0], "train_curve": [1.0], "best_val_mse": 1.0 + i * 1e-4,
              "epochs_run": 1, "model_config": {}} for i, c in enumerate(sorted(configs_by_id()))]
     return rows, is1_plans.target_plan("ETTh1", list(arms), list(seeds), prompted, adapters_root="/a", per_gpu=2,
-                                       backend="zaratan:diya", device="cuda", rows=rows, noise=0.01)
+                                       backend="hpc:login-b", device="cuda", rows=rows, noise=0.01)
 
 
 def test_source_equals_target_plans():
@@ -115,7 +116,7 @@ def test_source_equals_target_plans():
     assert len(p["copies"]) == 6 and all(len(c["sha256"]) == 64 for c in p["copies"])
     # The IS training job is E4b's version-2 training on the same table at the same policy seed (critic B4): only the
     # names, the output folder and the item differ. IS1 re-trains those policies; it does not reuse E4b's adapters.
-    e4b = e4b_plans.target_plan("ILI", ["league2"], [3], False, adapters_root="/a", per_gpu=2, backend="zaratan:diya",
+    e4b = e4b_plans.target_plan("ILI", ["league2"], [3], False, adapters_root="/a", per_gpu=2, backend="hpc:login-b",
                                 device="cuda", rows_source=rows, rows_target=rows, noise_source=0.01, noise_target=0.0)
     mine, theirs = p["train_jobs"][0], e4b["train_jobs"][0]
     differ = {k for k in set(mine) | set(theirs) if mine.get(k) != theirs.get(k)}
@@ -410,12 +411,12 @@ def test_provenance_flags_a_seed_outside_its_logins_shard(template, tmp_path, mo
     root = copy_repo(template, tmp_path, monkeypatch)
     path = root / "results" / "is1" / "search" / "ETTh1_T336" / "league2+prompted_s0-1" / "is1_league2_ETTh1_runs.jsonl"
     runs = [json.loads(x) for x in path.read_text().splitlines()]
-    runs[0]["env"]["backend"] = "zaratan:diya"  # registered login, but not the running one
-    runs[1]["env"]["backend"] = "zaratan:anirudh"  # not a registered login
+    runs[0]["env"]["backend"] = "hpc:login-b"  # registered login, but not the running one
+    runs[1]["env"]["backend"] = "hpc:login-c"  # not a registered login
     write_jsonl(path, runs)
     reg = is1_analysis.registration()
     problems = is1_analysis.provenance(is1_analysis.Data(reg), "ETTh1")["problems"]
-    assert any("run from diya's login, registered soumitra's" in p for p in problems)
+    assert any("run from login-b, registered login-a" in p for p in problems)
     assert any("no registered login" in p for p in problems)
     assert is1_analysis.status() == 0
 
@@ -439,27 +440,27 @@ def test_fresh_values_are_the_union_of_two_items_and_e4b_is_unaffected(tmp_path)
 
 def test_run_by_is_one_edit_in_the_registration(tmp_path):
     registered = tmp_path / "reg.json"
-    assert is1_registry.build(registered)["run_by"] == "soumitra"  # the default
-    registered.write_text(json.dumps({**is1_registry.build(), "run_by": "diya"}))
+    assert is1_registry.build(registered)["run_by"] == "login-a"  # the default
+    registered.write_text(json.dumps({**is1_registry.build(), "run_by": "login-b"}))
     reg = is1_registry.build(registered)
-    assert reg["run_by"] == "diya" and json.loads(registered.read_text()) == reg  # the one edit is the whole change
-    assert all("--backend zaratan:diya" in b["command"] for b in is1_analysis.launch_blocks(reg))
-    registered.write_text(json.dumps({"run_by": "anirudh"}))  # nothing runs from Anirudh's login
+    assert reg["run_by"] == "login-b" and json.loads(registered.read_text()) == reg  # the one edit is the whole change
+    assert all("--backend hpc:login-b" in b["command"] for b in is1_analysis.launch_blocks(reg))
+    registered.write_text(json.dumps({"run_by": "login-c"}))  # not a registered login
     with pytest.raises(ValueError):
         is1_registry.build(registered)
 
 
 def test_budget_stop_rule(tmp_path, monkeypatch):
     dump = ("JobID|Account|User|Elapsed|AllocTRES|State\n"
-            "900_0|msai635-class|soumitra|00:30:00|billing=48,cpu=16,gres/gpu:a100=1,mem=64G,node=1|COMPLETED\n"
+            "900_0|msai635-class|login-a|00:30:00|billing=48,cpu=16,gres/gpu:a100=1,mem=64G,node=1|COMPLETED\n"
             "900_0.batch|msai635-class||00:30:00|cpu=16,mem=64G,node=1|COMPLETED\n"
-            "900_1|msai635-class|soumitra|1-00:00:00|billing=48,cpu=16|COMPLETED\n")
+            "900_1|msai635-class|login-a|1-00:00:00|billing=48,cpu=16|COMPLETED\n")
     assert is1_analysis.sacct_su(dump) == pytest.approx(0.5 * 48 + 24 * 48)
     jobs = tmp_path / "jobs"
     jobs.mkdir()
-    (jobs / "soumitra_900.sacct").write_text(dump)
+    (jobs / "login-a_900.sacct").write_text(dump)
     assert is1_analysis.budget("MEM ILI", jobs) == 1  # 1,176 SU measured: stop
-    (jobs / "soumitra_900.sacct").write_text(dump.splitlines()[0] + "\n" + dump.splitlines()[1] + "\n")
+    (jobs / "login-a_900.sacct").write_text(dump.splitlines()[0] + "\n" + dump.splitlines()[1] + "\n")
     assert is1_analysis.budget("MEM ILI", jobs) == 0
 
 
@@ -512,10 +513,11 @@ def test_launch_sheet_and_sbatch_files_hold_every_command_and_shards_cover_the_s
     reg = is1_registry.build()
     sheet = (ROOT / "docs" / "IS1_launch.md").read_text()
     blocks = is1_analysis.launch_blocks(reg)
-    assert len(blocks) == 4 and all(b["login"] == "soumitra" for b in blocks)
+    assert len(blocks) == 4 and all(b["login"] == "login-a" for b in blocks)
     for block in blocks:
         assert block["command"] in sheet
-    assert is1_analysis.smoke_command("soumitra", reg) in sheet
+    for table in HORIZON:
+        assert is1_analysis.smoke_command("login-a", reg, table) in sheet
     for d in HORIZON:
         assert is1_analysis.pick_command(d, 1) in sheet
     folders = [(b["table"], is1_run.folder_name([b["arm"]], b["prompted"], list(range(s, min(s + 1, b["seeds"][1]) + 1))))
@@ -529,8 +531,13 @@ def test_launch_sheet_and_sbatch_files_hold_every_command_and_shards_cover_the_s
     assert generated == committed
     steps = ["00_adopt.sh", "01_smoke.sbatch", "02_IS-ETTh1.sbatch", "03_MEM-ETTh1.sbatch", "04_IS-ILI.sbatch",
              "05_MEM-ILI.sbatch", "06_picks-ETTh1.sbatch", "07_picks-ILI.sbatch"]
-    assert sorted(generated) == sorted(f"{login}/{step}" for login in ("soumitra", "diya") for step in steps)
+    assert sorted(generated) == sorted(f"{login}/{step}" for login in ("login-a", "login-b") for step in steps)
     assert all("--account=msai635-class" in text for name, text in generated.items() if name.endswith(".sbatch"))
+    assert all('set +u; source "$IS1_SETUP"; set -u' in text for text in generated.values())
+    assert all(re.search(r"#SBATCH --job-name=is1-[A-Za-z0-9-]*login-[ab]\n", text) or "picks" in name
+               for name, text in generated.items() if name.endswith(".sbatch"))
+    names = ("soumitra", "diya", "anirudh", "zaratan")  # no person's or cluster's name in a job file
+    assert not any(n in text.lower() for text in generated.values() for n in names)
 
 
 # ----------------------------------------------------------------------------------------------------- adoption
@@ -591,15 +598,15 @@ def test_the_runner_deploys_adopted_seeds_without_training(adoption):
     root, source, scratch = adoption
     rows, plan_ = plan(arms=("league2",), prompted=False, seeds=(0, 1))
     adopted_plan = is1_plans.target_plan("ETTh1", ["league2"], [0, 1], False, adapters_root=str(scratch), per_gpu=2,
-                                         backend="zaratan:soumitra", device="cuda", rows=rows, noise=0.0)
+                                         backend="hpc:login-a", device="cuda", rows=rows, noise=0.0)
     with pytest.raises(SystemExit, match="adopted.json is missing"):
         is1_adopt.check_plan(adopted_plan, root / "results" / "is1")
     is1_adopt.record(source)
     with pytest.raises(SystemExit, match="not exposed"):
         is1_adopt.check_plan(adopted_plan, root / "results" / "is1")
     with pytest.raises(SystemExit, match="inside the git tree"):
-        is1_adopt.expose(source, "soumitra", root / "adapters")
-    assert is1_adopt.expose(source, "soumitra", scratch) == 0
+        is1_adopt.expose(source, "login-a", root / "adapters")
+    assert is1_adopt.expose(source, "login-a", scratch) == 0
     assert is1_adopt.check_plan(adopted_plan, root / "results" / "is1") == ["is1_league2_ETTh1_seed100"]
     trained = []
 
@@ -628,7 +635,7 @@ def test_an_adapter_that_cannot_be_copied_is_retrained(adoption):
     is1_adopt.record(source)
     adapter = source / "rl-e4b-w1" / "task_0" / "out" / "adapters" / "grpo_league2_ETTh1_seed100" / "adapter"
     (adapter / "adapter_model.safetensors").write_bytes(b"changed after record")  # the copy cannot match its sha256
-    is1_adopt.expose(source, "soumitra", scratch)
+    is1_adopt.expose(source, "login-a", scratch)
     entry = [e for e in json.loads((root / "results" / "is1" / "adopted.json").read_text())["entries"]
              if e["is1_run_name"] == "is1_league2_ETTh1_seed100"][0]
     assert entry["status"] == "retrain" and "not copied" in entry["reason"]

@@ -5,7 +5,7 @@ MEM's at seeds 0 to 9 are E4b's grpo_<arm>_<table>_seed<100 + s> adapters, train
              results/e4b/search/ and the adapter under --from, check that they match, and write
              results/is1/adopted.json (per seed: status adopted or retrain with the reason, the adapter files' sha256,
              the record's file, line and sha256). Refused once any IS1 record exists.
-    expose   on the running login (run_by): copy each adopted adapter from --from (Diya's scratch, or a group-readable
+    expose   on the running login (run_by): copy each adopted adapter from --from (the E4b login's scratch, or a group-readable
              copy she placed) into $IS1_ADAPTERS under IS1's run name, verify its sha256 against adopted.json, and write
              the provenance.json that runner.reusable checks, so scripts/is1_run.py deploys it without training. One
              that cannot be copied with the recorded sha256 becomes retrain in adopted.json (the registered rule).
@@ -14,7 +14,7 @@ A candidate whose adapter is missing, ambiguous or does not match its record is 
 policy seed; that rule is fixed before any data. E4b's records and deployments are never touched.
 
     python scripts/is1_adopt.py record --from /scratch/.../runs/rl
-    python scripts/is1_adopt.py expose --from /scratch/.../is1_e4b_adapters --login soumitra --adapters "$IS1_ADAPTERS"
+    python scripts/is1_adopt.py expose --from /scratch/.../is1_e4b_adapters --login login-a --adapters "$IS1_ADAPTERS"
 """
 
 from __future__ import annotations

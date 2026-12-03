@@ -13,8 +13,8 @@ Outputs, under --root (default results/is1):
     smoke/<table>_T<h>/                           the smoke run (not used by the analysis)
 
 Examples:
-    python scripts/is1_run.py smoke --table ETTh1 --backend zaratan:diya
-    python scripts/is1_run.py run --table ETTh1 --seeds 0-1 --arms league2 --prompted --backend zaratan:diya
+    python scripts/is1_run.py smoke --table ETTh1 --backend hpc:login-a
+    python scripts/is1_run.py run --table ETTh1 --seeds 0-1 --arms league2 --prompted --backend hpc:login-a
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--prompted", action="store_true", help="also run the untrained model on both copies of each seed")
     parser.add_argument("--per-gpu", type=int, default=2)
     parser.add_argument("--device", default="cuda")
-    parser.add_argument("--backend", required=True, help="where this runs, recorded in every job (zaratan:<login>)")
+    parser.add_argument("--backend", required=True, help="where this runs, recorded in every job (hpc:<login label>)")
     parser.add_argument("--root", default=str(ROOT / "results" / "is1"))
     parser.add_argument("--adapters", help="where LoRA adapters go (default <root>/adapters)")
     parser.add_argument("--preflight", help="the preflight JSON of this job (scripts/is1_preflight.py), copied beside the records")
