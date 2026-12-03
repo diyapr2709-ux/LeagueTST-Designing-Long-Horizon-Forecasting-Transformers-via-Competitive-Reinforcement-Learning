@@ -309,7 +309,7 @@ Endpoint: mean over budgets 25 and 50 of the pick's validation MSE at fresh seed
 
 ## E5: does the referee's ranking hold on the architect's proposals
 
-Kendall tau (referee vs true table mean) on proposals, and the difference against matched random configs with its interval; non-inferior uses the registered margin.
+Kendall tau (referee vs true table mean) on proposals, and the difference against matched random configs with its interval; non-inferior uses the registered margin. Each file is its own Bonferroni family (k = methods in the file); files tagged e4b hold the E4b arms (A24 addendum 2).
 
 | setting | method | runs | tau on proposals | diff vs matched [interval] | non-inferior |
 |---|---|---|---|---|---|

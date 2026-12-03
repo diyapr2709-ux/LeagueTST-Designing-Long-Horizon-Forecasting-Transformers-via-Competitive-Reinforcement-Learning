@@ -496,3 +496,23 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
   case; every secondary is reported with its uncorrected p, and "significant" is used only for the Holm-corrected
   primaries; RQ3C's validation comparison is free of E6's selection optimism and may be shown labelled validation-only,
   the registered reading stays the test; section 3 of the plan doc carries a supersession line.
+## Amendment A24, addendum 2 (3 Dec, before any E4b proposal is scored by the referee)
+
+* E5 is extended to the E4b deployment arms, as A24 extended it to E4's: grpo_league2, grpo_none2, grpo_norelabel2,
+  grpo_league_e4 and qwen_prompted_v2, each deployed on ETTh1 T=336 (from ILI) and on ILI T=24 (from ETTh1), the run
+  files under results/e4b/search/<setting>/<seed shard>/. Metrics, comparison sets, the margin 0.05, the t interval over
+  runs and the level 1 - 0.05/k are unchanged; k is the number of E4b methods scored on the dataset (5), so the level is
+  0.99. The referee is the E2 model as before (same 300 training configs, same k per table from results/fidelity/).
+* The 24 to 27 Nov outputs stay as recorded (results/e5/<setting>.json). The E4b scoring writes
+  results/e5/<setting>_e4b.json (scripts/e5_referee.py --extra-root results/e4b/search --only-extra --tag e4b), and
+  scripts/report.py lists both tables, the second labelled E4b. No value from the E4b scoring existed when this text was
+  written; the code change (run_files, out_path, the three options) reproduces the recorded ILI file on the default path
+  (methods, k and seed SD identical, checked 3 Dec).
+* Reading: a method's referee ranking is non-inferior when the lower end of its tau_true(proposals) minus tau_true(matched)
+  interval is above -0.05, as in A24; the plain-random comparison and top-2 regret are reported beside it. The prompted
+  version-2 arm is scored like the GRPO arms, not as a reference. This is RQ2 on the architect's current proposals;
+  version 1's E5 rows are not re-read.
+* Check before the registration (3 Dec): rerunning the default path today reproduces every recorded point estimate of
+  results/e5/ILI_T24.json exactly but widens its intervals, because K4F's qwen_re runs (29 Nov) now sit under
+  results/search and raise k from 3 to 4 on that table. The recorded files are therefore left as they are, and the E4b
+  scoring uses --only-extra so its k counts the E4b methods alone.

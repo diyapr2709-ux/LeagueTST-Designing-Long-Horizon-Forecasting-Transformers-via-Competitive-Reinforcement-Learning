@@ -216,13 +216,15 @@ def e5_section() -> list[str]:
         if not lines:
             lines = ["", "## E5: does the referee's ranking hold on the architect's proposals", "",
                      "Kendall tau (referee vs true table mean) on proposals, and the difference against matched "
-                     "random configs with its interval; non-inferior uses the registered margin.", "",
+                     "random configs with its interval; non-inferior uses the registered margin. Each file is its own "
+                     "Bonferroni family (k = methods in the file); files tagged e4b hold the E4b arms (A24 addendum 2).", "",
                      "| setting | method | runs | tau on proposals | diff vs matched [interval] | non-inferior |",
                      "|---|---|---|---|---|---|"]
+        setting = f"{e['dataset']} T={e['horizon']}" + (f" ({e['tag']} arms, A24 addendum 2)" if e.get("tag") else "")
         for method, v in sorted(e["methods"].items()):
             s = v["summary"]
             m = s["tau_true"]["matched"]
-            lines.append(f"| {e['dataset']} T={e['horizon']} | {method} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
+            lines.append(f"| {setting} | {method} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
                          f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} |")
     return lines
 

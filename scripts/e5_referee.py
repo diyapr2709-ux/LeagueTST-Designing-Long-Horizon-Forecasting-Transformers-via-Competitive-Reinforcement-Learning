@@ -16,8 +16,14 @@ minus each comparison, with a t interval at level 1 - 0.05/k (k methods on
 the dataset). The referee is non-inferior on a method's proposals
 when that interval for tau_true against matched sets lies above -0.05.
 
+A24 addendum 2 (3 Dec): the E4b deployments keep their run files under results/e4b/search/<setting>/<seed
+shard>/, so --extra-root adds such a root (one folder level deeper than results/search), --only-extra scores
+only the extra roots (k counts the methods in that analysis), and --tag writes results/e5/<setting>_<tag>.json
+so the 24 to 27 Nov files stay as recorded.
+
 Example:
     python scripts/e5_referee.py --dataset ILI --horizon 24
+    python scripts/e5_referee.py --dataset ETTh1 --horizon 336 --extra-root results/e4b/search --only-extra --tag e4b
 """
 
 from __future__ import annotations
@@ -45,6 +51,23 @@ METRICS = ("tau_true", "tau_final", "top2_regret_sd")
 CPU_FILES = ("cpu_runs.jsonl",)
 
 
+def run_files(setting: str, extra_roots: list[Path], only_extra: bool) -> list[Path]:
+    """The *_runs.jsonl files E5 scores: results/search/<item>/<setting>/ (unless only_extra), then every
+    <root>/<setting>/<shard>/ of the extra roots (A24 addendum 2). CPU files and transfer_from_ files are left out."""
+    files: list[Path] = []
+    if not only_extra:
+        for item_dir in sorted((ROOT / "results" / "search").glob("*")):
+            files += sorted((item_dir / setting).glob("*_runs.jsonl"))
+    for root in extra_roots:
+        files += sorted((root / setting).glob("*/*_runs.jsonl"))
+    return [p for p in files if p.name not in CPU_FILES and not p.name.startswith("transfer_from_")]
+
+
+def out_path(setting: str, tag: str) -> Path:
+    """results/e5/<setting>.json, or results/e5/<setting>_<tag>.json when a tag is given."""
+    return ROOT / "results" / "e5" / (f"{setting}_{tag}.json" if tag else f"{setting}.json")
+
+
 def metrics(ids: list[str], predicted: dict[str, float], table: Table, sd: float) -> dict[str, float]:
     pred = [predicted[c] for c in ids]
     final = [table.obs[c][SEED].best for c in ids]
@@ -58,7 +81,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--horizon", type=int, required=True)
+    parser.add_argument("--extra-root", action="append", default=[],
+                        help="a root holding <setting>/<shard>/*_runs.jsonl, e.g. results/e4b/search (repeatable)")
+    parser.add_argument("--only-extra", action="store_true", help="score only the extra roots, not results/search")
+    parser.add_argument("--tag", default="", help="write results/e5/<setting>_<tag>.json instead of <setting>.json")
     args = parser.parse_args()
+    if args.only_extra and not args.extra_root:
+        raise SystemExit("--only-extra needs at least one --extra-root")
     from sklearn.ensemble import GradientBoostingRegressor
 
     setting = f"{args.dataset}_T{args.horizon}"
@@ -99,13 +128,14 @@ def main() -> int:
             pick.add(near[int(rng.integers(min(NEAREST, len(near))))])
         return sorted(pick)
 
+    files = run_files(setting, [ROOT / p if not Path(p).is_absolute() else Path(p) for p in args.extra_root],
+                      args.only_extra)
     runs = []
-    for item_dir in sorted((ROOT / "results" / "search").glob("*")):
-        for path in sorted((item_dir / setting).glob("*_runs.jsonl")):
-            if path.name not in CPU_FILES and not path.name.startswith("transfer_from_"):
-                runs += [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    for path in files:
+        runs += [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     rng = np.random.default_rng(0)
-    result = {"dataset": args.dataset, "horizon": args.horizon, "k": k, "seed_sd": sd, "methods": {}}
+    result = {"dataset": args.dataset, "horizon": args.horizon, "k": k, "seed_sd": sd, "methods": {},
+              "tag": args.tag, "sources": [str(p.relative_to(ROOT)) for p in files]}
     by_method: dict[str, list[dict]] = {}
     for run in runs:
         proposed = sorted({c for c, *_ in run["charges"] if c in predicted})
@@ -135,7 +165,7 @@ def main() -> int:
                                     "low": float(diff.mean() - half), "high": float(diff.mean() + half)}
         summary["non_inferior"] = summary["tau_true"]["matched"]["low"] > -MARGIN
         result["methods"][method] = {"summary": summary, "runs": entries}
-    out = ROOT / "results" / "e5" / f"{setting}.json"
+    out = out_path(setting, args.tag)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
     for method, block in result["methods"].items():
