@@ -35,3 +35,17 @@ Scope: results/anova/ETTh1_T336.json, ILI_T24.json, ILI_T24_log.json (scripts/an
 * rescore_e8.py (updated copy) reproduces all 71 numbers of the log-scale ETTh1 file with largest absolute difference 0.0
   (ETTh1_T336_log_rescore.json); the report's "ETTh1 T=336 | log" row matches; the other three files still reproduce at
   0.0 on the re-run (comparison.json).
+
+## Re-score of results/anova/ETTh1_T336_blockboot.json (A36, run at f1742fca), 2026-12-03: PASS
+
+* rescore_a36.py (independent: factors decoded from model_config, own ANOVA arithmetic, the circular block index
+  reimplemented from leaguetst/eval/stats.py rather than imported) and rescore_a36_output.json.
+* 2,368 per-window files, 0 digest mismatches, worst file-mean gap to best_val_mse 2.6e-08; unresampled shares equal
+  results/anova/ETTh1_T336.json within 2.2e-10 (anova.py uses the ledger's best_val_mse, the bootstrap float32 per-window
+  means) and the file's point within 2.1e-15; replaying default_rng(0) with one 672-window block index per resample
+  shared by every config reproduces all 12 interval numbers within 1.2e-14; input_len + horizon = 672 in every row; the
+  report's A36 sentence matches the JSON at 3 decimals.
+* Monte Carlo noise (independent generator seed): interval ends move by at most 0.006 (instance_norm lower end), the
+  others by at most 0.001; at 3 decimals only that lower end changes (0.620 to 0.626). The interval covers
+  window-sampling variation only (one seed, no selection-optimism correction), as A36 states.
+* blockboot_verified: the marker scripts/report.py reads to drop "pending verifier re-score" from the A36 sentence.

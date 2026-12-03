@@ -1,0 +1,162 @@
+{
+  "n_rows": 2368,
+  "n_distinct_config_id": 2368,
+  "check5_blocks": [
+    672
+  ],
+  "n_arch": 74,
+  "n_setting": 32,
+  "full_product_each_cell_once": true,
+  "check1": {
+    "sha_mismatches": 0,
+    "shape_mismatches": 0,
+    "dtypes": [
+      "float32"
+    ],
+    "worst_mean_gap": 2.6085107629469917e-08
+  },
+  "check2": {
+    "my_point": {
+      "architecture": 0.08208610308432611,
+      "training_setting": 0.8523147115314471,
+      "interaction_plus_noise": 0.06559918538422682,
+      "instance_norm": 0.8338386361087075
+    },
+    "max_diff_vs_ETTh1_T336_json": 2.2307578007030315e-10,
+    "max_diff_vs_blockboot_point": 2.1094237467877974e-15,
+    "per_key_vs_anova": {
+      "architecture": 1.2145021099918551e-11,
+      "training_setting": 2.2307578007030315e-10,
+      "interaction_plus_noise": 2.1093082835932364e-10,
+      "instance_norm": 1.6329770868850346e-10
+    },
+    "per_key_vs_bbpoint": {
+      "architecture": 1.3877787807814457e-17,
+      "training_setting": 2.1094237467877974e-15,
+      "interaction_plus_noise": 2.095545958979983e-15,
+      "instance_norm": 0.0
+    }
+  },
+  "file_meta": {
+    "block": 672,
+    "configs": 2368,
+    "windows": 2545,
+    "resamples": 4000,
+    "rng_seed": 0,
+    "seed": 2021,
+    "git_hash": "f1742fcac03cb8272e971c447f4ad121960f6b01"
+  },
+  "check3": {
+    "my_interval_seed0": {
+      "architecture": {
+        "low": 0.038845819230710475,
+        "high": 0.1891826532359218,
+        "sd": 0.03935659491223957
+      },
+      "training_setting": {
+        "low": 0.6650798013917552,
+        "high": 0.9326221493876108,
+        "sd": 0.07045735777138563
+      },
+      "interaction_plus_noise": {
+        "low": 0.02758555055038791,
+        "high": 0.155518063581446,
+        "sd": 0.03442462819276742
+      },
+      "instance_norm": {
+        "low": 0.6195582032178817,
+        "high": 0.9238276462769444,
+        "sd": 0.07941993442427965
+      }
+    },
+    "abs_diff_vs_file": {
+      "architecture": {
+        "low": 1.3877787807814457e-17,
+        "high": 5.551115123125783e-17,
+        "sd": 0.0
+      },
+      "training_setting": {
+        "low": 3.3306690738754696e-16,
+        "high": 8.881784197001252e-16,
+        "sd": 2.7755575615628914e-17
+      },
+      "interaction_plus_noise": {
+        "low": 2.6055546609171643e-15,
+        "high": 2.7478019859472624e-15,
+        "sd": 3.469446951953614e-17
+      },
+      "instance_norm": {
+        "low": 7.993605777301127e-15,
+        "high": 1.1879386363489175e-14,
+        "sd": 1.3877787807814457e-17
+      }
+    },
+    "max_abs_diff": 1.1879386363489175e-14,
+    "bit_identical": false
+  },
+  "check4": {
+    "seed": 20261203,
+    "interval": {
+      "architecture": {
+        "low": 0.0379649786596534,
+        "high": 0.1886646606336746,
+        "sd": 0.03980214481197915
+      },
+      "training_setting": {
+        "low": 0.6653501229296428,
+        "high": 0.9337665011066306,
+        "sd": 0.0701783065574048
+      },
+      "interaction_plus_noise": {
+        "low": 0.02777212883094888,
+        "high": 0.15556889645072955,
+        "sd": 0.033918366577756404
+      },
+      "instance_norm": {
+        "low": 0.625674135892594,
+        "high": 0.9260089974938418,
+        "sd": 0.07884402481922603
+      }
+    },
+    "move_vs_seed0": {
+      "architecture": {
+        "low": -0.0008808405710570774,
+        "high": -0.0005179926022471915,
+        "sd": 0.0004455498997395779
+      },
+      "training_setting": {
+        "low": 0.00027032153788764113,
+        "high": 0.0011443517190198316,
+        "sd": -0.00027905121398083543
+      },
+      "interaction_plus_noise": {
+        "low": 0.00018657828056097003,
+        "high": 5.0832869283562454e-05,
+        "sd": -0.0005062616150110152
+      },
+      "instance_norm": {
+        "low": 0.006115932674712332,
+        "high": 0.0021813512168974425,
+        "sd": -0.0005759096050536178
+      }
+    }
+  },
+  "check6": {
+    "n_sentences": 1,
+    "sentence": "Window-block bootstrap (A36) on ETTh1 T=336, seed 2021: 4000 circular block resamples of the 2545 validation windows (block 672 = L + T, one index for all 2368 configs), 95% percentile intervals: instance_norm main effect 0.834 [0.620, 0.924]; architecture 0.082 [0.039, 0.189]; training setting 0.852 [0.665, 0.933]; interaction plus noise 0.066 [0.028, 0.156]. Window-sampling noise only (one seed; selection optimism not addressed); descriptive, no comparison (results/anova/ETTh1_T336_blockboot.json).",
+    "fragments_found": {
+      "instance_norm": true,
+      "architecture": true,
+      "training_setting": true,
+      "interaction_plus_noise": true,
+      "meta": true
+    },
+    "expected_fragments": {
+      "instance_norm": "instance_norm main effect 0.834 [0.620, 0.924]",
+      "architecture": "architecture 0.082 [0.039, 0.189]",
+      "training_setting": "training setting 0.852 [0.665, 0.933]",
+      "interaction_plus_noise": "interaction plus noise 0.066 [0.028, 0.156]",
+      "meta": "4000 circular block resamples of the 2545 validation windows (block 672 = L + T, one index for all 2368 configs)"
+    }
+  }
+}
