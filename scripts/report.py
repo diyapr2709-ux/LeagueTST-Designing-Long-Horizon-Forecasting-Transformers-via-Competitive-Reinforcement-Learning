@@ -10,6 +10,7 @@ Example:
 from __future__ import annotations
 
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -185,7 +186,8 @@ def anova_section(rows: list[dict]) -> list[str]:
              "marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose "
              "best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and "
              "32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per "
-             "table, validation MSE of the selection split, no interval, no test implication. Verifier re-score: "
+             "table, validation MSE of the selection split; a window-block interval over validation windows for ETTh1 raw only "
+             "(A36, below; one seed, four blocks), no seed interval, no test implication. Verifier re-score: "
              "results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra "
              "top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.", "",
              "| setting | scale | seeds | architecture | training setting | interaction (+ seed noise where seeds = 1) | "
@@ -205,15 +207,23 @@ def anova_section(rows: list[dict]) -> list[str]:
     for path in sorted((ROOT / "results" / "anova").glob("*_blockboot.json")):
         b = load(path)
         iv = b["interval"]
-        lines += ["", f"Window-block bootstrap (A36) on {b['dataset']} T={b['horizon']}, seed {b['seed']}: {b['resamples']} "
-                      f"circular block resamples of the {b['windows']} validation windows (block {b['block']} = L + T, one index for "
-                      f"all {b['configs']} configs), 95% percentile intervals: instance_norm main effect {b['point']['instance_norm']:.3f} "
-                      f"[{iv['instance_norm']['low']:.3f}, {iv['instance_norm']['high']:.3f}]; architecture {b['point']['architecture']:.3f} "
-                      f"[{iv['architecture']['low']:.3f}, {iv['architecture']['high']:.3f}]; training setting "
-                      f"{b['point']['training_setting']:.3f} [{iv['training_setting']['low']:.3f}, {iv['training_setting']['high']:.3f}]; "
-                      f"interaction plus noise {b['point']['interaction_plus_noise']:.3f} [{iv['interaction_plus_noise']['low']:.3f}, "
-                      f"{iv['interaction_plus_noise']['high']:.3f}]. Window-sampling noise only (one seed; selection optimism not "
-                      "addressed); descriptive, no comparison (results/anova/" + path.name + ")."]
+        n_blocks = math.ceil(b["windows"] / b["block"])
+        last = b["windows"] - (n_blocks - 1) * b["block"]
+        verified = (ROOT / "results" / "verify" / "E8" / "blockboot_verified").exists()
+        lines += ["", f"Window-block bootstrap (A36) on {b['dataset']} T={b['horizon']}, seed {b['seed']}, raw scale: "
+                      f"{b['resamples']} circular block resamples of the {b['windows']} validation windows, block {b['block']} = L + T, "
+                      f"so {n_blocks} blocks per resample ({n_blocks - 1} full and one of {last} windows), one index for all "
+                      f"{b['configs']} configs; 95% percentile intervals, uncorrected: instance_norm main effect "
+                      f"{b['point']['instance_norm']:.3f} [{iv['instance_norm']['low']:.3f}, {iv['instance_norm']['high']:.3f}]; "
+                      f"architecture {b['point']['architecture']:.3f} [{iv['architecture']['low']:.3f}, {iv['architecture']['high']:.3f}]; "
+                      f"training setting {b['point']['training_setting']:.3f} [{iv['training_setting']['low']:.3f}, "
+                      f"{iv['training_setting']['high']:.3f}]; interaction plus noise {b['point']['interaction_plus_noise']:.3f} "
+                      f"[{iv['interaction_plus_noise']['low']:.3f}, {iv['interaction_plus_noise']['high']:.3f}]. The interval covers "
+                      f"window-sampling variation only, at {n_blocks}-block granularity, and is coarse; it does not cover seed noise "
+                      "(one seed), the best-epoch selection made on these same windows, or the 30-epoch cap confound shown in the "
+                      "table; descriptive, no comparison, no test implication"
+                      + ("; verifier re-score in results/verify/E8/" if verified else "; pending verifier re-score")
+                      + f" (results/anova/{path.name})."]
     lines += ["", "E8 measures the normalisation effect inside the table's grid at one horizon and one seed; the E6 twin (A23) "
                   "measures it for one config at 10 seeds and 100 epochs on validation; RQ3C (A35) tests whether it transfers to "
                   "PatchTST/42's own shape, which is outside the grid. Only RQ3C's registered test reading, under A35 addendum 1 "

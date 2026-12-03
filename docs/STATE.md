@@ -21,8 +21,10 @@ Updated by every loop iteration. Newest first.
   includes K4F's qwen_re (k 5 on ETTh1, 4 on ILI). Report section "A24 addendum 3". Verifier and critic requested.
 * A36 registered (f1742fca) and run once (8b9d45ac): window-block bootstrap of E8's shares on ETTh1 T=336 (2,368
   seed-2021 per-window files checked against the ledger, block L + T = 672 of 2,545 windows shared by every config,
-  4,000 resamples, seed 0, unresampled shares equal results/anova/ETTh1_T336.json within 1e-9). Intervals in the report
-  under E8; values in results/anova/ETTh1_T336_blockboot.json. Verifier re-score and critic requested.
+  4,000 resamples, seed 0; the 1e-9 agreement of the unresampled shares with results/anova/ETTh1_T336.json is an
+  implementation check of the reimplemented formulas, not evidence for the interval). Intervals in the report under E8;
+  values in results/anova/ETTh1_T336_blockboot.json. Critic REVISE on wording (block count four, caption, pending
+  verifier), applied; verdict verbatim in docs/verdicts/A36.md; verifier re-score pending.
 
 ## 2026-12-03 (E8 verified and revised; RQ3C on the MIG slices; owner's session)
 
