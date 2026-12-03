@@ -64,7 +64,7 @@ def compare(mine,ref,path=""):
     return diffs
 
 report={}
-for ds,T,log in (("ETTh1",336,False),("ILI",24,False),("ILI",24,True)):
+for ds,T,log in (("ETTh1",336,False),("ETTh1",336,True),("ILI",24,False),("ILI",24,True)):
     per,choice,seeds_seen,modes=load(ds,T)
     nseeds=collections.Counter(len(v) for v in per.values())
     res=anova(per,choice,log,"truncate")

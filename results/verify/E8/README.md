@@ -29,3 +29,9 @@ Scope: results/anova/ETTh1_T336.json, ILI_T24.json, ILI_T24_log.json (scripts/an
 * Note: the RevIN-on best epochs at 100 are bimodal (11 to 24 for 10 pairs, 82 to 100 for 10), so the median 53 is a
   midpoint between clusters; "10 of 20 beyond the cap" carries the information.
 * The ETTh1 log-scale file (9a9985b2) was computed after this re-score; its re-score is recorded below when it arrives.
+
+## Re-score of results/anova/ETTh1_T336_log.json (commit 9a9985b2), 2026-12-03: PASS
+
+* rescore_e8.py (updated copy) reproduces all 71 numbers of the log-scale ETTh1 file with largest absolute difference 0.0
+  (ETTh1_T336_log_rescore.json); the report's "ETTh1 T=336 | log" row matches; the other three files still reproduce at
+  0.0 on the re-run (comparison.json).

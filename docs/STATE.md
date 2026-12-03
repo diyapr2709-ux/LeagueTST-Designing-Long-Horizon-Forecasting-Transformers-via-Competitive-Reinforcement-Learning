@@ -16,6 +16,14 @@ Updated by every loop iteration. Newest first.
   were typed from a session's scratch output, not emitted by report.py; the computed values now stand in the report's
   E8 table and the old lines are left as written. Critic re-review and a verifier re-score of the new report numbers
   requested.
+* E8 closed: critic ACCEPT on b71d85bf; verifier PASS on the new report numbers (84 quantities) and on the ETTh1
+  log-scale file computed afterwards (82.9% against 83.4% raw). E8 ticked in PLAN. Rule-6 status: descriptive,
+  verified, no interval; the report uses only the allowed wording in docs/verdicts/E8.md.
+* origin/main moved by four commits while this ran (Anirudh's IS1 addendum 1 merge 7cb57ba2; Soumitra's 61499cc6
+  restoring run_local.py to the pinned bytes, the same fix as c5638097 here, plus scripts/run_arms.py and
+  scripts/ratio_test.py with tests). Merged into local main below without conflict; RQ3C stays registered on
+  scripts/rq3_control_run.py. An uncommitted docs/ISSUES.md row about the IS1 pick resubmission belongs to
+  another session on this machine and is left as it is.
 
 ## 2026-12-03 (E5 on the E4b proposals, A24 addendum 2; owner's session)
 

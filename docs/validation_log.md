@@ -379,3 +379,9 @@ the NumPy re-scorer.
   differ only through k, K4F's qwen_re now under results/search). Both tagged files written once at 62bf1346.
 * Verifier: independent re-score bit for bit on every field (results/verify/E5_e4b/). Critic: REVISE, REVISE (one typed
   number), ACCEPT on f9869050 (docs/verdicts/E5_e4b.md). report.py regenerates the draft byte-identical.
+
+## E8 verified and revised (2026-12-03)
+
+* Verifier: all four results/anova files reproduced exactly by an independent implementation; the report's new E8 and
+  A23 item 1 numbers (84 quantities) exact (results/verify/E8/). Critic: REVISE then ACCEPT on b71d85bf
+  (docs/verdicts/E8.md). report.py regenerates docs/REPORT_DRAFT.md; tests/test_report_test_section.py passes.

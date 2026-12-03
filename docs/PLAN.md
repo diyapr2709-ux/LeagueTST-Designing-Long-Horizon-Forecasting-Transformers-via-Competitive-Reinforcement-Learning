@@ -55,7 +55,8 @@ record, commit. No pushes to GitHub; the owner pushes.
           each dataset's winner, PatchTST/42 re-run on L4, the table's best
           config by 3-seed mean, and the random-search winner chosen the same
           way (A7). Then prereg, then the owner's single test evaluation.
-- [ ] E8  RQ3: fANOVA over the tables. Note 3 Dec (critic E8 item 5): scripts/anova.py is a balanced two-way
+- [x] E8  RQ3: fANOVA over the tables. Ticked 3 Dec: verifier PASS on all four anova files and the report's E8 and
+          A23 item 1 numbers (results/verify/E8/), critic ACCEPT (docs/verdicts/E8.md). Note 3 Dec (critic E8 item 5): scripts/anova.py is a balanced two-way
           ANOVA with sum-of-squares shares and marginal-mean main effects, not fANOVA; the report uses the former name.
           Results of 23 Nov verified 3 Dec (results/verify/E8/); the cap check A23 item 1 (item REVIN) is rendered by
           report.py; critic docs/verdicts/E8.md.
