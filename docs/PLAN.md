@@ -623,3 +623,10 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
 * Disclosure: written after the RQ3C validation values were read (the report's RQ3C section). Nothing here depends on
   them: the branch rule follows the critic's text, which was written from the registration, and the fixed grid matches
   addendum 1.
+
+## Amendment A35, addendum 4, note (3 Dec 2026, before any test row; RQ3C critic re-review item 1)
+
+* Phase 0's 5% rule can be registered only before the owner's evaluation (in or before the commit of
+  prereg/final_v2.json). If it is not registered by then, the primary "more_than_5pct_lower" and "claimed" fields of
+  results/final/test_final_v2_ratio.json are never quoted, and the primary ratios are reported as descriptive intervals
+  only.

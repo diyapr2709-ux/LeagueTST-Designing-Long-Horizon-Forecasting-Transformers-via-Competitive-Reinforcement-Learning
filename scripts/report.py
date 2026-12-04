@@ -135,8 +135,11 @@ def rq3c_section(rows: list[dict]) -> list[str]:
              "statistic is unpaired and on the test split (A35 addendum 1). Neither RQ3C arm was chosen among configs on "
              "these windows, but the RevIN-off hypothesis was formed on them (E1, E8, the A23 twin), each run's checkpoint "
              "is the best of its 100 validation epochs (as in E6), and on ETTh1 a model without RevIN (DLinear) has had lower "
-             "validation and higher test MSE than PatchTST/42 (PLAN A7). These validation values do not anticipate the "
-             "registered test reading. table_best is not set beside these arms here: table_best minus RevIN-off decides "
+             "validation and higher test MSE than PatchTST/42 (PLAN A7). Here instance normalisation on is RevIN without affine "
+             "parameters and off is global z-scoring with training-split statistics. Published ablations on the public ETTh1 test "
+             "split report the opposite direction for PatchTST/42: lower test MSE with instance normalisation at all four "
+             "horizons, under the authors' recipe (Nie et al., arXiv 2211.14730, Table 11, https://arxiv.org/abs/2211.14730). "
+             "These validation values do not anticipate the registered test reading. table_best is not set beside these arms here: table_best minus RevIN-off decides "
              "between outcomes (a) and (b) of A35 addendum 1 and is read on the test split only; on validation it would "
              "carry table_best's selection on these windows and a device difference (A10G against MIG).", "",
              "| T | bridge, mean (SD) | E6 PatchTST/42, mean (SD) | bridge minus E6 | RevIN-off, mean (SD) | RevIN-off minus bridge |",
@@ -447,8 +450,8 @@ def adapter_note(dataset: str, method: str, seeds: str) -> str:
     if not all(s in hashes for s in wanted):
         return " (adapters not in results/is1/adopted.json)"
     distinct = len({hashes[s] for s in wanted}) == len(wanted)
-    return (" from distinct trained adapters (sha256 in results/is1/adopted.json), so both runs count as separate search "
-            "seeds" if distinct else " from the same adapter, so the t interval counts one policy twice")
+    return (" from distinct trained adapters (sha256 in results/is1/adopted.json); the t interval counts that set twice, "
+            "once per search seed" if distinct else " from the same adapter, so the t interval counts one policy twice")
 
 
 def duplicate_sets(entries: list[dict], key) -> list[str]:

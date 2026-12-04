@@ -109,3 +109,57 @@ Read: PLAN A35 with addenda 1 to 3, A23 and A7; docs/verdicts/RQ3C_registration.
 - "RevIN hurts at long horizons", "RevIN helps at short horizons", "the effect grows with horizon", or any endpoint over a subset of horizons ("from T=192 on").
 - "The device has no effect" without "on validation, for PatchTST/42 with instance normalisation on".
 - "Outcome (a) is expected" or any other prediction of the RQ3C test outcome.
+
+## Re-review at e1004110 (verbatim)
+
+**Verdict: REVISE**
+
+Two one-sentence fixes remain. Everything else from the first review is applied correctly.
+
+What I checked at HEAD (e1004110):
+- **Item 1:** the dated correction is right. Slurm 24405708 ended at 17:04:25 ET, five seconds before the addendum 3 commit. The original line is left as written in PLAN and STATE.
+- **Items 2 to 4:** report.py and the regenerated draft have no paired count, no per-seed range and no table_best column. They add per-arm SDs, carry my caption sentences verbatim, add the arms_section sentence and relabel the seed-spread header.
+- **Item 5:** addendum 4 closes the outcome gap and fixes the interval: endpoint_bootstrap, 4,000 resamples, seed 0, blocks L + T, 95% two-sided. It discloses that it was written after the validation values were read; nothing in it depends on them.
+- **Item 6:** scripts/rq3c_test.py matches the registration.
+  - Horizons and seeds are fixed constants, and it refuses unless the prereg holds that grid.
+  - It uses the exact permutation through revin_twin_test's function, with "at most alpha".
+  - It computes both intervals and prints the branch mechanically ((b) needs high < 0).
+  - Per-horizon means carry no p. The offset is printed with each E6 run's GPU.
+  - It reads only committed files.
+  - tests/test_rq3c_test.py passes, as does tests/test_ratio_test.py.
+- **Item 7:** ratio_test.py's extra pairs no longer carry a threshold flag, and the example names the registered pair.
+- **Item 8:** owner_test_run.sh points at final_v2 with 408 checkpoints. It refuses if the access log is non-empty or any results/final/test_* exists, and it runs rq3c_test.py and ratio_test.py after the twin test.
+- **Digests:** all 11 lines of docs/rq3c.sha256 match.
+- **Other:** preflight_val.json is committed, and docs/verdicts/RQ3C.md holds the verdict verbatim. Leaving the grid check out of rq3c_val_check.py is acceptable as STATE explains it.
+
+**Blocking**
+
+1. **docs/PLAN.md, A35 addendum 4, the ratio_test.py bullet.** "until the owner registers it with a date, its primary 'claims' are not quoted" lets the 5% rule be registered after the test, and owner_test_run.sh computes those flags during the evaluation. Append a dated note:
+   > "Phase 0's 5% rule can be registered only before the owner's evaluation (in or before the commit of prereg/final_v2.json). If it is not registered by then, the primary 'more_than_5pct_lower' and 'claimed' fields of results/final/test_final_v2_ratio.json are never quoted, and the primary ratios are reported as descriptive intervals only."
+
+2. **scripts/report.py, rq3c_section caption.** This brings in the lit-scout record opened this session (docs/web_research_RQ3_2026-12-03.md, S1). Add after the DLinear sentence:
+   > "Here instance normalisation on is RevIN without affine parameters and off is global z-scoring with training-split statistics. Published ablations on the public ETTh1 test split report the opposite direction for PatchTST/42: lower test MSE with instance normalisation at all four horizons, under the authors' recipe (Nie et al., arXiv 2211.14730, Table 11, https://arxiv.org/abs/2211.14730)."
+
+   No published numbers go in the report.
+
+**Non-blocking**
+
+- report.py's "## Test evaluation (prereg/…)" heading should name final_v2 once the owner commits it. Check this after the commit.
+- Out of scope for RQ3C, so route it to the E5 and A24 addendum 3 critic: commit 27c91f13 replaced the accepted E5 and A24 addendum 3 captions' "so its runs count one set twice in the t interval" with "from distinct trained adapters …, so both runs count as separate search seeds". Distinct adapters do not change the fact that one proposal set enters the t interval twice. Restore the clause or get that critic's re-review.
+- Owner steps still open: commit prereg/final_v2.json with the dated amendment withdrawing final_v1, and decide on Phase 0 by blocking item 1.
+
+**Allowed wording**
+
+Everything in the first review's list stands, plus these two sentences:
+- "Instance normalisation here is RevIN without affine parameters; 'off' is global z-scoring with training-split statistics."
+- "Published ablations on the public ETTh1 test split favour instance normalisation for PatchTST/42 (Nie et al., arXiv 2211.14730, Table 11); the RevIN-off result here is validation-only, and the registered A23 and RQ3C readings test it once on this project's test split."
+
+**Never write**
+
+Everything in the first review's list stands, plus:
+- "With and without normalisation" (say instance normalisation against global z-scoring).
+- "RevIN off is better on ETTh1", or "PatchTST/42 should be run without RevIN", unless qualified with "on validation, in this grid and recipe".
+- Any published Table 11 number next to a project number.
+- Any sentence that uses the published direction to predict RQ3C's test outcome.
+
+Applied after this re-review: the dated Phase 0 note in docs/PLAN.md; the two caption sentences in rq3c_section; the identical-set clause in the E5 and A24 addendum 3 captions now states both facts (distinct adapters, and the t interval counts that set twice, once per search seed), sent to that critic for re-review.
