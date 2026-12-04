@@ -1,3 +1,11 @@
+Correction, 3 Dec 2026 (web lit-scout, docs/web_research_RQ2_2026-12-03.md section D6): the sentence "No prior paper
+tests a predictor on LLM-chosen candidates specifically" below is wrong. Read instead: "Adhikari et al. (2026)
+validated a first-epoch proxy on 12 to 16 LLM-generated architectures per model and found its rank correlation tracks
+the spread of the pool (Spearman 0.926, 0.635, and 0.495 not significant); among the pages opened, no study tests a
+learned predictor on an LLM architect's proposals against quality-matched controls. LLM-driven searches that use a
+screener report its quality on benchmark or held-out samples (Zhu et al. 2025)." Sources with ids and URLs are in
+section E of that file. The original sentence is left as written.
+
 # LeagueTST: related work and where the project stands (lit-scout, 2026-11-26)
 
 > Correction, 1 Dec 2026 (judge of the novelty arena, docs/novelty_plan_2026-12-01.md section 8): this note calls

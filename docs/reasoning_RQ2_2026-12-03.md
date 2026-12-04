@@ -432,3 +432,9 @@ parquet, any run file's contents beyond what the E5 JSON records.
    registration and is the highest-value hour left. A referee-vs-epoch-k check on the same proposals is the next.
 10. The report paragraph in section 5 uses only the critic's allowed wording; the twelve overclaims listed under it are
     the sentences to strike if they appear.
+
+Correction, 3 Dec 2026 (web lit-scout, docs/web_research_RQ2_2026-12-03.md section D1): the phrase "E5 is an audit of
+whether it could be" in section 5 overreaches. Read instead: "The referee was not used inside the league. E5 scores
+proposals from architects trained on table lookups, not against the referee; a policy optimized against a learned
+scorer moves toward configs the scorer over-rates (Gao et al. 2022), so E5 is a necessary check for a referee-scored
+design, not evidence that one would work." The original text is left as written.

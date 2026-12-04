@@ -431,6 +431,26 @@ def e5_section() -> list[str]:
     return lines
 
 
+def adapter_note(dataset: str, method: str, seeds: str) -> str:
+    """Whether the runs that proposed one identical set came from distinct trained adapters (results/is1/adopted.json).
+
+    E4b's grpo_<arm>_from_<source> runs deployed on <dataset> used the policy trained on <source> at policy seed 100 + s;
+    IS1's adoption record holds each such adapter's sha256 for the league2 and norelabel2 arms.
+    """
+    record = load(ROOT / "results" / "is1" / "adopted.json") or {}
+    if not method.startswith("grpo_") or "_from_" not in method:
+        return ""
+    arm, source = method[len("grpo_"):].split("_from_")
+    hashes = {int(e["seed"]): e["adapter_sha256"] for e in record.get("entries", [])
+              if e.get("arm") == arm and e.get("table") == source}
+    wanted = [int(x) for x in seeds.split(", ")]
+    if not all(s in hashes for s in wanted):
+        return " (adapters not in results/is1/adopted.json)"
+    distinct = len({hashes[s] for s in wanted}) == len(wanted)
+    return (" from distinct trained adapters (sha256 in results/is1/adopted.json), so both runs count as separate search "
+            "seeds" if distinct else " from the same adapter, so the t interval counts one policy twice")
+
+
 def duplicate_sets(entries: list[dict], key) -> list[str]:
     """Search seeds whose per-run values are identical, which happens when two seeds proposed the same set."""
     groups: dict[tuple, list] = defaultdict(list)
@@ -448,7 +468,7 @@ def e5_duplicates_note(files: list[dict]) -> str:
                              round(r["proposals"]["top2_regret_sd"], 12))
             for seeds in duplicate_sets(v["runs"], key):
                 notes.append(f"{e['dataset']} T={e['horizon']}{' (' + e['tag'] + ')' if e.get('tag') else ''} {method}: search "
-                             f"seeds {seeds} proposed the identical set, so its runs count one set twice in the t interval")
+                             f"seeds {seeds} proposed the identical set" + adapter_note(e["dataset"], method, seeds))
     return ("Identical proposal sets: " + "; ".join(notes) + ". ") if notes else ""
 
 
@@ -499,8 +519,8 @@ def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
         for m, v in sorted(e["methods"].items()):
             key = lambda r: (r["n"], round(r["referee_tau"], 12), round(r["epochk_tau"], 12))
             for seeds in duplicate_sets(v["runs"], key):
-                dup_notes.append(f"{e['dataset']} {m} ({e['tag']}): search seeds {seeds} proposed the identical set, so its runs "
-                                 "count one set twice in the t interval")
+                dup_notes.append(f"{e['dataset']} {m} ({e['tag']}): search seeds {seeds} proposed the identical set"
+                                 + adapter_note(e["dataset"], m, seeds))
     etth1_e4b = [load(e5_dir / f"{e['dataset']}_T{e['horizon']}_e4b.json") for e in files
                  if e.get("tag") == "e4b" and e["dataset"] == "ETTh1"]
     plain = [v["summary"]["tau_true"]["plain"]["diff"] for d in etth1_e4b if d for v in d["methods"].values()]
