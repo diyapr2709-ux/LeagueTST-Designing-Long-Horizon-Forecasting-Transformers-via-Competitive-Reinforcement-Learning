@@ -630,3 +630,117 @@ Every blocking item of docs/verdicts/RQ3C_registration.md applied; the text belo
   prereg/final_v2.json). If it is not registered by then, the primary "more_than_5pct_lower" and "claimed" fields of
   results/final/test_final_v2_ratio.json are never quoted, and the primary ratios are reported as descriptive intervals
   only.
+
+## Amendments A24 addendum 4, A37, A38 and A39 (3 Dec 2026, before any value is computed and before any test row)
+
+Chosen by an independent judge from the two web lit-scout records and the two internal reasoning documents
+(docs/web_research_RQ2_2026-12-03.md, docs/web_research_RQ3_2026-12-03.md, docs/reasoning_RQ2_2026-12-03.md,
+docs/reasoning_RQ3_2026-12-03.md), checked against every critic's never-write list; texts as the judge wrote them.
+No GPU run: the judge found none with a strong case (reasons in STATE). No code for these exists at this commit.
+## Amendment A24, addendum 4 (3 Dec 2026, before any value is computed: readability of E5's metrics on the same sets)
+
+* Question (RQ2): (1) is the referee's top-2 regret on a set below that of a random pair from the same set; (2) how
+  narrow are the E4b proposal sets, and does the matched difference persist on pairs the label separates; (3) on
+  ILI, is the E4b proposals-minus-matched tau the same against a label without the referee's own seed?
+* Data: the four E5 files (results/e5/ETTh1_T336.json, ILI_T24.json, ETTh1_T336_e4b.json, ILI_T24_e4b.json), the
+  run files they scored, the same referee (E2 model, same 300 training configs and k), pool, and the same 200
+  matched and 200 plain draws per run. scripts/e5_readability.py (new; e5_referee.py unchanged) replays
+  e5_referee.py's loop with the same generator stream and refuses a file unless every recorded per-run value
+  (tau_true, tau_final, top2_regret_sd for proposals, matched and plain) is reproduced within 1e-12; a file that
+  does not reproduce is named in the output and left out, and no tolerance is relaxed. Only the methods the recorded
+  file lists are reported.
+* Metrics per set (proposals; matched and plain as the mean over the same 200 draws). v(1) to v(n) are the set's
+  true values (Table.true_value, E5's regret target) in ascending order; s is the file's seed_sd.
+  (1) All four files: random-pair regret R = sum over i = 1 to n-1 of (n - i)(v(i) - v(1)) / (C(n,2) s), exact; and
+      the excess, the referee's top-2 regret minus R on the same set.
+  (2) E4b files: SD of the true values (ddof 1); share of pairs with |v_a - v_b| < s; Kendall tau of the referee's
+      prediction against the true values over pairs with |v_a - v_b| >= s, as (concordant - discordant) / pairs.
+  (3) ILI E4b file, exploratory: Kendall tau (tau-b, as E5) of the referee's prediction against the mean of seeds
+      2022 and 2023, on E5's same draws (matched on the three-seed mean, not re-drawn).
+* Per method: the mean over search seeds on proposals, and proposals minus matched and minus plain, with the t
+  interval over search seeds at the file's level 1 - 0.05/k (as A24). Outputs results/e5/<setting>_readability.json
+  (E4-era files) and results/e5/<setting>_readability_e4b.json, with the git hash; tests on synthetic fixtures,
+  including the closed form against brute-force enumeration of all pairs; scripts/report.py renders the R2-1 values
+  as a column beside the E5 regret column and (2) and (3) as one table under E5.
+* Stated now: on ETTh1, s comes from the RevIN-off top 100 at seeds 2022 and 2023 and the RevIN-on seed SD is not
+  measured in E1, so the near-tie share overstates ties among RevIN-on pairs and the plain comparison mixes band and
+  instance-norm mix; on ETTh1 the label is the seed-2021 value for most configs. In (3) the label removes the
+  referee's seed, not the seed each search saw (recorded in each charge), which is in the label for about two thirds
+  of ILI proposals. ILI norelabel2 search seeds 5 and 6 proposed one identical set and the t interval counts it
+  twice, as in the E5 caption.
+* Reading: descriptive. No margin, no flag; no E5 row, flag, margin or family changes; the 0.05 margin does not
+  apply to (3). No value existed when this was written.
+* May write: "On [setting], the referee's top-2 regret on [arm]'s proposals was [x] seed SDs against [y] expected
+  from a random pair of the same proposals (difference [d] [interval]; descriptive)." "The E4b proposal sets' SD of
+  true values was [x] against [y] for plain random sets." Every RQ2 sentence that uses these values also states that
+  on ETTh1 the referee ranks every arm's proposals worse than plain random configs.
+* May not write: "skill", "picks near-best proposals", "would work as a screener or reward", "significant"; any
+  ordering of arms by these metrics; "range restriction explains the drop" (say "consistent with", with the spread
+  values); any new reading of "holds" from (3); "independent proposal sets".
+
+## Amendment A37 (3 Dec 2026, before any value is computed: E8 within each instance_norm half)
+
+* Question (RQ3): within each instance_norm half of each table, how is the variance split between architecture,
+  the remaining training settings (heads, dropout) and their interaction, and which field has the largest
+  main-effect share?
+* Data: the rows E8 used (E1 ETTh1 T=336 seed 2021, the first row appended; E1 ILI T=24 seeds 2021 to 2023), split
+  by instance_norm; each half is 74 architectures by 16 settings, balanced; halves are design levels, not selected
+  on values.
+* Method: scripts/anova.py gains --instance-norm {true,false}, which keeps only rows with that value before the
+  unchanged computation and writes results/anova/<setting>_in_<on|off>.json; without the option every committed
+  results/anova/*.json is reproduced byte for byte (test). Raw scale, both halves, both tables.
+* Report (scripts/report.py, under E8): per half, the architecture, setting and interaction shares (interaction plus
+  seed noise on ETTh1; seed noise separate on ILI), each field's main-effect share and the value with the lowest
+  marginal mean, and E8's non-orthogonality note for the five architecture fields (their marginal means are not
+  balanced over the other fields).
+* Reading: descriptive, validation, one horizon per table, ETTh1 one seed and 30-epoch cap, no interval; verifier
+  re-score in results/verify/E8/. No value existed when this was written.
+* May write: "Within the RevIN-off half of the ETTh1 T=336 table (validation, one seed, 30-epoch cap, A10 grid), the
+  architecture factor's share is [x] and the field with the largest main-effect share is [f] (lowest marginal mean
+  at [v]); per-field architecture shares are not an orthogonal split."
+* May not write: "the architecture contributes", "architecture does not matter", "the searched shape adds little";
+  any combination of within-half marginal means or shares at PatchTST/42's or table_best's field values; any link
+  from a within-half effect to table_best against PatchTST/42, to RQ3C or to the test; "fANOVA"; "significant";
+  "interaction" for ETTh1 without "plus seed noise".
+
+## Amendment A38 (3 Dec 2026, before any value is computed and before any test row: split-half stability of the ETTh1 table)
+
+* Question (RQ3; bears on RQ1's table): is the ETTh1 table's ordering of configs stable between two separated
+  stretches of the validation period?
+* Data: the 2,368 seed-2021 per-window files of E1 ETTh1 T=336 under A36's checks (sha256 against the ledger; each
+  file's mean equals best_val_mse within 1e-4; otherwise the script refuses). N windows per file in time order.
+* Split: h = floor((N - (L + T)) / 2) with L + T = 672; first half windows 0 to h - 1, second half the last h
+  windows; the halves share no input or target hour. Per config, the mean over each half.
+* Statistics: Spearman between the two half-means over all 2,368 configs and within each instance_norm half; the
+  rank in each half of the other half's best config, overall and within each half. No interval. No subset selected
+  on validation values is used.
+* Output results/temporal/ETTh1_T336_splithalf.json with the git hash (scripts/split_half.py, synthetic tests);
+  report.py prints it under E8. ILI is not covered (no E1 ILI per-window files in this checkout).
+* Reading: descriptive, validation only, one seed; every run's best epoch was chosen on all validation windows, so
+  the halves are not independent of that choice; not a prediction of test values and not the A7 rank check. No value
+  existed when this was written.
+* May write: "Between two halves of the ETTh1 validation period that share no hour, the table's per-config means
+  have Spearman [x] overall and [y] and [z] within the RevIN-off and RevIN-on halves (one seed, validation)."
+* May not write: "stable on test", "generalises", "robust", "confirmed", "consistently", "significant"; any
+  expectation for the A7 rank check, A23 or RQ3C; any statement about table_best, PatchTST/42 or the RQ3C arms.
+
+## Amendment A39 (3 Dec 2026, before any value is computed and before any test row: seed-level selection optimism)
+
+* Question (RQ3, interpretation of E6 on validation): how much does table_best's validation value at its
+  selection horizon differ between its three selection seeds and seven fresh seeds, against unselected arms?
+* Data: E6 ledger rows at the selection horizons: ETTh1 T=336 (table_best, patchtst42, table_best_revin_on) and
+  ILI T=24 (table_best, patchtst42). Value: best validation MSE in epochs 1 to 30 (the A23 column; selection used a
+  30-epoch cap); the final value beside it.
+* Method: per arm, mean over seeds 2024 to 2030 minus mean over seeds 2021 to 2023, with a Welch 95% interval;
+  patchtst42 and the twin are controls for any seed-block effect. table_best's E1 values at seeds 2021 to 2023 are
+  printed beside for reference. scripts/selection_optimism.py (synthetic tests), output
+  results/optimism/selection_seeds.json with the git hash; report.py renders one table under E6.
+* Stated now: E6's PatchTST/42 ETTh1 runs are split between A10 and A10G (A35 addendum 1), so its control mixes a
+  small device term; the window-level part of selection optimism (table_best was chosen on these same windows) is
+  not measured; other horizons are not read.
+* Reading: descriptive, validation only. No value existed when this was written.
+* May write: "At its selection horizon, table_best's validation value on seeds 2024 to 2030 was [d] [Welch interval]
+  above its value on its three selection seeds; the unselected arms moved [d1] and [d2]. Seed-level only."
+* May not write: any fraction of the table_best-vs-PatchTST/42 gap attributed to, or left after, optimism; "the
+  remaining gap is real" or any test implication; "significant"; any reading at other horizons.
+
