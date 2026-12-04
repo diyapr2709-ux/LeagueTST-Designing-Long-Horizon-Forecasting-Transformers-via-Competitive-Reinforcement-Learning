@@ -85,3 +85,9 @@ Checked, read-only: report.e5_epochk_section() and e5_section() are byte-identic
 Non-blocking, for the final prose: the Allowed and Never-write blocks of docs/verdicts/E5_epochk.md stand. Any RQ2 sentence that uses this table must keep "ranks the proposals better than their own epoch-k value" apart from "holds on the proposals" (A24's matched test answers the latter), and must not omit that on ETTh1 the referee ranks every arm's proposals worse than plain random configs. Append this line to docs/verdicts/E5_epochk.md.
 
 Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or results/zaratan/arch-20261203-170450-rq3c-etth1-mig.
+
+## Re-check of the identical-set clause at 94dcf0c2 (verbatim)
+
+Verdict: ACCEPT
+
+Checked, read-only: the E5 and A24 addendum 3 captions in docs/REPORT_DRAFT.md are byte-identical to report.e5_section() and report.e5_epochk_section(); results/is1/adopted.json entries 25 and 26 (arm norelabel2, table ETTh1, seeds 5 and 6, status adopted) carry distinct adapter sha256 values (e9cd2bc1..., 1701cdcc...); the two run records (results/e4b/search/ILI_T24/s4-5 and s6-7) differ in groups, trace, steps and duplicate counts while charging the same 160 distinct configs. The clause "search seeds 5, 6 proposed the identical set from distinct trained adapters (sha256 in results/is1/adopted.json); the t interval counts that set twice, once per search seed" states both facts correctly, computed from the record. The adapter_note fallbacks (same adapter; adapters not in the record) are not exercised and are correct as written. Nothing appended. Edited and committed nothing; opened no data/, results/final, results/revalidation, CSV/parquet, results/runs/RQ3C or the named zaratan folder.
