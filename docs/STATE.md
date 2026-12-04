@@ -2,6 +2,26 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-03 (web lit-scouts, judge, A24 addendum 4 and A37 to A39; owner's session)
+
+* Recorded before any test row: published ablations on the public ETTh1 test split favour instance normalisation for
+  PatchTST/42 (Nie et al., arXiv 2211.14730, Table 11, https://arxiv.org/abs/2211.14730), the opposite of this project's
+  validation direction; the report carries it without numbers in the RQ3C caption (94dcf0c2) and the E8 section.
+  Literature context only, not a prediction of the A23 or RQ3C test readings.
+* Two web-enabled lit-scout agents (docs/web_research_RQ2_2026-12-03.md, 32 sources; docs/web_research_RQ3_2026-12-03.md,
+  35 sources) and an independent judge chose the next steps. No new GPU run: a rolling-origin re-validation would put the
+  four ETTh1 cells on a new period (forbidden before the test by docs/verdicts/RQ3C.md), a same-device table_best run would
+  reopen RQ3C's registration after its validation values were seen, and an ILI factorial rests on an unreliable benchmark.
+  Any factorial between PatchTST/42's neighbour and table_best, even on E1 lookups, is the forbidden split in disguise.
+* Registered before any code or value (9bb611f2): A24 addendum 4 (E5 readability), A37 (E8 within each instance_norm
+  half), A38 (split-half stability of the ETTh1 table), A39 (seed-level selection optimism). Two developer agents are
+  writing the code in their own worktrees with synthetic tests; the real runs follow the merges.
+* Report wording from the judge, every citation in a lit-scout record: E5 caption (interval scope, range-restriction
+  context with the count computed, top-2 regret not read as skill until its baseline exists, the Gao scope sentence,
+  "post hoc margin" on the E4-era qwen_prompted rows); E8 (normalisation named, lookback and recipe scope computed from
+  the ledger, global and dataset-dependent importance, the published-direction paragraph); A36 (block-length clause).
+  Critic passes on the changed captions follow the runs.
+
 ## 2026-12-03 (RQ3C recorded; owner's session)
 
 * Correction (critic docs/verdicts/RQ3C.md item 1): the entry below says the A100 job was cancelled at 17:10 ET; Slurm

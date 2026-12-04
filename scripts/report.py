@@ -234,6 +234,11 @@ def cap_rates(rows: list[dict], dataset: str, horizon: int, seeds_used: int) -> 
 def anova_section(rows: list[dict]) -> list[str]:
     """E8: two-way ANOVA sum-of-squares shares of each table (scripts/anova.py); wording per docs/verdicts/E8.md."""
     files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json")) if not p.name.endswith("_blockboot.json")]
+    lens: dict[str, set] = defaultdict(set)
+    for r in rows:
+        if r["item"] == "E1":
+            lens[r["dataset"]].add(int(r["input_len"]))
+    lookbacks = " and ".join(f"{'/'.join(str(x) for x in sorted(v))} on {d}" for d, v in sorted(lens.items())) + " (input_len in the ledger)"
     files = [a for a in files if a]
     if not files:
         return []
@@ -243,10 +248,11 @@ def anova_section(rows: list[dict]) -> list[str]:
              "stride, depth, width, feed-forward ratio), the training-setting factor (heads, dropout, instance_norm) and "
              "their interaction; with one seed per config the interaction column is interaction plus seed noise and the "
              "two cannot be separated. The instance_norm column is that field's main-effect share (variance of its two "
-             "marginal means over the total) and the direction of the lower mean. 'Runs at the cap' are E1 runs whose "
+             "marginal means over the total) and the direction of the lower mean. Instance normalisation on is RevIN without "
+             "affine parameters; off is global z-scoring with training-split statistics. 'Runs at the cap' are E1 runs whose "
              "best epoch is the table's 30-epoch cap, over the runs E8 used (one seed per config where seeds = 1), all runs and by instance_norm. Scope: the A10 grid (widths 16 and "
              "32, channel-independent only; width and channel handling are fixed by the parameter cap), one horizon per "
-             "table, validation MSE of the selection split; a window-block interval over validation windows for ETTh1 raw only "
+             f"table, lookback {lookbacks}, one training recipe, validation MSE of the selection split; a window-block interval over validation windows for ETTh1 raw only "
              "(A36, below; one seed, block count stated there), no seed interval, no test implication. Verifier re-score: "
              "results/verify/E8/. ETTh1 uses one seed per config (seed 2021, the first row appended; the 200 extra "
              "top-100 rows are unused). Raw is the selection metric's scale; the log rows are shown beside it.", "",
@@ -280,7 +286,8 @@ def anova_section(rows: list[dict]) -> list[str]:
                       f"training setting {b['point']['training_setting']:.3f} [{iv['training_setting']['low']:.3f}, "
                       f"{iv['training_setting']['high']:.3f}]; interaction plus noise {b['point']['interaction_plus_noise']:.3f} "
                       f"[{iv['interaction_plus_noise']['low']:.3f}, {iv['interaction_plus_noise']['high']:.3f}]. The interval covers "
-                      f"window-sampling variation only, at {n_blocks}-block granularity, and is coarse; it does not cover seed noise "
+                      f"window-sampling variation only, at {n_blocks}-block granularity, and is coarse (block-bootstrap accuracy depends "
+                      "on block length; Nordman and Lahiri 2014, arXiv 1403.3275); it does not cover seed noise "
                       "(one seed), the best-epoch selection made on these same windows, or the 30-epoch cap confound shown in the "
                       "table; descriptive, no comparison, no test implication"
                       + ("; verifier re-score in results/verify/E8/" if verified else "; pending verifier re-score")
@@ -291,6 +298,15 @@ def anova_section(rows: list[dict]) -> list[str]:
                   "outcomes (a) to (c), speaks to test, and none of them licenses 'the architecture contributes'. The five "
                   "architecture fields are not crossed under the A10 cap, so their per-field shares are not an orthogonal split "
                   "of the architecture share; the three setting fields are fully crossed."]
+    lines += ["", "All RQ3 statements hold at these lookbacks under one recipe; lookback and recipe can change rankings "
+                  "(Abdelmalak et al. 2025, arXiv 2502.09683; Brigato et al. 2025, arXiv 2502.14045). E8's shares are global "
+                  "over the A10 grid at one horizon per table; importance among the best configurations can differ from global "
+                  "importance (Watanabe et al. 2023, arXiv 2304.10255; Biedenkapp et al. 2018, CAVE, "
+                  "https://ml.informatik.uni-freiburg.de/wp-content/uploads/papers/18-LION12-CAVE.pdf), and importance depends "
+                  "on the dataset (van Rijn and Hutter 2018, arXiv 1710.04725); with two datasets no general statement is made.",
+              "", "Published ablations on the public ETTh1 test split favour instance normalisation for PatchTST/42 (Nie et al., "
+                  "arXiv 2211.14730, Table 11); the RevIN-off result here is validation-only, and the registered A23 and RQ3C "
+                  "readings test it once on this project's test split."]
     return lines
 
 
@@ -389,6 +405,16 @@ def e5_section() -> list[str]:
     if not files:
         return []
     ks = ", ".join(str(len(e["methods"])) for e in files)
+    etth1_plain = [v["summary"]["tau_true"]["plain"]["diff"] for e in files if e["dataset"] == "ETTh1"
+                   for v in e["methods"].values()]
+    plain_note = (f"On ETTh1 the plain differences are negative for {sum(d < 0 for d in etth1_plain)} of {len(etth1_plain)} "
+                  "arms. This is consistent with range restriction: a predictor's rank correlation falls on any set narrowed "
+                  "toward good configs (Zela et al. 2020, arXiv 2008.09777; Abdelfattah et al. 2021, arXiv 2101.08134; Ying et "
+                  "al. 2019, arXiv 1902.09635; Klein and Hutter 2019, arXiv 1905.04970), and the matched comparison holds the "
+                  "quality band and the instance-norm mix fixed. ") if etth1_plain else ""
+    readability = sorted((ROOT / "results" / "e5").glob("*_readability*.json"))
+    regret_clause = ("is read against the expected regret of a random pair from the same set (A24 addendum 4)." if readability
+                     else "until a random-pair baseline is shown, is not read as skill.")
     halves = [(v["summary"]["tau_true"]["matched"]["high"] - v["summary"]["tau_true"]["matched"]["low"]) / 2
               for e in files for v in e["methods"].values() if v["summary"]["runs"] == 10]
     ten = (f"The 10-run arms' matched half-widths are {min(halves):.3f} to {max(halves):.3f}, so a 10-run arm can "
@@ -399,7 +425,11 @@ def e5_section() -> list[str]:
              "specified), each with its t interval over runs at level 1 - 0.05/k. 'Non-inferiority shown' is yes when "
              "the matched interval's lower end is above the registered -0.05 margin; 'no' means not shown at that "
              "margin, it is not a finding of inferiority. " + ten + "Runs are search seeds; a method's proposals overlap "
-             f"across runs. {len(files)} files, {len(files)} Bonferroni families (k = {ks}); no correction across files; "
+             "across runs. The t intervals are conditional on the one fitted referee and the recorded table values; they do "
+             "not include variance from the referee's 300-config training draw or from the labels' seed noise (Bouthillier "
+             "et al. 2021, arXiv 2103.03098, https://arxiv.org/abs/2103.03098). A t interval rather than a bootstrap follows "
+             "Colas et al. (2019, arXiv 1904.06979, https://ar5iv.labs.arxiv.org/html/1904.06979) at these run counts. "
+             f"{len(files)} files, {len(files)} Bonferroni families (k = {ks}); no correction across files; "
              "the E4 arms' rows are shown as recorded on 27 Nov and are not re-read (A24 addendum 2). The 0.05 margin "
              "was set on 24 Nov after prompted Qwen's E4-era intervals were seen (A24 addendum); the GRPO arms of E4 "
              "and E4b were scored after it; qwen_prompted_v2 is the same untrained model with new decoding, so its "
@@ -412,11 +442,17 @@ def e5_section() -> list[str]:
              "tau against the seed-2021 value except for the three-seed top 100. The "
              "matched test asks whether the proposals' quality band and instance-norm mix explain the referee's "
              "accuracy on them, not whether the referee ranks the proposals as well as random configs; read the plain "
-             "column for the latter. An interval above zero is not a superiority finding (A24 registers "
+             "column for the latter. " + plain_note + "An interval above zero is not a superiority finding (A24 registers "
              "non-inferiority only). Top-2 regret (A24's secondary metric): the best true value among the referee's top two "
              "picks minus the best in the set, in pooled seed SD units, on the proposals and as the difference against the "
-             "matched sets with its interval; descriptive. The referee was not used inside the league (GRPO's reward is the "
-             "full table lookup; only E3's referee replay arm used it), so E5 audits a component of a design that was not run. "
+             "matched sets with its interval; descriptive. Tau over a whole set and the quality of the top picks can diverge "
+             "on sets narrowed toward good configs (Zela et al. 2020, arXiv 2008.09777; Ning et al. 2020, arXiv 2008.03064), "
+             "so top-2 regret is shown beside tau; it has no test and " + regret_clause + " The referee was not used inside "
+             "the league (GRPO's reward is the full table lookup; only E3's referee replay arm used it), so E5 audits a "
+             "component of a design that was not run. E5 scores proposals from architects trained on table lookups, not "
+             "against the referee; a policy optimized against a learned scorer moves toward configs the scorer over-rates "
+             "(Gao et al. 2022, arXiv 2210.10760, https://ar5iv.labs.arxiv.org/html/2210.10760), so E5 is a necessary check "
+             "for a referee-scored design, not evidence that one would work. "
              + e5_duplicates_note(files), "",
              "| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
              "non-inferiority shown | top-2 regret (seed SD): proposals, diff vs matched [interval] |", "|---|---|---|---|---|---|---|---|"]
@@ -427,7 +463,8 @@ def e5_section() -> list[str]:
         for method, v in sorted(e["methods"].items()):
             s = v["summary"]
             m, q, t2 = s["tau_true"]["matched"], s["tau_true"]["plain"], s["top2_regret_sd"]
-            lines.append(f"| {setting} | {method} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
+            label = method + (" (post hoc margin)" if method == "qwen_prompted" and not tag else "")
+            lines.append(f"| {setting} | {label} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
                          f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | "
                          f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} | "
                          f"{t2['proposals']:.2f}, {t2['matched']['diff']:+.2f} [{t2['matched']['low']:+.2f}, {t2['matched']['high']:+.2f}] |")
