@@ -163,3 +163,22 @@ Everything in the first review's list stands, plus:
 - Any sentence that uses the published direction to predict RQ3C's test outcome.
 
 Applied after this re-review: the dated Phase 0 note in docs/PLAN.md; the two caption sentences in rq3c_section; the identical-set clause in the E5 and A24 addendum 3 captions now states both facts (distinct adapters, and the t interval counts that set twice, once per search seed), sent to that critic for re-review.
+
+## Final re-review at 94dcf0c2 (verbatim)
+
+Verdict: ACCEPT
+
+I checked commit 94dcf0c2 read-only; both remaining items are in place and nothing else is outstanding.
+
+1. **Phase 0 timing note.** docs/PLAN.md now has "Amendment A35, addendum 4, note", dated before any test row, with my text verbatim. The 5% rule can only be registered in or before the commit of prereg/final_v2.json. If it is not, the "more_than_5pct_lower" and "claimed" fields of results/final/test_final_v2_ratio.json are never quoted.
+2. **Caption sentences.** scripts/report.py rq3c_section carries both sentences verbatim after the DLinear sentence: the RevIN-without-affine against global z-scoring definition, and the published opposite direction on the public ETTh1 test split (Nie et al., arXiv 2211.14730, Table 11, with the URL). No published number appears. docs/REPORT_DRAFT.md matches.
+3. **Other checks.** All 11 lines of docs/rq3c.sha256 still match. My re-review is appended verbatim to docs/verdicts/RQ3C.md.
+4. **E5 and A24 addendum 3 caption (out of scope for RQ3C).** It now states both facts, the distinct adapters and that the t interval counts the identical set twice. Whether that is enough is for that item's critic.
+
+**Before the test (owner):**
+- Commit prereg/final_v2.json, built with `build_prereg_spec.py --id final_v2 --items E6,RQ3C --winner-arm table_best`, then `prereg.py`.
+- In the same commit, add the dated amendment withdrawing final_v1.
+- Register Phase 0's 5% rule in or before that commit, or leave its primary claims unquoted.
+- After the commit, check that report.py's test heading names final_v2.
+
+The allowed and never-write wording from both earlier reviews stands.

@@ -23,6 +23,12 @@ Updated by every loop iteration. Newest first.
   prereg/final_v2.json with the dated amendment withdrawing final_v1 (scripts/build_prereg_spec.py --id final_v2
   --items E6,RQ3C --winner-arm table_best, then scripts/prereg.py), and register Phase 0's 5% rule or leave its
   primary claims unquoted.
+* RQ3C critic: REVISE twice, then ACCEPT on 94dcf0c2 (docs/verdicts/RQ3C.md). Added at its request: the dated Phase 0
+  timing note (A35 addendum 4, note) and two caption sentences (the normalisation named precisely; the published
+  opposite direction on the public ETTh1 test split, Nie et al. arXiv 2211.14730 Table 11, no numbers). Owner's steps
+  before the test: commit prereg/final_v2.json (build_prereg_spec.py --id final_v2 --items E6,RQ3C --winner-arm
+  table_best, then prereg.py) with the dated amendment withdrawing final_v1; register Phase 0's 5% rule in or before
+  that commit or leave its primary claims unquoted.
 * zaratan_job.json records dirty_worktree_not_shipped true for the MIG submit (17:08:13 ET). zrun stores only that a
   tracked file was modified, not which; the only uncommitted tracked change seen in this checkout between 17:04 and
   18:40 ET was the docs/ISSUES.md row of unknown authorship (later carried into 52072ad7). zrun ships committed HEAD
