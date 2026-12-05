@@ -150,6 +150,11 @@ def test_report_renders_one_table_and_the_registered_sentence(tmp_path) -> None:
     assert "final" not in withheld
     (tmp_path / "verify" / "E6").mkdir(parents=True)
     (tmp_path / "verify" / "E6" / "optimism_verified").write_text("PASS\n")
+    only_verifier = "\n".join(report.selection_optimism_section(path, tmp_path / "verify"))
+    assert "At its selection horizon" not in only_verifier and "critic's ACCEPT" in only_verifier
+    assert "A39 registers no interval on it" in only_verifier and "epochs 1 to 30 column only" in only_verifier
+    (tmp_path / "verify" / "RQ23").mkdir(parents=True)
+    (tmp_path / "verify" / "RQ23" / "critic_accept").write_text("ACCEPT\n")
     text = "\n".join(report.selection_optimism_section(path, tmp_path / "verify"))
     w = out["settings"]["ETTh1_T336"]["arms"]["table_best"]["best_in_epochs_1_30"]
     c = out["settings"]["ETTh1_T336"]["arms"]

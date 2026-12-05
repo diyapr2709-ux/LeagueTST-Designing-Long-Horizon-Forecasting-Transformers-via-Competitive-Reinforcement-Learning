@@ -82,7 +82,7 @@ E6_CAPTION = [
     "Selection: table_best was chosen on these validation windows, and at every horizon of both datasets the windows "
     "lie in the same validation period, so its values here carry that selection. At its selection horizon its seeds "
     "2021 to 2023 are the seeds it was chosen on, rerun with the same recipe, so their first 30 epochs repeat the E1 "
-    "selection runs up to the GPU card. The seed-level part is measured by A39 (table below, once it exists); the "
+    "selection runs up to the GPU card. The seed-level part is measured by A39 (A39 table below); the "
     "window-level part is not measured. On ETTh1 a model without RevIN (DLinear) has had lower validation and higher "
     "test MSE than PatchTST/42 (PLAN A7). On ILI, table_best's seeds 2026 to 2030 were added under A23 after seeds "
     "2021 to 2025 had been read, and E6's ILI validation values are not cited as evidence (A23): every ILI horizon's "
@@ -153,14 +153,16 @@ def selection_optimism_section(path: Path | None = None, verify_dir: Path | None
     lines = ["", f"A39, seed-level selection optimism at the selection horizons (scripts/selection_optimism.py; "
                  f"results/optimism/selection_seeds.json). Value: each E6 run's best validation MSE in epochs 1 to {epochs} "
                  f"(the A23 column; selection used a {epochs}-epoch cap), with the best-epoch value (best over the 100 epochs) beside "
-                 f"it. Per arm, the mean over seeds {fresh_label} minus the mean over seeds {sel_label}, with a Welch {level} "
+                 f"it as a reference; the registered value, interval and sentences use the epochs 1 to {epochs} column only. "
+                 f"Per arm, the mean over seeds {fresh_label} minus the mean over seeds {sel_label}, with a Welch {level} "
                  "interval (Welch-Satterthwaite df); patchtst42 and the twin are controls for any seed-block effect. Stated "
                  "with A39 before any value: E6's PatchTST/42 ETTh1 runs are split between A10 and A10G (A35 addendum 1; GPUs "
                  "per arm below), so its control mixes a small device term; the window-level part of selection optimism "
                  "(table_best was chosen on these same windows) is not measured; other horizons are not read. Descriptive, "
                  "validation only; " + verified_note(verify_dir / "E6" / "optimism_verified", "results/verify/E6/") + ".", "",
              f"| dataset | T | arm | GPUs | best in epochs 1-{epochs}: seeds {sel_label} | seeds {fresh_label} | difference "
-             f"[Welch {level}] | best-epoch: seeds {sel_label} | seeds {fresh_label} | difference [Welch {level}] |",
+             f"[Welch {level}] | best-epoch (reference, A39 registers no interval on it): seeds {sel_label} | "
+             f"seeds {fresh_label} | difference |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     references, sentences = [], []
     for _, setting in sorted(o["settings"].items()):
@@ -173,7 +175,7 @@ def selection_optimism_section(path: Path | None = None, verify_dir: Path | None
             lines.append(f"| {setting['dataset']} | {setting['horizon']} | {arm} | "
                          + ", ".join(f"{g} x{c}" for g, c in sorted(gpus.items())) + " | "
                          f"{b['selection_mean']:.4f} | {b['fresh_mean']:.4f} | {ci(b)} | "
-                         f"{f['selection_mean']:.4f} | {f['fresh_mean']:.4f} | {ci(f)} |")
+                         f"{f['selection_mean']:.4f} | {f['fresh_mean']:.4f} | {f['diff']:+.4f} |")
         selected = next(arm for arm, e in arms.items() if e["selected"])
         ref = arms[selected]["e1_reference"]
         values = ", ".join(f"{v:.4f}" if v is not None else "n/a" for v in ref["values"].values())
@@ -189,10 +191,9 @@ def selection_optimism_section(path: Path | None = None, verify_dir: Path | None
                          "Seed-level only.")
     lines += ["", f"table_best's E1 table values (best_val_mse) at seeds {', '.join(map(str, sel))}, for reference: "
                   + "; ".join(references) + "."]
-    # E6 critic re-review, new item 1(b): no answer sentence before the verifier's marker exists.
-    if not (verify_dir / "E6" / "optimism_verified").exists():
-        return lines + ["", "Sentences withheld until the verifier's re-score (results/verify/E6/optimism_verified) and "
-                            "A39's critic pass."]
+    # E6 critic re-review, new item 1(b), and RQ23 critic item 2: the verifier's marker and the critic's ACCEPT both first.
+    if not sentences_released(verify_dir, verify_dir / "E6" / "optimism_verified"):
+        return lines + ["", withheld_note("results/verify/E6/optimism_verified")]
     return lines + [""] + sentences
 
 
@@ -419,6 +420,30 @@ def verified_note(marker: Path, where: str) -> str:
     return f"verifier re-score in {where}" if marker.exists() else "pending verifier re-score"
 
 
+CRITIC_MARKER = Path("RQ23") / "critic_accept"
+"""Written by the owner only after a verdict ending "Verdict: ACCEPT" is appended to docs/verdicts/RQ23_sections.md."""
+
+
+def sentences_released(verify_dir: Path, marker: Path) -> bool:
+    """Registered answer sentences of A24 addendum 4 and A37 to A39 print only after the verifier and the critic."""
+    return marker.exists() and (verify_dir / CRITIC_MARKER).exists()
+
+
+def withheld_note(marker_path: str) -> str:
+    """What prints in place of the registered sentences until both markers exist (RQ23 critic, item 2)."""
+    return (f"Sentences withheld until the verifier's re-score ({marker_path}) and the critic's ACCEPT "
+            f"(results/verify/{CRITIC_MARKER.as_posix()}) both exist.")
+
+
+def whole_table_in_share(folder: Path, dataset: str, horizon) -> float | None:
+    """The instance_norm main-effect share of the whole table in E8's raw-scale file, or None when it cannot be read."""
+    try:
+        whole = load(folder / f"{dataset}_T{horizon}.json")
+        return float(whole["main_effects"]["instance_norm"]["share"]) if whole else None
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def anova_halves_lines(rows: list[dict], folder: Path | None = None, verify_dir: Path | None = None) -> list[str]:
     """A37: E8 within each instance_norm half (results/anova/<setting>_in_<off|on>.json), raw scale, under E8."""
     folder = folder or ROOT / "results" / "anova"
@@ -430,8 +455,19 @@ def anova_halves_lines(rows: list[dict], folder: Path | None = None, verify_dir:
         return []
     fmt = lambda v: f"{v:.3f}" if v is not None else "n/a"
     lowest = lambda means: min(means, key=means.get)
-    lines = ["", "A37, E8 within each instance_norm half (scripts/anova.py --instance-norm; results/anova/<setting>_in_off.json "
-             "and _in_on.json): the rows E8 used, split by instance_norm, raw scale, the same computation; each half is the "
+    excluded = []
+    for dataset, horizon in sorted({(a["dataset"], int(a["horizon"])) for a in halves}):
+        x = whole_table_in_share(folder, dataset, horizon)
+        excluded.append(f"{100 * x:.1f}% of the whole {dataset} T={horizon} table's sum of squares in E8" if x is not None
+                        else f"the {dataset} T={horizon} table's instance_norm share in E8")
+    # RQ23 critic item 4: within-half shares have another denominator than E8's whole-table shares.
+    denominator = ("shares are of each half's own total sum of squares, which excludes the instance_norm main effect ("
+                   + "; ".join(excluded) + ") and every interaction with instance_norm, so a within-half share is not "
+                   "comparable with E8's whole-table share for the same factor and the two are not read against each other; ")
+    lines = ["", "### A37 (descriptive, under E8)", "",
+             "A37, E8 within each instance_norm half (scripts/anova.py --instance-norm; results/anova/<setting>_in_off.json "
+             "and _in_on.json): the rows E8 used, split by instance_norm, raw scale, the same computation; " + denominator
+             + "each half is the "
              "table's architectures by the 16 settings of heads and dropout, and the halves are design levels, not selected "
              "on values. The interaction column is interaction plus seed noise where seeds = 1 (ETTh1); with several seeds "
              "(ILI) seed noise is separate. A field's main-effect share is the variance of its marginal means over the half's "
@@ -468,6 +504,8 @@ def anova_halves_lines(rows: list[dict], folder: Path | None = None, verify_dir:
                          f"share is {fmt(share['architecture'])} and the field with the largest main-effect share is {top} "
                          f"(lowest marginal mean at {lowest(varied[top]['means'])}); per-field architecture shares are not an "
                          "orthogonal split.")
+    if not sentences_released(verify_dir, verify_dir / "E8" / "halves_verified"):
+        return lines + effects + ["", withheld_note("results/verify/E8/halves_verified")]
     return lines + effects + [""] + sentences
 
 
@@ -479,16 +517,19 @@ def split_half_lines(path: Path | None = None, verify_dir: Path | None = None) -
     verify_dir = verify_dir or ROOT / "results" / "verify"
     o, off, on = s["overall"], s["within_instance_norm"]["off"], s["within_instance_norm"]["on"]
     n, h = s["windows"], s["h"]
-    lines = ["", f"A38, split halves of the validation period (scripts/split_half.py; results/temporal/{s['dataset']}_T"
+    sentence = (f"Between two halves of the {s['dataset']} validation period that share no hour, the table's per-config means "
+                f"have Spearman {o['spearman']:.3f} overall and {off['spearman']:.3f} and {on['spearman']:.3f} within the "
+                "RevIN-off and RevIN-on halves (one seed, validation).")
+    lines = ["", "### A38 (descriptive, under E8)", "",
+             f"A38, split halves of the validation period (scripts/split_half.py; results/temporal/{s['dataset']}_T"
                  f"{s['horizon']}_splithalf.json): the {o['configs']} seed-{s['seed']} per-window files of E1 {s['dataset']} "
                  f"T={s['horizon']}, each checked against the ledger's digest and recorded mean (largest gap "
                  f"{s['worst_mean_gap']:.1e}); {n} windows in time order, h = floor((N - (L + T)) / 2) = floor(({n} - "
                  f"{s['gap']}) / 2) = {h}; first half windows {s['first_half'][0]} to {s['first_half'][1]}, second half windows "
                  f"{s['second_half'][0]} to {s['second_half'][1]}, so the halves share no input or target hour; per config, the "
-                 "mean over each half.", "",
-             f"Between two halves of the {s['dataset']} validation period that share no hour, the table's per-config means "
-             f"have Spearman {o['spearman']:.3f} overall and {off['spearman']:.3f} and {on['spearman']:.3f} within the "
-             "RevIN-off and RevIN-on halves (one seed, validation).", "",
+                 "mean over each half. Ranks are 1 plus the number of configs with a strictly lower half-mean; an exact tie "
+                 "at a half's best would refuse the output, and none occurred. The overall Spearman includes the separation "
+                 "between the two instance_norm groups; the within-half values do not.", "",
              "| configs | Spearman between half-means | rank in the second half of the first half's best | "
              "rank in the first half of the second half's best |", "|---|---|---|---|"]
     for label, part in ((f"all ({o['configs']})", o), (f"RevIN-off ({off['configs']})", off),
@@ -499,7 +540,9 @@ def split_half_lines(path: Path | None = None, verify_dir: Path | None = None) -
                   "windows, so the halves are not independent of that choice; not a prediction of test values and not the A7 "
                   "rank check; ILI is not covered (no E1 ILI per-window files in this checkout); "
                   + verified_note(verify_dir / "E8" / "splithalf_verified", "results/verify/E8/") + "."]
-    return lines
+    if not sentences_released(verify_dir, verify_dir / "E8" / "splithalf_verified"):
+        return lines + ["", withheld_note("results/verify/E8/splithalf_verified")]
+    return lines + ["", sentence]
 
 
 def revin_section(rows: list[dict]) -> list[str]:
@@ -608,7 +651,8 @@ def e5_section() -> list[str]:
                   "quality band and the instance-norm mix fixed. ") if etth1_plain else ""
     # A refused file has no R value, so only a file that reproduced E5 switches the caption.
     readability = [r for r in readable.values() if r["reproduced"]]
-    regret_clause = ("is read against the expected regret of a random pair from the same set (A24 addendum 4)." if readability
+    regret_clause = ("is read only against the expected regret of a random pair from the same set, with the sign conventions "
+                     "in the next paragraph (A24 addendum 4)." if readability
                      else "until a random-pair baseline is shown, is not read as skill.")
     halves = [(v["summary"]["tau_true"]["matched"]["high"] - v["summary"]["tau_true"]["matched"]["low"]) / 2
               for e in files for v in e["methods"].values() if v["summary"]["runs"] == 10]
@@ -731,7 +775,11 @@ def random_pair_caption(readable: dict[tuple, dict], files: list[dict]) -> str:
             "exactly sum over i = 1 to n-1 of (n - i)(v(i) - v(1)) / (C(n,2) s), with v(1) to v(n) the set's true table "
             "values in ascending order (E5's regret target) and s the E5 file's seed SD. The cell gives R on the proposals, "
             "the referee's top-2 regret minus R on the proposals, and that difference on the proposals minus its mean over "
-            "the same 200 matched and 200 plain draws; means over search seeds, t intervals over search seeds at the E5 "
+            "the same 200 matched and 200 plain draws; a negative 'top-2 minus R' means the referee's two top picks have "
+            "lower regret than a pair drawn uniformly from the same set, the weakest baseline; the distance of those picks "
+            "from the set's best is the top-2 regret itself, printed in the previous column; a positive 'vs matched' or "
+            "'vs plain' value means that advantage over a random pair is smaller on the proposals than on the comparison "
+            "sets. No reading beyond these differences is made. Means over search seeds, t intervals over search seeds at the E5 "
             "file's level 1 - 0.05/k, identical sets counted once per search seed as above. "
             + etth1_plain_sentence(files) + " Stated with the addendum before any value: " + E5_ETTH1_CAVEAT
             + " Descriptive: no margin, no flag; no E5 row, flag, margin or family changes. " + readability_status(readable))
@@ -753,6 +801,66 @@ def random_pair_cell(r: dict | None, method: str) -> str:
             f"{x['proposals_high']:+.2f}]; {iv(x['matched'])}; {iv(x['plain'])}")
 
 
+SEED_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+
+
+def e1_seed_counts(dataset: str, horizon: int) -> tuple[int, int, int] | None:
+    """(modal seeds per config, configs at that count, configs) of the E1 table in the ledger, or None without rows."""
+    path = ROOT / "results" / "ledger.jsonl"
+    if not path.exists():
+        return None
+    seeds: dict[str, set] = defaultdict(set)
+    for r in read_rows(path):
+        if r.get("item") == "E1" and r.get("dataset") == dataset and int(r.get("horizon", -1)) == int(horizon):
+            seeds[r["config_id"]].add(r.get("seed"))
+    if not seeds:
+        return None
+    counts = defaultdict(int)
+    for s in seeds.values():
+        counts[len(s)] += 1
+    modal = max(counts, key=lambda k: (counts[k], -k))
+    return modal, counts[modal], len(seeds)
+
+
+def separation_clause(spread: list[dict]) -> str:
+    """The lit-scout's definition clause about the registered threshold s, as the RQ23 critic allowed it, from the ledger."""
+    parts, ts = [], []
+    for r in spread:
+        c = e1_seed_counts(r["dataset"], int(r["horizon"]))
+        if c is None:
+            return ""
+        modal, at_modal, total = c
+        f = math.sqrt(2 / modal)
+        word = SEED_WORDS.get(modal, str(modal))
+        where = (f"one seed for {at_modal} of {total} pool configs" if modal == 1
+                 else f"{word}-seed means" + ("" if at_modal == total else f" for {at_modal} of {total} configs"))
+        parts.append(f"{f:.2f} s on {r['dataset']} ({where})")
+        ts.append(f"{1 / f:.2f}")
+    if not parts:
+        return ""
+    return ("The threshold s is one seed SD of a single label; the SD of the difference between two labels is about "
+            + " and ".join(parts) + ", so 'separated' means at least " + " and ".join(ts) + " difference-SDs apart"
+            + (" respectively" if len(ts) > 1 else "") + "; the registered threshold is kept and no pair is re-labelled. ")
+
+
+def spread_duplicates_clause(files: list[dict], spread: list[dict]) -> str:
+    """The registered identical-set clause for the rows of the spread table (RQ23 critic item 3), from the E5 files."""
+    settings = {(r["dataset"], int(r["horizon"])) for r in spread}
+    notes = []
+    for e in files:
+        if e.get("tag") != "e4b" or (e["dataset"], int(e["horizon"])) not in settings:
+            continue
+        for method, v in sorted(e["methods"].items()):
+            key = lambda r: (r["n"], round(r["proposals"]["tau_true"], 12), round(r["proposals"]["tau_final"], 12),
+                             round(r["proposals"]["top2_regret_sd"], 12))
+            for seeds in duplicate_sets(v["runs"], key):
+                notes.append(f"{e['dataset']} {method} search seeds {seeds} proposed one identical set, so its row's t "
+                             "intervals count that set twice")
+    if not notes:
+        return ""
+    return "Identical proposal sets are counted once per search seed: " + "; ".join(notes) + ", as in the E5 caption. "
+
+
 def e5_spread_lines(readable: dict[tuple, dict], files: list[dict]) -> list[str]:
     """A24 addendum 4 (2) and (3): one table under E5 for the E4b files that reproduced."""
     spread = [readable[k] for k in sorted(readable) if k[2] == "e4b" and readable[k]["reproduced"]]
@@ -769,9 +877,11 @@ def e5_spread_lines(readable: dict[tuple, dict], files: list[dict]) -> list[str]
              "the same replayed sets as the column above). Per set: the SD of the true values (ddof 1); the near-tie share, "
              "the share of pairs whose true values differ by less than s; the separated-pair tau, Kendall tau of the "
              "referee's prediction against the true values over the pairs that differ by at least s, as (concordant - "
-             "discordant) / pairs, a pair the prediction ties counting as neither. Proposals are means over search seeds, "
+             "discordant) / pairs, a pair the prediction ties counting as neither. " + separation_clause(spread)
+             + "Proposals are means over search seeds, "
              "matched and plain the means over the same 200 draws; differences are proposals minus each, with t intervals "
-             "over search seeds at the E5 file's level. Last column, ILI only and exploratory: Kendall tau-b (as E5) of the "
+             "over search seeds at the E5 file's level. " + spread_duplicates_clause(files, spread)
+             + "Last column, ILI only and exploratory: Kendall tau-b (as E5) of the "
              "referee's prediction against the mean of seeds 2022 and 2023, on E5's same draws (matched on the three-seed "
              "mean, not re-drawn), with E5's proposals-minus-matched tau against the three-seed mean beside it; the 0.05 "
              "margin does not apply to it. " + seen + etth1_plain_sentence(files) + " Stated with the addendum before any "

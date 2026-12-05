@@ -134,6 +134,12 @@ def test_report_renders_the_split(tmp_path) -> None:
     result = {"dataset": "ETTh1", "horizon": 336, "seed": 2021, "worst_mean_gap": 3e-8, "git_hash": "0" * 40,
               **sh.split_half(matrix, ids, norm_on)}
     path.write_text(json.dumps(result))
+    withheld = "\n".join(report.split_half_lines(path, tmp_path / "verify"))
+    assert "Between two halves" not in withheld and "results/verify/RQ23/critic_accept" in withheld
+    assert "strictly lower half-mean" in withheld and "separation between the two instance_norm groups" in withheld
+    for marker in ("E8/splithalf_verified", "RQ23/critic_accept"):
+        (tmp_path / "verify" / marker).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "verify" / marker).write_text("PASS\n")
     text = "\n".join(report.split_half_lines(path, tmp_path / "verify"))
     o, w = result["overall"], result["within_instance_norm"]
     assert (f"Between two halves of the ETTh1 validation period that share no hour, the table's per-config means have "
@@ -142,6 +148,7 @@ def test_report_renders_the_split(tmp_path) -> None:
     assert f"h = floor((N - (L + T)) / 2) = floor((700 - 672) / 2) = {result['h']}" in text
     assert (f"| RevIN-on (6) | {w['on']['spearman']:.3f} | {w['on']['best_in_first']['rank_in_second']} of 6 | "
             f"{w['on']['best_in_second']['rank_in_first']} of 6 |") in text
-    assert "not independent of that choice" in text and "not the A7 rank check" in text and "pending verifier" in text
+    assert "not independent of that choice" in text and "not the A7 rank check" in text
+    assert "pending verifier" in withheld and "verifier re-score in results/verify/E8/" in text
     for word in ("stable", "generalis", "robust", "confirmed", "consistently", "significant", "table_best", "PatchTST", "RQ3C"):
         assert word not in text

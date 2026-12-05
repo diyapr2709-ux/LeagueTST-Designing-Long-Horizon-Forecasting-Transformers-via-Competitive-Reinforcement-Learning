@@ -412,7 +412,9 @@ def test_report_renders_the_column_and_the_table_under_e5(synthetic_root: Path, 
     assert "Refused and left out: ETTh1_T336_readability.json, replaying results/e5/ETTh1_T336.json (3 problems" in text
     assert ("Runs of methods E5's file does not list were skipped before they touch the generator (ILI e4: 2 runs of "
             "late_method)") in text
-    assert "is read against the expected regret of a random pair from the same set (A24 addendum 4)." in text
+    assert ("is read only against the expected regret of a random pair from the same set, with the sign conventions in "
+            "the next paragraph (A24 addendum 4).") in text
+    assert "a negative 'top-2 minus R' means" in text and "No reading beyond these differences is made." in text
     assert "Verifier re-score pending." in text
     readable = report.e5_readability_files(root / "results" / "e5")
     added = " ".join([report.random_pair_caption(readable, files)] + report.e5_spread_lines(readable, files)).lower()
@@ -440,4 +442,4 @@ def test_caption_and_verifier_line_follow_reproduced_files_and_the_pass_marker(s
         path.write_text(json.dumps(data))
     text = "\n".join(report.e5_section())
     assert "until a random-pair baseline is shown, is not read as skill." in text
-    assert "is read against the expected regret of a random pair from the same set" not in text
+    assert "is read only against the expected regret of a random pair from the same set" not in text

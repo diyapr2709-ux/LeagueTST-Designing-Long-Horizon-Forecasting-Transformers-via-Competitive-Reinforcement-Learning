@@ -50,6 +50,19 @@ Updated by every loop iteration. Newest first.
   registration before the owner's test run; the housekeeping items are listed for the owner.
 * zrun fix (~/leaguetst_zaratan/zrun, verify_log.md): a cancelled array range no longer counts as pending worst case;
   LeagueTST committed SU is 897.66, left 3102.34.
+* Critic on the four new report sections (docs/verdicts/RQ23_sections.md, verbatim): first REVISE (five blocking caption
+  and gating items), all applied in scripts/report.py with tests; re-review ACCEPT of the working tree on ed8a219b. The
+  registered sentences of A37, A38 and A39 print only when the verifier marker and results/verify/RQ23/critic_accept both
+  exist; the owner writes that marker after committing the accepted state, then regenerates the draft and commits both.
+  The near-tie definition clause (difference-SD factors from the ledger's E1 seed counts) is in the spread caption, as
+  the critic allowed it. Optional wording "(best in epochs 1 to 30)" in the A39 sentence not taken, to keep the accepted
+  text exact.
+* External pipeline: verifier PASS WITH FIXES (results/verify/external_pipeline/), fixes committed on its branch
+  (9475bffb). Pilot task folders built on the Mac for pems08_long, jena_roof_weekly_short and electricity_daily_short
+  (content-check maxima well under the 0.98 refusal line, no missing cells; train and validation rows only), copied to
+  Zaratan read-only and checked by sha256; spec results/external/specs/XT_PILOT_s2021.json planned on the branch (3 MIG
+  tasks, 74 configs each, worst case 57.8 SU against the 75 SU cap); zrun dry run passed. Submission follows the spec
+  commit.
 * Critic on the fourth-attempt plan (docs/verdicts/RQ1_attempt4_plan.md, verbatim): REVISE, 14 must-fix items before
   registration; plan verifier's report at results/verify/RQ1_plan/. Owner decisions, 5 Dec, in reply: RQ1 keeps "with
   a league" (a league-trained arm with 5 policies is added beside the plain GRPO arm, against the critic's cost advice);

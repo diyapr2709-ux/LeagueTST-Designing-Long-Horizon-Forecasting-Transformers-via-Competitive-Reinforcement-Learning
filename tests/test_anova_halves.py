@@ -256,6 +256,13 @@ def test_report_renders_the_halves(tmp_path) -> None:
     for flag, half in halves.items():
         (folder / anova.output_name("X", 1, False, flag)).write_text(anova.render(half))
     (folder / anova.output_name("X", 1)).write_text("not json")  # the whole-table file is not read here
+    withheld = "\n".join(report.anova_halves_lines(rows, folder, tmp_path / "verify"))
+    assert "Within the RevIN-off half" not in withheld and "results/verify/RQ23/critic_accept" in withheld
+    assert "excludes the instance_norm main effect" in withheld and "not read against each other" in withheld
+    assert "pending verifier re-score" in withheld
+    for marker in ("E8/halves_verified", "RQ23/critic_accept"):
+        (tmp_path / "verify" / marker).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "verify" / marker).write_text("PASS\n")
     text = "\n".join(report.anova_halves_lines(rows, folder, tmp_path / "verify"))
     off = halves[False]
     varied = {f: e for f, e in off["main_effects"].items() if len(e["means"]) > 1}
@@ -270,9 +277,9 @@ def test_report_renders_the_halves(tmp_path) -> None:
     heads = off["main_effects"]["n_heads"]
     assert f"| {heads['share']:.3f} ({min(heads['means'], key=heads['means'].get)}) |" in text
     assert "| one level (False) |" in text and "| one level (True) |" in text
-    assert "not an orthogonal split of the architecture share" in text and "pending verifier re-score" in text
+    assert "not an orthogonal split of the architecture share" in text and "verifier re-score in results/verify/E8/" in text
     assert "interaction (+ seed noise where seeds = 1)" in text
     assert not any(word in text for word in FORBIDDEN)
-    (tmp_path / "verify" / "E8").mkdir(parents=True)
+    (tmp_path / "verify" / "E8").mkdir(parents=True, exist_ok=True)
     (tmp_path / "verify" / "E8" / "halves_verified").write_text("")
     assert "verifier re-score in results/verify/E8/" in "\n".join(report.anova_halves_lines(rows, folder, tmp_path / "verify"))
