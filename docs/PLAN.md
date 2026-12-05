@@ -747,3 +747,29 @@ No GPU run: the judge found none with a strong case (reasons in STATE). No code 
 * May not write: any fraction of the table_best-vs-PatchTST/42 gap attributed to, or left after, optimism; "the
   remaining gap is real" or any test implication; "significant"; any reading at other horizons.
 
+
+## Owner decisions for the fourth RQ1 attempt (5 Dec 2026, before any registration, code value or run)
+
+Recorded in reply to the critic's REVISE verdict on the plan (docs/verdicts/RQ1_attempt4_plan.md) and the plan
+verifier's report (results/verify/RQ1_plan/). These are decisions, not registrations; the attempt's registration
+(arms, endpoint, fixed test sequence, gates, costs) follows as a dated amendment once the code is verified.
+
+* RQ1's wording stays as written in CLAUDE.md ("with a league"): attempt 4 adds a league-trained arm, 5 policies,
+  beside the plain GRPO arm, each a separate registered arm in the same fixed sequence. The critic advised dropping
+  the words instead, for cost; the owner chose the arm.
+* Base model: Qwen3-8B is the main arm (Qwen2.5-7B-Instruct fallback); no smaller base replaces it to save compute.
+* Venue: UMIACS Nexus (partition tron, account nexus, QoS default, at most 4 GPUs per user) is approved for the
+  8B training. Zaratan msai635-class runs MIG picks and external tables only; never H100, never the 8B.
+* External tables (Tier C): the cost pilot (3 datasets, 74 configs, 1 seed, MIG, at most 75 SU) runs once its
+  pipeline is verified and committed; if it passes its pre-written checks, the full external-table set follows on MIG.
+  Train and validation rows only leave the Mac; the dataset split into training and held-out groups is committed
+  before any table is built.
+* RQ3 external study: scoring checkpoints on a later segment of each external dataset is allowed, registered before
+  any external value is read; RL training never sees those blocks; ETTh2 and ETTm2 are excluded from every claim.
+* Claude API, $200 overall, phase caps: pilot 35, teacher set 90, comparator family 45, Fable 5.2 at most 45 funded
+  only from unspent teacher money (anonymised, descriptive reference; never a teacher; never in RQ1's sequence),
+  reserve at least 25. Teacher candidates: Haiku 5.5, Sonnet 5.5, Opus 5.5, gated by a paired interval against TPE on
+  anonymised training-side tables.
+* Standing goal (owner, 5 Dec): RQ1 improves on five fronts at once, more data, stronger models, more RL signal,
+  improved policies, every LLM caveat addressed by a run, control or guard where one exists and disclosed where none
+  can. A null remains a valid result.
