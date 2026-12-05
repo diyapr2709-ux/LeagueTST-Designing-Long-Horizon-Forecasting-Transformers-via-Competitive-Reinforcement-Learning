@@ -411,40 +411,38 @@ Published ablations on the public ETTh1 test split favour instance normalisation
 
 Mean on minus off: +0.0585 at the cap (19 of 20 pairs with off lower), +0.0615 at 100 epochs (19 of 20 with off lower). RevIN-on best epochs at 100: median 53, 10 of 20 beyond the cap; RevIN-off: median 66, 16 of 20 beyond. The on-minus-off gap did not shrink when both twins trained to 100 epochs.
 
-## E6: final training, validation MSE by arm (test split not opened)
+## E6: final training, validation MSE by arm (validation only, descriptive; test split not opened)
 
-Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best value in epochs 1 to 30 (A23), means over seeds. RQ3C arms (A35) were trained outside Modal and carry their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run. RQ3C's RevIN-off arm is not compared with table_best before the test (A35 addendum 1, outcomes (a) and (b)).
+Validation only (the selection split), descriptive: mean and SD over seeds, no interval and no statistic. Arms: PatchTST/42 and table_best (the E1 table's best config by multi-seed mean at the selection setting, ETTh1 T=336 and ILI T=24) on both datasets, and table_best's RevIN-on twin on ETTh1 (A23); seeds 2021 to 2030, 100 epochs, patience 100, the dataset's audited recipe. Best-epoch: the lowest validation MSE in the 100 epochs, whose checkpoint is kept; the epoch is chosen on these same windows. Epoch 30: the value at epoch 30 and the best value in epochs 1 to 30 without early stopping (A23; selection used a 30-epoch cap and patience 10). GPU: runs per card, from the ledger; E6's comparisons are cross-device inside Modal on both datasets (on ETTh1, table_best and its twin on A10G only, PatchTST/42 on A10 and A10G; no run was on the L4 the plan named, K5).
 
-| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |
-|---|---|---|---|---|---|---|---|
-| ETTh1 | 96 | patchtst42 | 10 | 0.6761 | 0.0024 | 0.6776 | 0.6774 |
-| ETTh1 | 96 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.6761 | 0.0024 | 0.6775 | 0.6774 |
-| ETTh1 | 96 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.6820 | 0.0058 | 0.6852 | 0.6836 |
-| ETTh1 | 96 | table_best | 10 | 0.6828 | 0.0028 | 0.6866 | 0.6862 |
-| ETTh1 | 96 | table_best_revin_on | 10 | 0.6826 | 0.0026 | 0.6842 | 0.6839 |
-| ETTh1 | 192 | patchtst42 | 10 | 0.9218 | 0.0022 | 0.9224 | 0.9222 |
-| ETTh1 | 192 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.9217 | 0.0023 | 0.9224 | 0.9222 |
-| ETTh1 | 192 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 0.9093 | 0.0137 | 0.9148 | 0.9095 |
-| ETTh1 | 192 | table_best | 10 | 0.8958 | 0.0059 | 0.8995 | 0.8987 |
-| ETTh1 | 192 | table_best_revin_on | 10 | 0.9248 | 0.0019 | 0.9257 | 0.9256 |
-| ETTh1 | 336 | patchtst42 | 10 | 1.1651 | 0.0050 | 1.1734 | 1.1651 |
-| ETTh1 | 336 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.1652 | 0.0051 | 1.1736 | 1.1652 |
-| ETTh1 | 336 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.0834 | 0.0107 | 1.1017 | 1.0834 |
-| ETTh1 | 336 | table_best | 10 | 1.0747 | 0.0089 | 1.0794 | 1.0753 |
-| ETTh1 | 336 | table_best_revin_on | 10 | 1.1629 | 0.0034 | 1.1637 | 1.1630 |
-| ETTh1 | 720 | patchtst42 | 10 | 1.4425 | 0.0099 | 1.4814 | 1.4425 |
-| ETTh1 | 720 | patchtst42_bridge (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.4425 | 0.0096 | 1.4817 | 1.4425 |
-| ETTh1 | 720 | patchtst42_revin_off (RQ3C, NVIDIA A100-SXM4-40GB MIG 1g.5gb) | 10 | 1.2118 | 0.0062 | 1.2267 | 1.2118 |
-| ETTh1 | 720 | table_best | 10 | 1.2044 | 0.0097 | 1.2095 | 1.2051 |
-| ETTh1 | 720 | table_best_revin_on | 10 | 1.4317 | 0.0059 | 1.4436 | 1.4317 |
-| ILI | 24 | patchtst42 | 10 | 0.2190 | 0.0164 | 0.2961 | 0.2190 |
-| ILI | 24 | table_best | 10 | 0.2115 | 0.0111 | 0.2367 | 0.2129 |
-| ILI | 36 | patchtst42 | 10 | 0.2136 | 0.0133 | 0.2810 | 0.2136 |
-| ILI | 36 | table_best | 10 | 0.1901 | 0.0038 | 0.2133 | 0.1919 |
-| ILI | 48 | patchtst42 | 10 | 0.2127 | 0.0098 | 0.2902 | 0.2127 |
-| ILI | 48 | table_best | 10 | 0.1861 | 0.0080 | 0.2087 | 0.1882 |
-| ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 | 0.2861 | 0.2274 |
-| ILI | 60 | table_best | 10 | 0.2080 | 0.0069 | 0.2377 | 0.2083 |
+Selection: table_best was chosen on these validation windows, and at every horizon of both datasets the windows lie in the same validation period, so its values here carry that selection. At its selection horizon its seeds 2021 to 2023 are the seeds it was chosen on, rerun with the same recipe, so their first 30 epochs repeat the E1 selection runs up to the GPU card. The seed-level part is measured by A39 (table below, once it exists); the window-level part is not measured. On ETTh1 a model without RevIN (DLinear) has had lower validation and higher test MSE than PatchTST/42 (PLAN A7). On ILI, table_best's seeds 2026 to 2030 were added under A23 after seeds 2021 to 2025 had been read, and E6's ILI validation values are not cited as evidence (A23): every ILI horizon's validation windows lie in the weeks on which table_best was selected.
+
+What this table cannot show: whether table_best beats PatchTST/42. That is E6's registered primary, read once on the test split: per dataset, a seed-level permutation test on the four-horizon mean of exact test MSE, Holm over the two datasets (A8, A23, A31); the twin against table_best is a one-sided secondary (A23 item 2). No arm was chosen by a search method (no LeagueTST-winner arm, credit arena 23 Nov item 4; A7's random-search-winner arm was not run), so E6 bears on no RQ1 question. The three ETTh1 arms are not a factorial design (the twin is a copy of the selected config; PatchTST/42's shape is outside the table's grid), and no normalisation or shape effect is formed from them, alone or with RQ3C's arms. RQ3C's arms (A35) are reported in their own section and are not set beside table_best before the test (A35 addendum 1, outcomes (a) and (b)).
+
+| dataset | T | arm | seeds | best-epoch val MSE, mean | SD | at epoch 30 | best in epochs 1-30 | GPU (runs) | validation windows |
+|---|---|---|---|---|---|---|---|---|---|
+| ETTh1 | 96 | patchtst42 | 10 | 0.6761 | 0.0024 | 0.6776 | 0.6774 | 5 on NVIDIA A10, 5 on NVIDIA A10G | 2785 |
+| ETTh1 | 96 | table_best | 10 | 0.6828 | 0.0028 | 0.6866 | 0.6862 | 10 on NVIDIA A10G | 2785 |
+| ETTh1 | 96 | table_best_revin_on | 10 | 0.6826 | 0.0026 | 0.6842 | 0.6839 | 10 on NVIDIA A10G | 2785 |
+| ETTh1 | 192 | patchtst42 | 10 | 0.9218 | 0.0022 | 0.9224 | 0.9222 | 7 on NVIDIA A10, 3 on NVIDIA A10G | 2689 |
+| ETTh1 | 192 | table_best | 10 | 0.8958 | 0.0059 | 0.8995 | 0.8987 | 10 on NVIDIA A10G | 2689 |
+| ETTh1 | 192 | table_best_revin_on | 10 | 0.9248 | 0.0019 | 0.9257 | 0.9256 | 10 on NVIDIA A10G | 2689 |
+| ETTh1 | 336 | patchtst42 | 10 | 1.1651 | 0.0050 | 1.1734 | 1.1651 | 7 on NVIDIA A10, 3 on NVIDIA A10G | 2545 |
+| ETTh1 | 336 | table_best | 10 | 1.0747 | 0.0089 | 1.0794 | 1.0753 | 10 on NVIDIA A10G | 2545 |
+| ETTh1 | 336 | table_best_revin_on | 10 | 1.1629 | 0.0034 | 1.1637 | 1.1630 | 10 on NVIDIA A10G | 2545 |
+| ETTh1 | 720 | patchtst42 | 10 | 1.4425 | 0.0099 | 1.4814 | 1.4425 | 6 on NVIDIA A10, 4 on NVIDIA A10G | 2161 |
+| ETTh1 | 720 | table_best | 10 | 1.2044 | 0.0097 | 1.2095 | 1.2051 | 10 on NVIDIA A10G | 2161 |
+| ETTh1 | 720 | table_best_revin_on | 10 | 1.4317 | 0.0059 | 1.4436 | 1.4317 | 10 on NVIDIA A10G | 2161 |
+| ILI | 24 | patchtst42 | 10 | 0.2190 | 0.0164 | 0.2961 | 0.2190 | 5 on NVIDIA A10, 5 on NVIDIA A10G | 74 |
+| ILI | 24 | table_best | 10 | 0.2115 | 0.0111 | 0.2367 | 0.2129 | 3 on NVIDIA A10, 7 on NVIDIA A10G | 74 |
+| ILI | 36 | patchtst42 | 10 | 0.2136 | 0.0133 | 0.2810 | 0.2136 | 5 on NVIDIA A10, 5 on NVIDIA A10G | 62 |
+| ILI | 36 | table_best | 10 | 0.1901 | 0.0038 | 0.2133 | 0.1919 | 3 on NVIDIA A10, 7 on NVIDIA A10G | 62 |
+| ILI | 48 | patchtst42 | 10 | 0.2127 | 0.0098 | 0.2902 | 0.2127 | 5 on NVIDIA A10, 5 on NVIDIA A10G | 50 |
+| ILI | 48 | table_best | 10 | 0.1861 | 0.0080 | 0.2087 | 0.1882 | 3 on NVIDIA A10, 7 on NVIDIA A10G | 50 |
+| ILI | 60 | patchtst42 | 10 | 0.2273 | 0.0121 | 0.2861 | 0.2274 | 5 on NVIDIA A10, 5 on NVIDIA A10G | 38 |
+| ILI | 60 | table_best | 10 | 0.2080 | 0.0069 | 0.2377 | 0.2083 | 2 on NVIDIA A10, 8 on NVIDIA A10G | 38 |
+
+Verifier re-score: results/verify/E6/ (PASS).
 
 ## RQ3C (A35): PatchTST/42 with instance norm off, validation only, before the test
 

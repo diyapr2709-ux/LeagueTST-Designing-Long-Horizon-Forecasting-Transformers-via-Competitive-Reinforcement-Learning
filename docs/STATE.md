@@ -2,6 +2,59 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-05, later (code verifier for A24 addendum 4 and A37 to A39, rethink, web lit-scouts, Zaratan state; owner's session)
+
+* The session that wrote the entry below stopped at 01:06 ET when VS Code restarted; its unfinished pieces (table
+  pipeline builder, rethink agent, full test run) were restarted from their original briefs in a new session.
+* Independent code verifier for the four registrations (results/verify/RQ23_code/verify_rq23_code.md, verbatim; its own
+  re-implementation on synthetic fixtures, no real-data value computed): A38 PASS, A39 PASS, A24 addendum 4 PASS WITH
+  FIXES, A37 PASS WITH FIXES. Its three blocking fixes are applied: (1) report.py's E5 caption switches to the random-pair
+  clause only when a readability file reproduced E5, not when every file was refused; (2) the readability verifier line
+  keys on results/verify/E5_readability/readability_verified, not on README.md; (3) A37's half outputs record the table
+  item and the checked git hash (whole-table output unchanged byte for byte). A test covers (1) and (2), and the A37 main
+  test covers (3). Its non-blocking notes (A37 and A38 sentences shown before their verifier marker, A38 tie rule, A39's
+  Welch interval on the best-epoch value, A39's exact-zero variance guard) go to the critic. Before the single A37 run,
+  run once on the committed files: LEAGUETST_REAL_FILES=1 .venv/bin/python -m pytest tests/test_anova_halves.py -k committed.
+* Full suite before these fixes: 620 passed, 8 skipped. The four affected test files after them: 60 passed, 4 skipped
+  (the real-file A37 tests). docs/REPORT_DRAFT.md regenerates unchanged.
+* Web lit-scouts, every source opened this session: docs/web_research_RQ1_2026-12-05.md (RQ1 plan against learned and
+  LLM optimizers, GRPO variants, contamination, evaluation standards) and docs/web_research_RQ23_2026-12-05.md (external
+  tables for RQ2 and RQ3). An independent rethink of the RQ1 to RQ3 plan was written outside the repo, since its figures
+  are planning estimates (rule 5). Their recommendations are not adopted yet; they go to the critic and the owner.
+* Zaratan, checked live on 5 Dec: msml612-class has no SU left; msai635-class is shared by the class; zrun still
+  reserves 640 SU for RQ3C jobs 24405580 and 24405708, which Slurm cancelled on 3 Dec before they started; group storage
+  zt-msai635 cannot hold Qwen3-8B weights. Owner decision (5 Dec): run the external-table cost pilot on Zaratan (capped at
+  75 SU) once its code is verified and committed, then the full external-table set if the pilot passes its pre-written
+  checks; the 8B arm does not run on Zaratan. No job submitted yet.
+* Cleanup at the owner's request: old local scratch folders and nine clean agent worktrees (every commit on a branch)
+  removed; earlier drafts of the A24 addendum 4 and A37 to A39 code archived outside the repo first.
+
+## 2026-12-05 (E6 critic, A24 addendum 4 and A37 to A39 code, RQ1 fourth-attempt preparation; owner's session)
+
+* E6's first critic review (docs/verdicts/E6.md, verbatim): REVISE, five blocking items, all in the E6 section of
+  scripts/report.py and applied: the E6 table lists E6 arms only (RQ3C's arms stay in their own section, never beside
+  table_best); heading and column say validation only and best-epoch; GPU runs per card and validation windows per
+  row, computed from the ledger; the critic's caption verbatim (selection on these windows, ILI not evidence under
+  A23, cross-device, what E6 cannot show); the verifier line appears once results/verify/E6/ exists. Dated note added
+  under PLAN's E6 item (critic item 8).
+* E6 verifier (results/verify/E6/, verdict.txt first): FAIL at f8dba46f on one disclosure defect (D1: A7's
+  random-search-winner arm absent with no record that it was dropped), closed by the uncommitted PLAN note and the
+  regenerated caption; PASS on the working tree (provenance clean, every report cell and every checkpoint re-scored
+  independently on validation windows within 1e-6). Critic re-review requested.
+* Correction (E6 verifier point 5): the 23 Nov K5 line saying every job runs on A10G does not hold for E6, whose runs
+  are split between A10 and A10G per the ledger (now printed per row in the E6 table). The original line is left as
+  written.
+* Code for A24 addendum 4 (scripts/e5_readability.py), A37 (scripts/anova.py --instance-norm), A38
+  (scripts/split_half.py) and A39 (scripts/selection_optimism.py), with synthetic-fixture tests, written by a
+  developer agent in its own worktree and integrated here; report.py gains their sections, empty until the files
+  exist. No analysis run yet: each runs once after the owner's commit, so its records stamp a clean hash.
+* RQ1 fourth attempt, preparation only (no registration, no run): owner's direction to train the architect on many
+  tables with ETTh1 and ILI fully held out, stronger GRPO and larger Qwen bases, and Claude models. Public datasets
+  fetched outside the repo to ~/leaguetst_external/ under a test-leak firewall (ETTh1, ETTm1 and every influenza and
+  COVID series denied; ETTh2 and ETTm2 cut before 2017-10-24 and ablation-only); its README records the rules. Scout
+  reports and the RL design are in the session scratchpad; a table-building pipeline is being written in a worktree.
+  Claude API budget: $200 overall (owner, 5 Dec). Nothing is registered or run until the owner approves the SU.
+
 ## 2026-12-03 (web lit-scouts, judge, A24 addendum 4 and A37 to A39; owner's session)
 
 * Recorded before any test row: published ablations on the public ETTh1 test split favour instance normalisation for

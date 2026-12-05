@@ -62,27 +62,18 @@ def bootstrap(matrix: np.ndarray, a_idx: np.ndarray, s_idx: np.ndarray, norm_on:
     return out
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--dataset", default="ETTh1")
-    parser.add_argument("--horizon", type=int, default=336)
-    parser.add_argument("--seed", type=int, default=2021, help="the table seed E8 used")
-    parser.add_argument("--resamples", type=int, default=4000)
-    parser.add_argument("--rng-seed", type=int, default=0)
-    args = parser.parse_args()
-    setting = f"{args.dataset}_T{args.horizon}"
-    rows = [r for r in read_rows(ROOT / "results" / "ledger.jsonl") if r["item"] == "E1" and r["dataset"] == args.dataset
-            and int(r["horizon"]) == args.horizon and int(r["seed"]) == args.seed]
-    if not rows:
-        raise SystemExit(f"no E1 rows for {setting} seed {args.seed}")
-    space = Space({r["config_id"]: [r["best_val_mse"]] for r in rows})
-    archs = sorted({space.architecture(r["config_id"]) for r in rows})
-    settings = sorted({tuple(space.choices[r["config_id"]][f] for f in SETTING) for r in rows}, key=str)
-    a_index, s_index = {a: i for i, a in enumerate(archs)}, {s: i for i, s in enumerate(settings)}
-    a_idx = np.array([a_index[space.architecture(r["config_id"])] for r in rows])
-    s_idx = np.array([s_index[tuple(space.choices[r["config_id"]][f] for f in SETTING)] for r in rows])
-    norm_on = np.array([bool(space.choices[r["config_id"]]["instance_norm"]) for r in rows])
-    folder = ROOT / "results" / "runs" / "E1" / f"{setting}_s{args.seed}" / "perwindow"
+def e1_rows(dataset: str, horizon: int, seed: int) -> list[dict]:
+    """The E1 ledger rows of one setting at one seed, in ledger order."""
+    return [r for r in read_rows(ROOT / "results" / "ledger.jsonl") if r["item"] == "E1" and r["dataset"] == dataset
+            and int(r["horizon"]) == horizon and int(r["seed"]) == seed]
+
+
+def load_perwindow(rows: list[dict], folder: Path) -> tuple[np.ndarray, float]:
+    """Per-window errors of each row (one matrix row per ledger row), checked against the ledger.
+
+    Each file must exist and match the row's perwindow_sha256, and every file's mean must equal the row's recorded
+    best_val_mse within 1e-4; otherwise the script refuses. Returns the matrix and the largest mean gap.
+    """
     columns, worst_mean_gap = [], 0.0
     for r in rows:
         path = folder / f"{r['config_id']}.npy"
@@ -95,7 +86,34 @@ def main() -> int:
         columns.append(values)
     if worst_mean_gap > 1e-4:
         raise SystemExit(f"a per-window mean differs from the recorded best_val_mse by {worst_mean_gap:.2e}")
-    matrix = np.stack(columns)
+    return np.stack(columns), worst_mean_gap
+
+
+def perwindow_folder(dataset: str, horizon: int, seed: int) -> Path:
+    """Where A1 saved one E1 table's per-window validation errors."""
+    return ROOT / "results" / "runs" / "E1" / f"{dataset}_T{horizon}_s{seed}" / "perwindow"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", default="ETTh1")
+    parser.add_argument("--horizon", type=int, default=336)
+    parser.add_argument("--seed", type=int, default=2021, help="the table seed E8 used")
+    parser.add_argument("--resamples", type=int, default=4000)
+    parser.add_argument("--rng-seed", type=int, default=0)
+    args = parser.parse_args()
+    setting = f"{args.dataset}_T{args.horizon}"
+    rows = e1_rows(args.dataset, args.horizon, args.seed)
+    if not rows:
+        raise SystemExit(f"no E1 rows for {setting} seed {args.seed}")
+    space = Space({r["config_id"]: [r["best_val_mse"]] for r in rows})
+    archs = sorted({space.architecture(r["config_id"]) for r in rows})
+    settings = sorted({tuple(space.choices[r["config_id"]][f] for f in SETTING) for r in rows}, key=str)
+    a_index, s_index = {a: i for i, a in enumerate(archs)}, {s: i for i, s in enumerate(settings)}
+    a_idx = np.array([a_index[space.architecture(r["config_id"])] for r in rows])
+    s_idx = np.array([s_index[tuple(space.choices[r["config_id"]][f] for f in SETTING)] for r in rows])
+    norm_on = np.array([bool(space.choices[r["config_id"]]["instance_norm"]) for r in rows])
+    matrix, worst_mean_gap = load_perwindow(rows, perwindow_folder(args.dataset, args.horizon, args.seed))
     point = shares(matrix.mean(axis=1), a_idx, s_idx, norm_on)
     recorded = json.loads((ROOT / "results" / "anova" / f"{setting}.json").read_text())
     expected = {"architecture": recorded["share"]["architecture"], "training_setting": recorded["share"]["training_setting"],

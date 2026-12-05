@@ -66,29 +66,62 @@ def seed_section(rows: list[dict]) -> list[str]:
     return lines
 
 
-ARM_ITEMS = ("E6", "RQ3C")  # E6: the Modal arms; RQ3C: the A35 control arms trained on the cluster (labelled by GPU)
+E6_VERIFY = ROOT / "results" / "verify" / "E6"
+
+# Caption of the E6 table, verbatim from the E6 critic (docs/verdicts/E6.md, fix 4).
+E6_CAPTION = [
+    "Validation only (the selection split), descriptive: mean and SD over seeds, no interval and no statistic. Arms: "
+    "PatchTST/42 and table_best (the E1 table's best config by multi-seed mean at the selection setting, ETTh1 T=336 "
+    "and ILI T=24) on both datasets, and table_best's RevIN-on twin on ETTh1 (A23); seeds 2021 to 2030, 100 epochs, "
+    "patience 100, the dataset's audited recipe. Best-epoch: the lowest validation MSE in the 100 epochs, whose "
+    "checkpoint is kept; the epoch is chosen on these same windows. Epoch 30: the value at epoch 30 and the best value "
+    "in epochs 1 to 30 without early stopping (A23; selection used a 30-epoch cap and patience 10). GPU: runs per card, "
+    "from the ledger; E6's comparisons are cross-device inside Modal on both datasets (on ETTh1, table_best and its "
+    "twin on A10G only, PatchTST/42 on A10 and A10G; no run was on the L4 the plan named, K5).",
+    "",
+    "Selection: table_best was chosen on these validation windows, and at every horizon of both datasets the windows "
+    "lie in the same validation period, so its values here carry that selection. At its selection horizon its seeds "
+    "2021 to 2023 are the seeds it was chosen on, rerun with the same recipe, so their first 30 epochs repeat the E1 "
+    "selection runs up to the GPU card. The seed-level part is measured by A39 (table below, once it exists); the "
+    "window-level part is not measured. On ETTh1 a model without RevIN (DLinear) has had lower validation and higher "
+    "test MSE than PatchTST/42 (PLAN A7). On ILI, table_best's seeds 2026 to 2030 were added under A23 after seeds "
+    "2021 to 2025 had been read, and E6's ILI validation values are not cited as evidence (A23): every ILI horizon's "
+    "validation windows lie in the weeks on which table_best was selected.",
+    "",
+    "What this table cannot show: whether table_best beats PatchTST/42. That is E6's registered primary, read once on "
+    "the test split: per dataset, a seed-level permutation test on the four-horizon mean of exact test MSE, Holm over "
+    "the two datasets (A8, A23, A31); the twin against table_best is a one-sided secondary (A23 item 2). No arm was "
+    "chosen by a search method (no LeagueTST-winner arm, credit arena 23 Nov item 4; A7's random-search-winner arm was "
+    "not run), so E6 bears on no RQ1 question. The three ETTh1 arms are not a factorial design (the twin is a copy of "
+    "the selected config; PatchTST/42's shape is outside the table's grid), and no normalisation or shape effect is "
+    "formed from them, alone or with RQ3C's arms. RQ3C's arms (A35) are reported in their own section and are not set "
+    "beside table_best before the test (A35 addendum 1, outcomes (a) and (b)).",
+]
 
 
-def arms_section(rows: list[dict]) -> list[str]:
+def arms_section(rows: list[dict], verify_dir: Path | None = None) -> list[str]:
+    """E6 arms only; RQ3C's arms are reported in rq3c_section and never set beside table_best (docs/verdicts/E6.md)."""
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for row in rows:
-        if row["item"] in ARM_ITEMS:
-            groups[(row["dataset"], int(row["horizon"]), row["config_id"], row["item"])].append(row)
+        if row["item"] == "E6":
+            groups[(row["dataset"], int(row["horizon"]), row["config_id"])].append(row)
     if not groups:
         return []
-    # A23: every E6 arm reports its epoch-30 validation MSE beside its final value, because selection used
+    # A23: every E6 arm reports its epoch-30 validation MSE beside its best-epoch value, because selection used
     # 30 epochs (patience 10) and E6 trains 100. Both readings of "epoch-30" are given: the value at epoch 30
     # and the best value in epochs 1 to 30.
-    lines = ["", "## E6: final training, validation MSE by arm (test split not opened)", "",
-             "Final: best validation MSE over the E6 run (100 epochs). Epoch 30: the value at epoch 30, and the best "
-             "value in epochs 1 to 30 (A23), means over seeds. RQ3C arms (A35) were trained outside Modal and carry "
-             "their item and GPU; compare them with PatchTST/42 only through patchtst42_bridge, the same-device re-run. "
-             "RQ3C's RevIN-off arm is not compared with table_best before the test (A35 addendum 1, outcomes (a) and (b)).", "",
-             "| dataset | T | arm | seeds | final val MSE mean | SD | at epoch 30 | best in epochs 1-30 |",
-             "|---|---|---|---|---|---|---|---|"]
-    for (dataset, horizon, arm, item), group in sorted(groups.items()):
-        gpus = sorted({r.get("gpu") or r.get("device") or "unknown" for r in group})
-        label = arm if item == "E6" else f"{arm} ({item}, {', '.join(gpus)})"
+    lines = ["", "## E6: final training, validation MSE by arm (validation only, descriptive; test split not opened)", ""]
+    lines += E6_CAPTION
+    lines += ["", "| dataset | T | arm | seeds | best-epoch val MSE, mean | SD | at epoch 30 | best in epochs 1-30 | "
+                  "GPU (runs) | validation windows |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
+    for (dataset, horizon, arm), group in sorted(groups.items()):
+        cards: dict[str, int] = defaultdict(int)
+        for r in group:
+            cards[r.get("gpu") or r.get("device") or "unknown"] += 1
+        gpu = ", ".join(f"{n} on {g}" for g, n in sorted(cards.items()))
+        windows = sorted({int(r["val"]["n_samples"]) for r in group if (r.get("val") or {}).get("n_samples") is not None})
+        win = ", ".join(str(w) for w in windows) if windows else "n/a"
         values = [r["best_val_mse"] for r in group]
         sd = stdev(values) if len(values) > 1 else 0.0
         curves = [r.get("val_curve") or [] for r in group]
@@ -96,8 +129,71 @@ def arms_section(rows: list[dict]) -> list[str]:
         best30 = [min(c[:30]) for c in curves if c]
         cell30 = f"{mean(at30):.4f}" if len(at30) == len(group) else "n/a"
         cellb30 = f"{mean(best30):.4f}" if len(best30) == len(group) else "n/a"
-        lines.append(f"| {dataset} | {horizon} | {label} | {len(values)} | {mean(values):.4f} | {sd:.4f} | {cell30} | {cellb30} |")
+        lines.append(f"| {dataset} | {horizon} | {arm} | {len(values)} | {mean(values):.4f} | {sd:.4f} | {cell30} | "
+                     f"{cellb30} | {gpu} | {win} |")
+    # E6 critic re-review, new item 2: the line keys on the verifier's PASS marker, not on the folder.
+    verify_dir = E6_VERIFY if verify_dir is None else verify_dir
+    if (verify_dir / "table_verified").exists():
+        lines += ["", "Verifier re-score: results/verify/E6/ (PASS)."]
+    else:
+        lines += ["", "Verifier re-score: pending (results/verify/E6/verdict.txt)."]
     return lines
+
+
+def selection_optimism_section(path: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A39: table_best's seed-level selection optimism at its selection horizons (results/optimism/), under E6."""
+    o = load(path or ROOT / "results" / "optimism" / "selection_seeds.json")
+    if not o:
+        return []
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    sel, fresh, epochs = o["selection_seeds"], o["fresh_seeds"], o["epochs"]
+    sel_label, fresh_label = f"{sel[0]} to {sel[-1]}", f"{fresh[0]} to {fresh[-1]}"
+    level = f"{100 * o['level']:.0f}%"
+    ci = lambda w: f"{w['diff']:+.4f} [{w['low']:+.4f}, {w['high']:+.4f}]"
+    lines = ["", f"A39, seed-level selection optimism at the selection horizons (scripts/selection_optimism.py; "
+                 f"results/optimism/selection_seeds.json). Value: each E6 run's best validation MSE in epochs 1 to {epochs} "
+                 f"(the A23 column; selection used a {epochs}-epoch cap), with the best-epoch value (best over the 100 epochs) beside "
+                 f"it. Per arm, the mean over seeds {fresh_label} minus the mean over seeds {sel_label}, with a Welch {level} "
+                 "interval (Welch-Satterthwaite df); patchtst42 and the twin are controls for any seed-block effect. Stated "
+                 "with A39 before any value: E6's PatchTST/42 ETTh1 runs are split between A10 and A10G (A35 addendum 1; GPUs "
+                 "per arm below), so its control mixes a small device term; the window-level part of selection optimism "
+                 "(table_best was chosen on these same windows) is not measured; other horizons are not read. Descriptive, "
+                 "validation only; " + verified_note(verify_dir / "E6" / "optimism_verified", "results/verify/E6/") + ".", "",
+             f"| dataset | T | arm | GPUs | best in epochs 1-{epochs}: seeds {sel_label} | seeds {fresh_label} | difference "
+             f"[Welch {level}] | best-epoch: seeds {sel_label} | seeds {fresh_label} | difference [Welch {level}] |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
+    references, sentences = [], []
+    for _, setting in sorted(o["settings"].items()):
+        arms = setting["arms"]
+        for arm, e in arms.items():
+            gpus: dict[str, int] = defaultdict(int)
+            for run in e["seeds"].values():
+                gpus[run["gpu"]] += 1
+            b, f = e["best_in_epochs_1_30"], e["final"]
+            lines.append(f"| {setting['dataset']} | {setting['horizon']} | {arm} | "
+                         + ", ".join(f"{g} x{c}" for g, c in sorted(gpus.items())) + " | "
+                         f"{b['selection_mean']:.4f} | {b['fresh_mean']:.4f} | {ci(b)} | "
+                         f"{f['selection_mean']:.4f} | {f['fresh_mean']:.4f} | {ci(f)} |")
+        selected = next(arm for arm, e in arms.items() if e["selected"])
+        ref = arms[selected]["e1_reference"]
+        values = ", ".join(f"{v:.4f}" if v is not None else "n/a" for v in ref["values"].values())
+        references.append(f"{setting['dataset']} T={setting['horizon']} ({ref['config_id']}): {values}"
+                          + (f" (mean {ref['mean']:.4f})" if ref["mean"] is not None else ""))
+        w = arms[selected]["best_in_epochs_1_30"]
+        controls = [(arm, e["best_in_epochs_1_30"]["diff"]) for arm, e in arms.items() if not e["selected"]]
+        moved = " and ".join(f"{d:+.4f} ({arm})" for arm, d in controls)
+        sentences.append(f"At its selection horizon ({setting['dataset']} T={setting['horizon']}), {selected}'s validation "
+                         f"value on seeds {fresh_label} was {abs(w['diff']):.4f} (Welch {level} interval of the difference "
+                         f"[{w['low']:+.4f}, {w['high']:+.4f}]) {'above' if w['diff'] >= 0 else 'below'} its value on its "
+                         f"three selection seeds; the unselected arm{'s' if len(controls) > 1 else ''} moved {moved}. "
+                         "Seed-level only.")
+    lines += ["", f"table_best's E1 table values (best_val_mse) at seeds {', '.join(map(str, sel))}, for reference: "
+                  + "; ".join(references) + "."]
+    # E6 critic re-review, new item 1(b): no answer sentence before the verifier's marker exists.
+    if not (verify_dir / "E6" / "optimism_verified").exists():
+        return lines + ["", "Sentences withheld until the verifier's re-score (results/verify/E6/optimism_verified) and "
+                            "A39's critic pass."]
+    return lines + [""] + sentences
 
 
 def rq3c_section(rows: list[dict]) -> list[str]:
@@ -233,7 +329,7 @@ def cap_rates(rows: list[dict], dataset: str, horizon: int, seeds_used: int) -> 
 
 def anova_section(rows: list[dict]) -> list[str]:
     """E8: two-way ANOVA sum-of-squares shares of each table (scripts/anova.py); wording per docs/verdicts/E8.md."""
-    files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json")) if not p.name.endswith("_blockboot.json")]
+    files = [load(p) for p in sorted((ROOT / "results" / "anova").glob("*.json")) if is_whole_table_anova(p.name)]
     lens: dict[str, set] = defaultdict(set)
     for r in rows:
         if r["item"] == "E1":
@@ -307,6 +403,102 @@ def anova_section(rows: list[dict]) -> list[str]:
               "", "Published ablations on the public ETTh1 test split favour instance normalisation for PatchTST/42 (Nie et al., "
                   "arXiv 2211.14730, Table 11); the RevIN-off result here is validation-only, and the registered A23 and RQ3C "
                   "readings test it once on this project's test split."]
+    return lines
+
+
+def is_whole_table_anova(name: str) -> bool:
+    """A results/anova/ file of a whole table (E8), not the A36 bootstrap or an A37 instance_norm half."""
+    return not name.endswith(("_blockboot.json", "_in_on.json", "_in_off.json"))
+
+
+ANOVA_FIELDS = ("patch_len", "stride", "n_layers", "d_model", "ff_ratio", "n_heads", "dropout", "instance_norm")
+
+
+def verified_note(marker: Path, where: str) -> str:
+    """The verifier writes ``marker`` after its own re-score; until then the value is labelled pending."""
+    return f"verifier re-score in {where}" if marker.exists() else "pending verifier re-score"
+
+
+def anova_halves_lines(rows: list[dict], folder: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A37: E8 within each instance_norm half (results/anova/<setting>_in_<off|on>.json), raw scale, under E8."""
+    folder = folder or ROOT / "results" / "anova"
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    halves = [load(p) for p in sorted(folder.glob("*_in_off.json")) + sorted(folder.glob("*_in_on.json"))]
+    halves = sorted((a for a in halves if a and not a["log_scale"]),
+                    key=lambda a: (a["dataset"], int(a["horizon"]), a["instance_norm_half"]))
+    if not halves:
+        return []
+    fmt = lambda v: f"{v:.3f}" if v is not None else "n/a"
+    lowest = lambda means: min(means, key=means.get)
+    lines = ["", "A37, E8 within each instance_norm half (scripts/anova.py --instance-norm; results/anova/<setting>_in_off.json "
+             "and _in_on.json): the rows E8 used, split by instance_norm, raw scale, the same computation; each half is the "
+             "table's architectures by the 16 settings of heads and dropout, and the halves are design levels, not selected "
+             "on values. The interaction column is interaction plus seed noise where seeds = 1 (ETTh1); with several seeds "
+             "(ILI) seed noise is separate. A field's main-effect share is the variance of its marginal means over the half's "
+             "total, shown with the value at its lowest marginal mean; instance_norm has one level inside a half, so it has "
+             "no main effect there. The five architecture fields are not crossed under the A10 cap: their marginal means are "
+             "not balanced over the other fields, so their per-field shares are not an orthogonal split of the architecture "
+             "share; heads and dropout are fully crossed. Descriptive: validation, one horizon per table, one seed and the "
+             "table's epoch cap on ETTh1 (named in each sentence below), no interval; " + verified_note(verify_dir / "E8" / "halves_verified", "results/verify/E8/")
+             + ".", "",
+             "| setting | half | seeds | configs (architectures x settings) | architecture | training setting (heads, dropout) | "
+             "interaction (+ seed noise where seeds = 1) | seed noise |", "|---|---|---|---|---|---|---|---|"]
+    effects = ["", "Main-effect share of each field within the half (value at its lowest marginal mean):", "",
+               "| setting | half | " + " | ".join(ANOVA_FIELDS) + " |", "|---|---|" + "---|" * len(ANOVA_FIELDS)]
+    sentences = []
+    for a in halves:
+        share = a["share"]
+        inter = share["interaction"] if share["interaction"] is not None else share["interaction_plus_noise"]
+        setting = f"{a['dataset']} T={a['horizon']}"
+        half = "RevIN-on" if a["instance_norm_half"] else "RevIN-off"
+        lines.append(f"| {setting} | {half} | {a['seeds_used']} | {a['configs']} ({a['architectures']} x {a['settings']}) | "
+                     f"{fmt(share['architecture'])} | {fmt(share['training_setting'])} | {fmt(inter)} | "
+                     f"{fmt(share['seed_noise'])} |")
+        effect = a["main_effects"]
+        effects.append(f"| {setting} | {half} | " + " | ".join(
+            f"one level ({lowest(effect[f]['means'])})" if len(effect[f]["means"]) == 1
+            else f"{effect[f]['share']:.3f} ({lowest(effect[f]['means'])})" for f in ANOVA_FIELDS) + " |")
+        varied = {f: e for f, e in effect.items() if len(e["means"]) > 1}
+        top = max(varied, key=lambda f: varied[f]["share"])
+        seeds = int(a["seeds_used"])
+        caps = cap_rates(rows, a["dataset"], a["horizon"], seeds)["cap"]
+        cap = (f"{caps[0]}-epoch cap" if len(caps) == 1 else "epoch caps " + ", ".join(map(str, caps))) if caps else "cap n/a"
+        sentences.append(f"Within the {half} half of the {setting} table (validation, "
+                         f"{'one seed' if seeds == 1 else f'{seeds} seeds'}, {cap}, A10 grid), the architecture factor's "
+                         f"share is {fmt(share['architecture'])} and the field with the largest main-effect share is {top} "
+                         f"(lowest marginal mean at {lowest(varied[top]['means'])}); per-field architecture shares are not an "
+                         "orthogonal split.")
+    return lines + effects + [""] + sentences
+
+
+def split_half_lines(path: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A38: split-half Spearman of the ETTh1 T=336 table over the validation period, under E8."""
+    s = load(path or ROOT / "results" / "temporal" / "ETTh1_T336_splithalf.json")
+    if not s:
+        return []
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    o, off, on = s["overall"], s["within_instance_norm"]["off"], s["within_instance_norm"]["on"]
+    n, h = s["windows"], s["h"]
+    lines = ["", f"A38, split halves of the validation period (scripts/split_half.py; results/temporal/{s['dataset']}_T"
+                 f"{s['horizon']}_splithalf.json): the {o['configs']} seed-{s['seed']} per-window files of E1 {s['dataset']} "
+                 f"T={s['horizon']}, each checked against the ledger's digest and recorded mean (largest gap "
+                 f"{s['worst_mean_gap']:.1e}); {n} windows in time order, h = floor((N - (L + T)) / 2) = floor(({n} - "
+                 f"{s['gap']}) / 2) = {h}; first half windows {s['first_half'][0]} to {s['first_half'][1]}, second half windows "
+                 f"{s['second_half'][0]} to {s['second_half'][1]}, so the halves share no input or target hour; per config, the "
+                 "mean over each half.", "",
+             f"Between two halves of the {s['dataset']} validation period that share no hour, the table's per-config means "
+             f"have Spearman {o['spearman']:.3f} overall and {off['spearman']:.3f} and {on['spearman']:.3f} within the "
+             "RevIN-off and RevIN-on halves (one seed, validation).", "",
+             "| configs | Spearman between half-means | rank in the second half of the first half's best | "
+             "rank in the first half of the second half's best |", "|---|---|---|---|"]
+    for label, part in ((f"all ({o['configs']})", o), (f"RevIN-off ({off['configs']})", off),
+                        (f"RevIN-on ({on['configs']})", on)):
+        lines.append(f"| {label} | {part['spearman']:.3f} | {part['best_in_first']['rank_in_second']} of {part['configs']} | "
+                     f"{part['best_in_second']['rank_in_first']} of {part['configs']} |")
+    lines += ["", "Descriptive, validation only, one seed, no interval; every run's best epoch was chosen on all validation "
+                  "windows, so the halves are not independent of that choice; not a prediction of test values and not the A7 "
+                  "rank check; ILI is not covered (no E1 ILI per-window files in this checkout); "
+                  + verified_note(verify_dir / "E8" / "splithalf_verified", "results/verify/E8/") + "."]
     return lines
 
 
@@ -400,10 +592,12 @@ def picks_section() -> list[str]:
 
 def e5_section() -> list[str]:
     """E5 referee audits on architect proposals (RQ2); wording per docs/verdicts/E5_e4b.md."""
-    files = [load(p) for p in sorted((ROOT / "results" / "e5").glob("*.json")) if "_epochk_" not in p.name]
+    files = [load(p) for p in sorted((ROOT / "results" / "e5").glob("*.json"))
+             if "_epochk_" not in p.name and "_readability" not in p.name]
     files = [e for e in files if e]
     if not files:
         return []
+    readable = e5_readability_files(ROOT / "results" / "e5")
     ks = ", ".join(str(len(e["methods"])) for e in files)
     etth1_plain = [v["summary"]["tau_true"]["plain"]["diff"] for e in files if e["dataset"] == "ETTh1"
                    for v in e["methods"].values()]
@@ -412,7 +606,8 @@ def e5_section() -> list[str]:
                   "toward good configs (Zela et al. 2020, arXiv 2008.09777; Abdelfattah et al. 2021, arXiv 2101.08134; Ying et "
                   "al. 2019, arXiv 1902.09635; Klein and Hutter 2019, arXiv 1905.04970), and the matched comparison holds the "
                   "quality band and the instance-norm mix fixed. ") if etth1_plain else ""
-    readability = sorted((ROOT / "results" / "e5").glob("*_readability*.json"))
+    # A refused file has no R value, so only a file that reproduced E5 switches the caption.
+    readability = [r for r in readable.values() if r["reproduced"]]
     regret_clause = ("is read against the expected regret of a random pair from the same set (A24 addendum 4)." if readability
                      else "until a random-pair baseline is shown, is not read as skill.")
     halves = [(v["summary"]["tau_true"]["matched"]["high"] - v["summary"]["tau_true"]["matched"]["low"]) / 2
@@ -453,9 +648,14 @@ def e5_section() -> list[str]:
              "against the referee; a policy optimized against a learned scorer moves toward configs the scorer over-rates "
              "(Gao et al. 2022, arXiv 2210.10760, https://ar5iv.labs.arxiv.org/html/2210.10760), so E5 is a necessary check "
              "for a referee-scored design, not evidence that one would work. "
-             + e5_duplicates_note(files), "",
-             "| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
-             "non-inferiority shown | top-2 regret (seed SD): proposals, diff vs matched [interval] |", "|---|---|---|---|---|---|---|---|"]
+             + e5_duplicates_note(files), ""]
+    if readable:
+        lines += [random_pair_caption(readable, files), ""]
+    lines += ["| setting | method | runs | tau on proposals | diff vs matched [interval] | diff vs plain [interval] | "
+              "non-inferiority shown | top-2 regret (seed SD): proposals, diff vs matched [interval] |"
+              + (" random-pair regret R (seed SD): proposals; top-2 minus R [interval]; that difference vs matched "
+                 "[interval]; vs plain [interval] |" if readable else ""),
+              "|---|---|---|---|---|---|---|---|" + ("---|" if readable else "")]
     for e in files:
         tag = e.get("tag")
         setting = f"{e['dataset']} T={e['horizon']} " + (f"({tag} arms, A24 addendum 2)" if tag else
@@ -464,10 +664,134 @@ def e5_section() -> list[str]:
             s = v["summary"]
             m, q, t2 = s["tau_true"]["matched"], s["tau_true"]["plain"], s["top2_regret_sd"]
             label = method + (" (post hoc margin)" if method == "qwen_prompted" and not tag else "")
+            r2 = (f" {random_pair_cell(readable.get((e['dataset'], int(e['horizon']), tag or 'e4')), method)} |"
+                  if readable else "")
             lines.append(f"| {setting} | {label} | {s['runs']} | {s['tau_true']['proposals']:.3f} | "
                          f"{m['diff']:+.3f} [{m['low']:+.3f}, {m['high']:+.3f}] | "
                          f"{q['diff']:+.3f} [{q['low']:+.3f}, {q['high']:+.3f}] | {'yes' if s['non_inferior'] else 'no'} | "
-                         f"{t2['proposals']:.2f}, {t2['matched']['diff']:+.2f} [{t2['matched']['low']:+.2f}, {t2['matched']['high']:+.2f}] |")
+                         f"{t2['proposals']:.2f}, {t2['matched']['diff']:+.2f} [{t2['matched']['low']:+.2f}, {t2['matched']['high']:+.2f}] |"
+                         + r2)
+    return lines + e5_spread_lines(readable, files)
+
+
+E5_ETTH1_CAVEAT = ("on ETTh1, s comes from the RevIN-off top 100 at seeds 2022 and 2023 and the RevIN-on seed SD is not "
+                   "measured in E1, so the near-tie share overstates ties among RevIN-on pairs and the plain comparison mixes "
+                   "band and instance-norm mix; on ETTh1 the label is the seed-2021 value for most configs.")
+
+
+def e5_readability_files(e5_dir: Path) -> dict[tuple, dict]:
+    """A24 addendum 4 files (scripts/e5_readability.py) keyed by (dataset, horizon, tag); tag e4 is an E4-era file."""
+    out = {}
+    for path in sorted(e5_dir.glob("*_readability*.json")):
+        data = load(path)
+        if data:
+            out[(data["dataset"], int(data["horizon"]), data["tag"])] = dict(data, file=path.name)
+    return out
+
+
+def etth1_plain_sentence(files: list[dict]) -> str:
+    """The sentence A24 addendum 4 requires beside every use of its values, computed from E5's ETTh1 plain column."""
+    plain = [v["summary"]["tau_true"]["plain"]["diff"] for e in files if e["dataset"] == "ETTh1"
+             for v in e["methods"].values()]
+    if not plain:
+        return "E5 has no ETTh1 file, so its ETTh1 plain column cannot be stated."
+    span = f"(E5 plain column, {min(plain):+.2f} to {max(plain):+.2f} over {len(plain)} arms)"
+    if all(d < 0 for d in plain):
+        return f"On ETTh1 the referee ranks every arm's proposals worse than plain random configs {span}."
+    return (f"On ETTh1 the referee ranks {sum(d < 0 for d in plain)} of {len(plain)} arms' proposals worse than plain random "
+            f"configs {span}.")
+
+
+def readability_status(readable: dict[tuple, dict]) -> str:
+    """Which A24 addendum 4 files reproduced E5 and which were refused, and the verifier state."""
+    kept = [r for r in readable.values() if r["reproduced"]]
+    refused = [r for r in readable.values() if not r["reproduced"]]
+    text = ("Each file replays E5's per-run loop with the same referee, pool, run files and generator stream and is used only "
+            "when every recorded E5 per-run value (tau_true, tau_final, top2_regret_sd on proposals, matched and plain) is "
+            "reproduced within 1e-12" + (": " + ", ".join(f"{r['recorded']} reproduced ({r['values_compared']} values)"
+                                                       for r in kept) if kept else "") + ". ")
+    if refused:
+        text += "Refused and left out: " + "; ".join(
+            f"{r['file']}, replaying {r['recorded']} ({r['mismatches']} problems, first: {(r['refusal'] or ['none'])[0]})"
+            for r in refused) + ". "
+    skipped = [f"{r['dataset']} {r['tag']}: " + ", ".join(f"{n} runs of {m}" for m, n in sorted(r["skipped_methods"].items()))
+               for r in kept if r.get("skipped_methods")]
+    if skipped:
+        text += ("Runs of methods E5's file does not list were skipped before they touch the generator (" + "; ".join(skipped)
+                 + "). ")
+    # The verifier writes this marker only on PASS; a README alone may hold a FAIL.
+    verified = (ROOT / "results" / "verify" / "E5_readability" / "readability_verified").exists()
+    return text + ("Verifier re-score: results/verify/E5_readability/." if verified else "Verifier re-score pending.")
+
+
+def random_pair_caption(readable: dict[tuple, dict], files: list[dict]) -> str:
+    """Caption of the A24 addendum 4 column beside E5's top-2 regret."""
+    return ("Last column (A24 addendum 4, scripts/e5_readability.py; results/e5/<setting>_readability.json for the E4-era "
+            "files and <setting>_readability_e4b.json): R is the expected regret of a pair drawn uniformly from the same set, "
+            "exactly sum over i = 1 to n-1 of (n - i)(v(i) - v(1)) / (C(n,2) s), with v(1) to v(n) the set's true table "
+            "values in ascending order (E5's regret target) and s the E5 file's seed SD. The cell gives R on the proposals, "
+            "the referee's top-2 regret minus R on the proposals, and that difference on the proposals minus its mean over "
+            "the same 200 matched and 200 plain draws; means over search seeds, t intervals over search seeds at the E5 "
+            "file's level 1 - 0.05/k, identical sets counted once per search seed as above. "
+            + etth1_plain_sentence(files) + " Stated with the addendum before any value: " + E5_ETTH1_CAVEAT
+            + " Descriptive: no margin, no flag; no E5 row, flag, margin or family changes. " + readability_status(readable))
+
+
+def random_pair_cell(r: dict | None, method: str) -> str:
+    """R on the proposals; top-2 regret minus R [interval]; that difference vs matched and vs plain [interval]."""
+    if r is None:
+        return "n/a"
+    if not r["reproduced"]:
+        return "refused (E5 not reproduced)"
+    v = r["methods"].get(method)
+    if v is None:
+        return "n/a"
+    s = v["summary"]
+    x = s["excess_sd"]
+    iv = lambda d: f"{d['diff']:+.2f} [{d['low']:+.2f}, {d['high']:+.2f}]"
+    return (f"{s['random_pair_regret_sd']['proposals']:.2f}; {x['proposals']:+.2f} [{x['proposals_low']:+.2f}, "
+            f"{x['proposals_high']:+.2f}]; {iv(x['matched'])}; {iv(x['plain'])}")
+
+
+def e5_spread_lines(readable: dict[tuple, dict], files: list[dict]) -> list[str]:
+    """A24 addendum 4 (2) and (3): one table under E5 for the E4b files that reproduced."""
+    spread = [readable[k] for k in sorted(readable) if k[2] == "e4b" and readable[k]["reproduced"]]
+    if not spread:
+        return []
+    iv = lambda d: f"{d['diff']:+.3f} [{d['low']:+.3f}, {d['high']:+.3f}]"
+    seen = "".join(
+        f"In the last column the label removes the referee's seed (2021), not the seed each search saw (recorded in each "
+        f"charge), which is in the label for {r['seen_seed_in_label_share']:.0%} of the scored {r['dataset']} E4b proposals "
+        f"({sum(v['summary']['seen_seed_in_label'] for v in r['methods'].values())} of "
+        f"{sum(v['summary']['proposals_scored'] for v in r['methods'].values())}, counted per search seed). "
+        for r in spread if "seen_seed_in_label_share" in r)
+    lines = ["", "A24 addendum 4, spread of the E4b proposal sets and separated pairs (results/e5/<setting>_readability_e4b.json; "
+             "the same replayed sets as the column above). Per set: the SD of the true values (ddof 1); the near-tie share, "
+             "the share of pairs whose true values differ by less than s; the separated-pair tau, Kendall tau of the "
+             "referee's prediction against the true values over the pairs that differ by at least s, as (concordant - "
+             "discordant) / pairs, a pair the prediction ties counting as neither. Proposals are means over search seeds, "
+             "matched and plain the means over the same 200 draws; differences are proposals minus each, with t intervals "
+             "over search seeds at the E5 file's level. Last column, ILI only and exploratory: Kendall tau-b (as E5) of the "
+             "referee's prediction against the mean of seeds 2022 and 2023, on E5's same draws (matched on the three-seed "
+             "mean, not re-drawn), with E5's proposals-minus-matched tau against the three-seed mean beside it; the 0.05 "
+             "margin does not apply to it. " + seen + etth1_plain_sentence(files) + " Stated with the addendum before any "
+             "value: " + E5_ETTH1_CAVEAT + " Descriptive: no margin, no flag; no E5 row, flag, margin or family changes. "
+             + readability_status({k: v for k, v in readable.items() if k[2] == "e4b"}), "",
+             "| setting (level) | method | search seeds | SD of true values: proposals; matched; plain | near-tie share: "
+             "proposals; matched; plain | separated-pair tau: proposals; minus matched [interval]; minus plain [interval] | "
+             "tau against the seed 2022 and 2023 mean (ILI, exploratory): proposals; minus matched [interval]; minus plain "
+             "[interval]; E5's minus matched [interval] |", "|---|---|---|---|---|---|---|"]
+    for r in spread:
+        for method, v in sorted(r["methods"].items()):
+            s = v["summary"]
+            sd, near, t = s["sd_true"], s["near_tie_share"], s["tau_separated"]
+            h = s.get("tau_heldout_label")
+            last = (f"{h['proposals']:.3f}; {iv(h['matched'])}; {iv(h['plain'])}; {iv(s['tau_true']['matched'])}"
+                    if h else "n/a")
+            lines.append(f"| {r['dataset']} T={r['horizon']} ({r['interval_level']:.4f}) | {method} | {s['runs']} | "
+                         f"{sd['proposals']:.4f}; {sd['matched']['mean']:.4f}; {sd['plain']['mean']:.4f} | "
+                         f"{near['proposals']:.3f}; {near['matched']['mean']:.3f}; {near['plain']['mean']:.3f} | "
+                         f"{t['proposals']:.3f}; {iv(t['matched'])}; {iv(t['plain'])} | {last} |")
     return lines
 
 
@@ -793,8 +1117,10 @@ def main() -> int:
         lines += table_section(rows) + seed_section(rows)
         lines += resolution_section() + fidelity_section() + e3b_section() + replay_sections() + claims_section()
         lines += picks_section() + e4b_section() + e5_section() + e5_epochk_section()
-        lines += anova_section(rows) + revin_section(rows)
-        lines += arms_section(rows) + rq3c_section(rows)
+        e8 = anova_section(rows)
+        lines += e8 + (anova_halves_lines(rows) + split_half_lines() if e8 else []) + revin_section(rows)
+        e6 = arms_section(rows)
+        lines += e6 + (selection_optimism_section() if e6 else []) + rq3c_section(rows)
         lines += test_section()
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT} from {len(rows)} ledger rows")

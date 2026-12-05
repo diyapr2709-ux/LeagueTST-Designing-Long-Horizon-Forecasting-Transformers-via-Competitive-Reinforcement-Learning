@@ -1,0 +1,20 @@
+ETTh1 T=336: 2368 configs, 100 with seeds 2021-2023
+  configs with 3 seeds == top 100 by seed-2021 value: True; == results/e3b/ETTh1_T336_top100.txt: True (100 ids)
+  best by 3-seed mean: p12s12l4h2d16f4r3n0i 1.068694; runner-up p8s8l1h2d16f4r1n0i 1.071013; third p8s8l1h8d16f1r1n0i 1.071944
+  E6 table_best model_config == E1 config of p12s12l4h2d16f4r3n0i: True
+  E6 table_best ledger rows use one model_config equal to it: True
+  RevIN-on twin p12s12l4h2d16f4r3n1i: spec == table_best with instance_norm on: True; E1 seed-2021 value 1.159657, rank by seed 2021 1311 of 2368
+  results/table_stats.json best_id p12s12l4h2d16f4r3n0i best 1.068694: matches True
+  last E1 row used finished at 2026-11-24T00:04:20+00:00
+  patchtst42 spec: {'patch_len': 16, 'stride': 8, 'n_layers': 3, 'n_heads': 4, 'd_model': 16, 'ff_ratio': 8, 'dropout': 0.3, 'instance_norm': True, 'channel_mode': 'independent'}
+ILI T=24: 2368 configs, 2368 with seeds 2021-2023
+  best by 3-seed mean: p24s12l4h4d16f1r3n1i 0.202295; runner-up p24s12l4h4d16f1r2n1i 0.202631; third p24s12l2h16d16f1r2n1i 0.204771
+  E6 table_best model_config == E1 config of p24s12l4h4d16f1r3n1i: True
+  E6 table_best ledger rows use one model_config equal to it: True
+  results/table_stats.json best_id p24s12l4h4d16f1r3n1i best 0.202295: matches True
+  last E1 row used finished at 2026-11-23T23:07:22+00:00
+  patchtst42 spec: {'patch_len': 24, 'stride': 2, 'n_layers': 3, 'n_heads': 4, 'd_model': 16, 'ff_ratio': 8, 'dropout': 0.3, 'instance_norm': True, 'channel_mode': 'independent'}
+
+E6 arms in the ledger: [('ETTh1', 'patchtst42'), ('ETTh1', 'table_best'), ('ETTh1', 'table_best_revin_on'), ('ILI', 'patchtst42'), ('ILI', 'table_best')]
+any E6 arm named like a random-search or LeagueTST winner: []
+results/picks/*winner*.json present: []

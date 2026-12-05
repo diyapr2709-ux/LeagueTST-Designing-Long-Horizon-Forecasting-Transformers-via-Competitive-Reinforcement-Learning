@@ -1,0 +1,44 @@
+E6 ledger rows: 200 (ledger lines 7169 to 10434)
+arms per dataset: {'ILI': ['patchtst42', 'table_best'], 'ETTh1': ['patchtst42', 'table_best', 'table_best_revin_on']}
+duplicates: 0; every (dataset, arm, horizon) has seeds 2021-2030: True
+spec arms: {'ETTh1/patchtst42': 'p16s8l3h4d16f8r3n1i', 'ETTh1/table_best': 'p12s12l4h2d16f4r3n0i', 'ETTh1/table_best_revin_on': 'p12s12l4h2d16f4r3n1i', 'ILI/patchtst42': 'p24s2l3h4d16f8r3n1i', 'ILI/table_best': 'p24s12l4h4d16f1r3n1i'}
+recipes (yaml + epochs 100, patience 100): {'ETTh1': {'epochs': 100, 'batch_size': 128, 'learning_rate': 0.0001, 'patience': 100, 'lr_schedule': 'type3', 'adam_beta1': 0.95, 'first_epoch_lr_factor': 0.04}, 'ILI': {'epochs': 100, 'batch_size': 16, 'learning_rate': 0.0025, 'patience': 100, 'lr_schedule': 'constant', 'adam_beta1': 0.95, 'first_epoch_lr_factor': 0.04}}
+files under results/runs/E6 by folder: {'records': 200, 'ckpt': 200, 'perwindow': 200}; records without a ledger row: 0
+max |mean(perwindow) - val.mse| over rows: 2.488e-08 (perwindow stored float32)
+max |val.mse (restored best state) - best_val_mse| over rows: 0.000e+00
+device and GPU per (dataset, arm, T):
+  ('ETTh1', 'patchtst42', 96): {'NVIDIA A10': 5, 'NVIDIA A10G': 5}
+  ('ETTh1', 'patchtst42', 192): {'NVIDIA A10': 7, 'NVIDIA A10G': 3}
+  ('ETTh1', 'patchtst42', 336): {'NVIDIA A10G': 3, 'NVIDIA A10': 7}
+  ('ETTh1', 'patchtst42', 720): {'NVIDIA A10G': 4, 'NVIDIA A10': 6}
+  ('ETTh1', 'table_best', 96): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best', 192): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best', 336): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best', 720): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best_revin_on', 96): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best_revin_on', 192): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best_revin_on', 336): {'NVIDIA A10G': 10}
+  ('ETTh1', 'table_best_revin_on', 720): {'NVIDIA A10G': 10}
+  ('ILI', 'patchtst42', 24): {'NVIDIA A10': 5, 'NVIDIA A10G': 5}
+  ('ILI', 'patchtst42', 36): {'NVIDIA A10': 5, 'NVIDIA A10G': 5}
+  ('ILI', 'patchtst42', 48): {'NVIDIA A10': 5, 'NVIDIA A10G': 5}
+  ('ILI', 'patchtst42', 60): {'NVIDIA A10': 5, 'NVIDIA A10G': 5}
+  ('ILI', 'table_best', 24): {'NVIDIA A10': 3, 'NVIDIA A10G': 7}
+  ('ILI', 'table_best', 36): {'NVIDIA A10': 3, 'NVIDIA A10G': 7}
+  ('ILI', 'table_best', 48): {'NVIDIA A10': 3, 'NVIDIA A10G': 7}
+  ('ILI', 'table_best', 60): {'NVIDIA A10': 2, 'NVIDIA A10G': 8}
+device totals: {('cuda', 'NVIDIA A10'): 56, ('cuda', 'NVIDIA A10G'): 144}
+source (Modal workspace) per (dataset, arm): {('ILI', 'patchtst42', 'modal:diyapr:leaguetst-runs'): 40, ('ILI', 'table_best', 'modal:diyapr:leaguetst-runs'): 40, ('ETTh1', 'patchtst42', 'modal:diya-027:leaguetst-runs'): 40, ('ETTh1', 'table_best', 'modal:diyapr:leaguetst-runs'): 40, ('ETTh1', 'table_best_revin_on', 'modal:diyapr:leaguetst-runs'): 40}
+git hash per (dataset, arm): seeds
+  ETTh1 patchtst42 140c1d20f6: seeds [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030] at all horizons
+  ETTh1 table_best 5a356822d8: seeds [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030] at all horizons
+  ETTh1 table_best_revin_on 5a356822d8: seeds [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030] at all horizons
+  ILI patchtst42 9319fb3e8c: seeds [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030] at all horizons
+  ILI table_best 5a356822d8: seeds [2026, 2027, 2028, 2029, 2030] at all horizons
+  ILI table_best 9319fb3e8c: seeds [2021, 2022, 2023, 2024, 2025] at all horizons
+  140c1d20f6: in object store True (commit); committed 2026-11-23T23:49:46+00:00; first run started 2026-11-23T23:55:16+00:00; subject: 'E1 ETTh1 T=336 seed 2021 complete (2,368 configs); fix the top-100 list for seeds 2022 and 2023'
+  5a356822d8: in object store True (commit); committed 2026-11-24T00:06:26+00:00; first run started 2026-11-24T00:06:55+00:00; subject: "A23: E6 as the space's best config vs PatchTST/42; ETTh1 RevIN study (100-epoch pairs, RevIN-on twin arm, prediction before test); ILI table-best to 10 seeds"
+  9319fb3e8c: in object store True (commit); committed 2026-11-23T23:13:25+00:00; first run started 2026-11-23T23:13:57+00:00; subject: 'E6 ILI: fix the PatchTST/42 and table-best arms before training'
+E6 git hashes listed as rewritten (old column of docs/history_rewrite_2026-12-02.tsv): []
+
+PROBLEMS (0):
