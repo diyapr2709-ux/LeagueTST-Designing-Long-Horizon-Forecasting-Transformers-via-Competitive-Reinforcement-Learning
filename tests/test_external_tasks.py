@@ -296,14 +296,15 @@ def test_undeclared_or_changed_files_are_refused(ext, tmp_path, held_out):
 
 VERIFIER_NAMES = ["fluview", "ILINet", "FluNet", "covid", "COVID-19", "nationalillness", "national_illness", "ILITOTAL",
                   "ETT-h1", "ETT_h1", "ETTh1T336", "ETTm1", "transformer_oil_temperature", "xfluy", "Bird_Influenza_H5",
-                  "fluid_flow", "INFLUENZA"]
+                  "fluid_flow", "INFLUENZA", "ＥＴＴｈ" + "1", "ETTh１"]
 
 
 @pytest.mark.parametrize("name", VERIFIER_NAMES)
 def test_names_that_passed_the_prototype_guard_are_refused(name, ext, tmp_path, held_out):
     assert guard.match(name)
     rel = long_source(ext)
-    with pytest.raises(guard.DeniedSource):
+    # A non-ASCII task name is refused earlier, by the task-name rule; either refusal writes nothing.
+    with pytest.raises((guard.DeniedSource, ValueError)):
         build({"name": name, "file": rel, "shape": "long"}, ext, tmp_path, held_out)
     rel = ext.add_csv("raw/cols", "cols.csv", [f"v{j}" for j in range(6)] + [name], row_values(4000, 7))
     with pytest.raises(guard.DeniedSource):
@@ -399,6 +400,8 @@ def test_a_negated_mention_passes_only_in_the_dataset_name(ext, tmp_path, held_o
     assert manifest["source"]["dataset"].endswith("no influenza)")
     assert check_task(tmp_path / "tasks" / "tycho_long")["task"] == "tycho_long"
     for field, value in (("name", "Tycho influenza counts"), ("name", "no influenza; ILINet"),
+                         ("name", "no ETTh1"), ("name", "non ILI"), ("name", "without covid"),
+                         ("name", "excluding ETTh1"), ("name", "no_etth1"), ("name", "no influenza, no ILI"),
                          ("upstream", "no influenza"), ("variable_names", ["no flu"])):
         other = External(tmp_path / f"ext_{field}_{len(value)}")
         rel = other.add_csv("raw/tycho", "t.csv", [f"v{j}" for j in range(7)], row_values(4000, 7), **{field: value})

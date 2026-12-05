@@ -13,8 +13,9 @@ only half of it: leaguetst.external.fingerprint refuses a renamed copy by its va
 The external MANIFEST.json is read as well: a dataset must have role ``main_training``, or
 ``ablation_only`` with the flag; its firewall decision must start with ALLOWED; an ablation-only or
 ETTh2/ETTm2 entry must record a cut and a last kept timestamp before ``ETT_CUTOFF``. Only the entry's
-``name`` may carry a negated mention ("no influenza" in Project Tycho's name); every other field, every
-column and every category value is matched as it is. A file is read only when the manifest lists it, and
+``name`` may carry the exact phrase "no influenza" or "no flu" (Project Tycho's name); any other negation
+("no ETTh1", "non ILI", "without covid") is not honoured, and every other field, every column and every
+category value is matched as it is. Text is NFKC-normalised before matching. A file is read only when the manifest lists it, and
 an archive (zip, tar) never is: its members are not the listed file.
 
 A source file whose SHA-256 equals a file named in the repository's data/trainval/MANIFEST.json (the
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -64,7 +66,8 @@ ETT2_LABEL = "ETTh2 or ETTm2"
 ABLATION_ONLY = ((ETT2_LABEL, re.compile(r"(?<![a-z])ett[hm]?2(?![0-9])")),)
 COMPACT_ABLATION_ONLY = ((ETT2_LABEL, re.compile(r"ett[hm]?2(?![0-9])")),)
 SEPARATORS = re.compile(r"[^a-z0-9]+")
-NEGATED_WORD = re.compile(r"(?<![a-z])(?:no|non|without|excluding)[-_ ]+[a-z0-9]+")
+# Only the exact phrase "no influenza" or "no flu" is dropped, and only from a manifest entry's name field.
+NEGATED_WORD = re.compile(r"(?<![a-z])no[-_ ]+(?:influenza|flu)(?![a-z])")
 ARCHIVES = (".zip", ".tar", ".tgz", ".tar.gz", ".tar.bz2", ".tar.xz", ".7z", ".rar")
 
 # Fields of an external MANIFEST.json entry that name the data. Free-text fields (cut reasons, firewall
@@ -86,9 +89,10 @@ class DeniedSource(ValueError):
 def match(text: str, allow_ett2: bool = False, negation: bool = False) -> str:
     """The label of the first denied pattern found in ``text`` as written or without separators, or "".
 
-    With ``negation``, a word right after "no", "non", "without" or "excluding" is removed first.
+    With ``negation``, the phrase "no influenza" or "no flu" is removed first; no other negation is honoured.
+    Text is NFKC-normalised first, so fullwidth or compatibility characters cannot hide a denied name.
     """
-    low = str(text).lower()
+    low = unicodedata.normalize("NFKC", str(text)).lower()
     if negation:
         low = NEGATED_WORD.sub(" ", low)
     compact = SEPARATORS.sub("", low)

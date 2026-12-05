@@ -236,7 +236,9 @@ def source_entry(manifest: dict[str, Any], rel_file: str) -> tuple[dict[str, Any
     """The forecasting dataset entry that declares ``rel_file``, and the file's key in its ``files``."""
     rel = Path(rel_file)
     for entry in manifest.get("datasets", []):
-        folder = Path(entry.get("folder", ""))
+        if not entry.get("folder"):
+            continue  # an entry without a folder matches no file
+        folder = Path(entry["folder"])
         if folder in rel.parents:
             key = rel.relative_to(folder).as_posix()
             if key in (entry.get("files") or {}):

@@ -56,16 +56,15 @@ Every forecasting dataset of the external MANIFEST.json (19 on 5 Dec) and how th
 | monash_australian_electricity_demand | tsf | `australian_demand_long` (hourly), `australian_demand_weekly_short` |
 | monash_nn5_daily | tsf | `nn5_daily_short` |
 | monash_fred_md | tsf | refused: monthly steps fit neither shape |
-| PEMS03, PEMS08 | Parquet list columns | `pems03_long`, `pems08_long` (5-minute flow); `make-task` needs pyarrow (`requirements-ablations.txt` pins 26.0.1), which the repo venv lacks |
+| PEMS03, PEMS08 | Parquet list columns | `pems03_long`, `pems08_long` (5-minute flow); `make-task` needs pyarrow (`requirements-ablations.txt` pins 26.0.1; installed in the repo venv on 5 Dec) |
 | PEMS04, PEMS07 | Parquet list columns | readable; not proposed |
 | beijing_air_quality | csv, one file per station | `beijing_aotizhongxin_long`, `beijing_changping_daily_short` |
 | tycho_level1 | long-format csv | `tycho_measles_weekly_short`, `tycho_pertussis_weekly_short`: excluded from the split (below) |
 
 `make-task --all --dry-run --allow-ett2-ablation` runs every guard and step on the real files, writes nothing and
 prints shapes, channel names, missing-cell counts and the content check's largest correlations only. On 5 Dec it
-passed, content check included, for every task except the two PEMS
-tasks (pyarrow absent; the Parquet reader was checked separately with a pyarrow interpreter on synthetic files and
-on the four PEMS files' shapes) and the two Tycho tasks, which the missing-data cap refused even with the coverage
+passed, content check included, for every task (the PEMS tasks after pyarrow 26.0.1 was installed in the repo venv;
+the independent verifier's dry run on 5 Dec passed all 20 non-excluded tasks) except the two Tycho tasks, which the missing-data cap refused even with the coverage
 rule (a series joins a long-format pool only when it reports at `pool_min_coverage` of the time keys that can only
 be training rows). Whether to relax that cap for Tycho, fill its unreported weeks another way or drop it is the
 owner's call; it must be settled, and the split redrawn, before any table is built.
@@ -201,3 +200,20 @@ side, `--tasks` naming the tasks, and the `--time` its `plan` prints.
 separate ledger, `results/external/ledger.jsonl` (`leaguetst.ledger.append_rows(rows, path=...)`), not to
 `results/ledger.jsonl`, so the main ledger, the input of every registered analysis, stays as it is (report.py,
 table_stats.py and build_prereg_spec.py load all of it and filter by item).
+
+## Limits of the content check (independent verifier, 5 Dec 2026)
+
+The verifier ran 80 disguised copies of ETTh1 and ILI through `content_check`. Caught: affine, negated, rounded,
+float32, log (e, 10, 2), sqrt, square, cube, clipped, rank-transformed, stride-2 subsamples (both phases), 2-step
+means, EMA and rolling means, block shuffles, any contiguous block of the reference, 10% added noise, channel
+permutation. Not caught, so name matching and provenance are the only defence against them: excerpts shorter than
+one window plus half a step embedded at an arbitrary offset (1440 ETTh1 rows gave 0.87; 208 ILI weeks 0.82),
+20% or more added noise, 1% of rows dropped at random, strides 3 and 4, 6-hourly, daily or 4-week means, linear
+upsamples (a renamed ETTm1 passes by content and is refused by name only), time warps, reversal, differencing,
+cumulative sums, a small added trend. Recommended hardening before any table is built from a source whose
+provenance is not a registered public dataset: a second, shorter window tier (720 and 104 rows) and reference
+variants at strides 3, 4, 6 and 24 and at upsamples 2 and 4. The three pilot sources (PEMS08, Jena roof,
+Electricity) carry no plausible ETTh1 or ILI content, so the pilot is not at risk.
+
+The 75 SU pilot cap assumes one launch per shard; a long shard that times out and is relaunched once would bring
+two launches to about 77 SU, so a relaunch is a new decision, not automatic.
