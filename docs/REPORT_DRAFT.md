@@ -419,7 +419,10 @@ Main-effect share of each field within the half (value at its lowest marginal me
 | ILI T=24 | RevIN-off | 0.119 (24) | 0.078 (half) | 0.013 (3) | 0.000 (16) | 0.010 (4) | 0.006 (2) | 0.102 (0.3) | one level (False) |
 | ILI T=24 | RevIN-on | 0.137 (24) | 0.199 (half) | 0.065 (4) | 0.001 (16) | 0.009 (4) | 0.001 (16) | 0.208 (0.3) | one level (True) |
 
-Sentences withheld until the verifier's re-score (results/verify/E8/halves_verified) and the critic's ACCEPT (results/verify/RQ23/critic_accept) both exist.
+Within the RevIN-off half of the ETTh1 T=336 table (validation, one seed, 30-epoch cap, A10 grid), the architecture factor's share is 0.743 and the field with the largest main-effect share is patch_len (lowest marginal mean at 8); per-field architecture shares are not an orthogonal split.
+Within the RevIN-on half of the ETTh1 T=336 table (validation, one seed, 30-epoch cap, A10 grid), the architecture factor's share is 0.769 and the field with the largest main-effect share is patch_len (lowest marginal mean at 8); per-field architecture shares are not an orthogonal split.
+Within the RevIN-off half of the ILI T=24 table (validation, 3 seeds, 30-epoch cap, A10 grid), the architecture factor's share is 0.260 and the field with the largest main-effect share is patch_len (lowest marginal mean at 24); per-field architecture shares are not an orthogonal split.
+Within the RevIN-on half of the ILI T=24 table (validation, 3 seeds, 30-epoch cap, A10 grid), the architecture factor's share is 0.385 and the field with the largest main-effect share is dropout (lowest marginal mean at 0.3); per-field architecture shares are not an orthogonal split.
 
 ### A38 (descriptive, under E8)
 
@@ -433,7 +436,7 @@ A38, split halves of the validation period (scripts/split_half.py; results/tempo
 
 Descriptive, validation only, one seed, no interval; every run's best epoch was chosen on all validation windows, so the halves are not independent of that choice; not a prediction of test values and not the A7 rank check; ILI is not covered (no E1 ILI per-window files in this checkout); verifier re-score in results/verify/E8/.
 
-Sentences withheld until the verifier's re-score (results/verify/E8/splithalf_verified) and the critic's ACCEPT (results/verify/RQ23/critic_accept) both exist.
+Between two halves of the ETTh1 validation period that share no hour, the table's per-config means have Spearman 0.912 overall and 0.768 and 0.638 within the RevIN-off and RevIN-on halves (one seed, validation).
 
 ## A23 item 1: the 30-epoch cap check (item REVIN, ETTh1 T=336, validation)
 
@@ -509,7 +512,8 @@ A39, seed-level selection optimism at the selection horizons (scripts/selection_
 
 table_best's E1 table values (best_val_mse) at seeds 2021, 2022, 2023, for reference: ETTh1 T=336 (p12s12l4h2d16f4r3n0i): 1.0704, 1.0700, 1.0658 (mean 1.0687); ILI T=24 (p24s12l4h4d16f1r3n1i): 0.1957, 0.1974, 0.2138 (mean 0.2023).
 
-Sentences withheld until the verifier's re-score (results/verify/E6/optimism_verified) and the critic's ACCEPT (results/verify/RQ23/critic_accept) both exist.
+At its selection horizon (ETTh1 T=336), table_best's validation value on seeds 2024 to 2030 was 0.0096 (Welch 95% interval of the difference [+0.0010, +0.0181]) above its value on its three selection seeds; the unselected arms moved -0.0009 (patchtst42) and +0.0019 (table_best_revin_on). Seed-level only.
+At its selection horizon (ILI T=24), table_best's validation value on seeds 2024 to 2030 was 0.0151 (Welch 95% interval of the difference [-0.0061, +0.0363]) above its value on its three selection seeds; the unselected arm moved +0.0102 (patchtst42). Seed-level only.
 
 ## RQ3C (A35): PatchTST/42 with instance norm off, validation only, before the test
 
