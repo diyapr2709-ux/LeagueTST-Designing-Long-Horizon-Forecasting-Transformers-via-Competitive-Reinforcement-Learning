@@ -1,0 +1,339 @@
+"""The RL core as leaguetst/rl4/llm/trainer.py (developer B's GRPOTrainer) calls it.
+
+``Core`` implements trainer.RLCore: training_tables(n, update, rng), table_id(t), new_search(t, search_seed,
+group_seed), finish_group(envs), validation_tables(), and the optional hooks proposals_per_step(obs, k),
+advantages(trajectories, algo), select_rivals(pool, n, table, rng), finish_league_group(learner_envs, rival_envs,
+rival_names) and record_league(row).
+
+* Every table the core hands out passes the held-out guard, B's id screen (``table_id`` is an opaque code) and its
+  prompt scan (a table whose field names or values would trip it is shown anonymised).
+* A search is a CoreSearch around an Episode (replay.Oracle accounting): the oracle's seed is the group seed, so
+  the group's searches share the seed draws; a step with no proposals is accepted and counts toward the idle
+  limit (8 steps without a charge end the search, before the trainer's 64-step cap).
+* finish_group returns one Trajectory per search with the terminal reward (rewards.score_search) and one step
+  reward per submitted step: the step credit, already weighted and capped relative to the group's search
+  advantage (B adds it to its group advantage of the terminal returns).
+* The ``advantages`` hook gives B the registered advantages instead: the transform and baseline of the preset
+  (league2's pooled ranks with rivals), the capped step credit, and variance filtering. B's trainer scores one group
+  at a time, so the registered "top 75% of the batch by return SD" runs in streaming form: a group is kept when
+  its SD reaches ``min_return_sd`` and the 25th percentile of the last ``window`` groups' SDs (StreamingFilter);
+  a dropped group's advantages are zero, which B's trainer skips.
+* In league mode B runs the checkpoint rivals it chose through ``select_rivals`` (strength-weighted from the
+  core's records); finish_league_group adds the classical rivals the core runs itself on the same table and seed,
+  scores every rival's search, and puts their returns inside the group's reward.
+
+TableSampler draws an update's training tables: Tier B surrogates over the given spaces and pool tables (Tier A
+or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from collections import deque
+from dataclasses import dataclass, field, replace
+from typing import Any, Callable, Mapping, Sequence
+
+import numpy as np
+
+from leaguetst.rl4.anonymize import View, anonymised_view, identity_view, relabel
+from leaguetst.rl4.env import Episode, TableObservation, run_search, step_seed
+from leaguetst.rl4.guard import HeldOutGuard, name_hit
+from leaguetst.rl4.interfaces import Observation, SearchPolicy, StepOutput, Trajectory
+from leaguetst.rl4.league import League, weighted_draw
+from leaguetst.rl4.objective import AlgoSpec, Preset, is_flat
+from leaguetst.rl4.rewards import Group, RewardSpec, Scorer, batch_advantages, score_search, search_advantages
+from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin, partial_shuffle, reversible_fields,
+                                  subsample, surrogate_table)
+
+IDLE_LIMIT = 8
+
+
+# A copy of leaguetst/rl4/llm/screens.py's PROMPT_DENY (developer B), used when that module is not installed.
+_PROMPT_DENY = (
+    r"ett[hm]?\d?", r"ili", r"illness", r"influenza", r"flu", r"fluview", r"ilinet", r"covid\w*",
+    r"transformer[ _-]?oil", r"electricity[ _-]?transformer", r"patch[ _-]?tst", r"league[ _-]?tst", r"dlinear",
+    r"informer", r"autoformer", r"fedformer", r"timesnet", r"league\d*", r"norelabel\d*", r"grpo\w*",
+    r"qwen\w*", r"claude", r"anthropic", r"prereg\w*", r"ledger", r"trainval", r"msml\d*", r"msai\d*",
+    r"zaratan", r"nexus", r"leaguetst",
+)
+_PROMPT_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(_PROMPT_DENY) + r")(?![a-z0-9])", re.IGNORECASE)
+
+
+def _prompt_hits(text: str) -> list[str]:
+    """B's prompt scan when the LLM layer is installed, else its copy here and the guard's name rule."""
+    try:
+        from leaguetst.rl4.llm.screens import prompt_hits
+    except ImportError:
+        hits = [m.group(0) for m in _PROMPT_RE.finditer(str(text))]
+        return hits or ([str(text)] if name_hit(str(text)) else [])
+    return prompt_hits(text)
+
+
+def prompt_safe(table: Table) -> bool:
+    texts = list(table.space.fields) + [v for f in table.space.fields for v in table.space.domains[f] if isinstance(v, str)]
+    return not any(_prompt_hits(t) for t in texts)
+
+
+class StreamingFilter:
+    """Variance filtering one group at a time: keep a group whose return SD reaches ``min_return_sd`` and the
+    (1 - keep_fraction) quantile of the last ``window`` groups' SDs (the first ``warm`` groups face the minimum only)."""
+
+    def __init__(self, spec: RewardSpec, window: int = 64, warm: int = 8):
+        self.spec, self.warm = spec, warm
+        self.recent: deque[float] = deque(maxlen=window)
+
+    def keep(self, sd: float) -> bool:
+        ok = sd >= self.spec.min_return_sd
+        if ok and len(self.recent) >= self.warm and self.spec.keep_fraction < 1.0:
+            ok = sd >= float(np.quantile(list(self.recent), 1.0 - self.spec.keep_fraction))
+        self.recent.append(sd)
+        return ok
+
+
+def group_step_advantages(group: Group, spec: RewardSpec) -> tuple[list[list[float]], list[list[float]], dict]:
+    """(advantages, step credits) per own search and step for one group: the single-group form of batch_advantages
+    (filtering left to the caller), and its diagnostics."""
+    out = batch_advantages([group], replace(spec, keep_fraction=1.0, min_return_sd=0.0))
+    adv = out.advantages[0]
+    search = search_advantages(group, spec) if not spec.immediate else np.zeros(len(group.own))
+    credit = [[a - float(search[i]) for a in row] for i, row in enumerate(adv)]
+    return adv, credit, out.diagnostics
+
+
+class CoreSearch:
+    """One search, stepped by the trainer: .done, .observation(), .submit(StepOutput)."""
+
+    def __init__(self, table: Table, view: View, budget_full_runs: float, group_seed: int,
+                 first: Mapping[str, Any] | None = None, idle_limit: int = IDLE_LIMIT, public_id: str | None = None):
+        self.table, self.group_seed = table, int(group_seed)
+        self.episode = Episode(table, budget_full_runs, group_seed, view, first=first, idle_limit=idle_limit,
+                               public_id=public_id)
+        self.steps: list[tuple[Observation, StepOutput]] = []
+
+    @property
+    def done(self) -> bool:
+        return self.episode.done
+
+    def observation(self) -> TableObservation:
+        return self.episode.observation()
+
+    def submit(self, output: StepOutput) -> None:
+        if self.episode.done:
+            raise RuntimeError("the search is over")
+        self.steps.append((self.episode.observation(), output))
+        self.episode.step(list(output.proposals))
+
+
+def _main_effect_shares(table: Table) -> dict[str, float]:
+    y = np.log(table.true_array()) if np.all(table.true_array() > 0) else table.true_array()
+    total = float(np.var(y))
+    out = {}
+    for f in table.space.fields:
+        idx = table.space.index[f]
+        counts = np.bincount(idx)
+        means = np.bincount(idx, weights=y) / np.maximum(counts, 1)
+        out[f] = float(np.sum(counts * (means - y.mean()) ** 2) / len(y) / total) if total > 0 else 0.0
+    return out
+
+
+@dataclass
+class TableSampler:
+    """An update's training tables; see the module docstring. ``mixture`` weights "surrogate", "pool",
+    "relabelled", "shuffled" and "subsample"."""
+
+    spaces: Sequence[Space]
+    pool: Sequence[Table] = ()
+    mixture: Mapping[str, float] = field(default_factory=lambda: {"surrogate": 0.6, "relabelled": 0.2, "pool": 0.1,
+                                                                   "shuffled": 0.05, "subsample": 0.05})
+    prior: SurrogatePrior = SurrogatePrior()
+    antithetic: bool = True
+    shuffle_fraction: float = 0.25
+    subsample_share: float = 0.5
+
+    def _base(self, kind: str, update: int, index: int, rng: np.random.Generator) -> Table:
+        seed = int(rng.integers(2**31 - 1))
+        if kind == "surrogate" or not self.pool:
+            space = self.spaces[int(rng.integers(len(self.spaces)))]
+            return surrogate_table(space, seed, f"sur-u{update}-{index}-{seed}", self.prior)
+        parent = self.pool[int(rng.integers(len(self.pool)))]
+        if kind == "pool":
+            return parent
+        moved = relabel(parent, seed)
+        if kind == "shuffled":
+            return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
+        if kind == "subsample":
+            return subsample(moved, seed + 1, max(1, int(round(self.subsample_share * len(parent.space)))))
+        return moved
+
+    def __call__(self, n: int, update: int, rng: np.random.Generator) -> list[Table]:
+        kinds = [k for k, w in self.mixture.items() if w > 0]
+        weights = np.array([self.mixture[k] for k in kinds], dtype=float)
+        out: list[Table] = []
+        while len(out) < n:
+            table = self._base(kinds[int(rng.choice(len(kinds), p=weights / weights.sum()))], update, len(out), rng)
+            out.append(table)
+            fields = reversible_fields(table.space) if self.antithetic and len(out) < n else []
+            if fields:
+                shares = _main_effect_shares(table)
+                out.append(antithetic_twin(table, max(fields, key=lambda f: shares[f])))
+        return out[:n]
+
+
+class Core:
+    """trainer.RLCore over guarded tables, with the registered rewards (``preset``) and an optional league."""
+
+    def __init__(self, sampler: Callable[[int, int, np.random.Generator], Sequence[Table]], validation: Sequence[Table],
+                 guard: HeldOutGuard, preset: Preset, anonymise_share: float = 0.5,
+                 orders: Sequence[str] = ("keep", "reverse", "shuffle"),
+                 first: Mapping[str, Mapping[str, Any]] | None = None, window: int = 64, seed: int = 0):
+        self.sampler, self.guard, self.preset = sampler, guard, preset
+        self.spec: RewardSpec = preset.reward
+        self.anonymise_share, self.orders, self.first = anonymise_share, tuple(orders), dict(first or {})
+        self.rng = np.random.default_rng(seed)
+        self.filter = StreamingFilter(self.spec, window)
+        self.league = League(preset.league) if preset.league is not None else None
+        self.league_log: list[dict] = []
+        self._views: dict[int, View] = {}
+        self._groups: dict[int, Group] = {}
+        self._scorers: dict[int, Scorer] = {}
+        self._names: dict[str, str] = {}
+        self._feasible: dict[int, tuple[Any, set]] = {}
+        guard.check(validation)
+        self._validation = list(validation)
+        for t in self._validation:
+            self._assign_view(t, self.rng)
+
+    def _assign_view(self, table: Table, rng: np.random.Generator) -> None:
+        anonymise = rng.random() < self.anonymise_share or not prompt_safe(table)
+        order = self.orders[int(rng.integers(len(self.orders)))] if anonymise else "named"
+        self._views[id(table)] = (anonymised_view(table.space, order, int(rng.integers(2**31 - 1))) if anonymise
+                                  else identity_view(table.space))
+
+    def training_tables(self, n: int, update: int, rng: np.random.Generator) -> list[Table]:
+        tables = list(self.sampler(n, update, rng))
+        self.guard.check(tables)
+        self._groups.clear()
+        for t in tables:
+            self._assign_view(t, rng)
+        return tables
+
+    def validation_tables(self) -> list[Table]:
+        return list(self._validation)
+
+    def table_id(self, table: Table) -> str:
+        """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in."""
+        code = "tab" + hashlib.sha256(table.table_id.encode()).hexdigest()[:12]
+        self._names[code] = table.table_id
+        return code
+
+    def name_of(self, code: str) -> str:
+        return self._names[code]
+
+    def view_of(self, table: Table) -> View:
+        return self._views.get(id(table)) or identity_view(table.space)
+
+    def new_search(self, table: Table, search_seed: int, group_seed: int) -> CoreSearch:
+        return CoreSearch(table, self.view_of(table), self.spec.search_budget, group_seed, self.first.get(table.table_id),
+                          public_id=self.table_id(table))
+
+    def teacher_episode(self, table: Table, teacher: SearchPolicy, group_seed: int, k: int = 1) -> Trajectory:
+        """One search by a teacher (TPE, a Claude model) on a training table, as a Trajectory with its terminal
+        reward and step credit, ready for leaguetst.rl4.llm.sft.episode_rows."""
+        env = self.new_search(table, group_seed, group_seed)
+        step = 0
+        while not env.done and step < 64:
+            obs = env.observation()
+            env.submit(teacher.step(obs, self.proposals_per_step(obs, k), step_seed(group_seed, step)))
+            step += 1
+        return self._trajectories([env], [])[0]
+
+    def proposals_per_step(self, obs: Observation, k: int) -> int:
+        return max(1, min(int(k), math.ceil(obs.budget_total - obs.budget_used)))
+
+    def feasible(self, obs: Observation, config: Mapping[str, Any]) -> bool:
+        """Whether a config (in the observation's labels) is one of the table's valid configs (for B's policy)."""
+        configs = getattr(obs, "configs", ())
+        cached = self._feasible.get(id(configs))
+        if cached is None or cached[0] is not configs:
+            cached = (configs, {repr(sorted(c.items())) for c in configs})
+            self._feasible[id(configs)] = cached
+        return repr(sorted(config.items())) in cached[1]
+
+    def _scorer(self, table: Table) -> Scorer:
+        scorer = self._scorers.get(id(table))
+        if scorer is None or scorer.table is not table:
+            scorer = self._scorers[id(table)] = Scorer(table, self.spec.score, self.spec.regret_clip)
+        return scorer
+
+    def _trajectories(self, envs: Sequence[CoreSearch], rivals: Sequence[float]) -> list[Trajectory]:
+        table = envs[0].table
+        scores = [score_search(e.episode, self.spec, self._scorer(table)) for e in envs]
+        group = Group(table.table_id, scores, list(rivals), table.params.get("pair"))
+        if len(envs) >= 2:
+            _, credit, _ = group_step_advantages(group, replace(self.spec, group_size=len(envs)))
+        else:
+            credit = [[0.0] * len(s.steps) for s in scores]
+        out = [Trajectory(self.table_id(table), list(e.steps), s.terminal, c, float(e.episode.spent))
+               for e, s, c in zip(envs, scores, credit)]
+        self._groups[id(out[0])] = group
+        return out
+
+    def finish_group(self, envs: Sequence[CoreSearch]) -> list[Trajectory]:
+        return self._trajectories(envs, [])
+
+    def select_rivals(self, pool: Sequence[str], n: int, table: Table, rng: np.random.Generator) -> list[str]:
+        """``n`` checkpoint rivals from B's pool, strength-weighted from the core's records (uniform in the
+        uniform-rival arm)."""
+        names = list(pool)
+        weights = None
+        if self.league is not None and self.league.spec.rival_mode == "strength":
+            means = {m: float(np.mean(self.league.wins[m])) for m in names if self.league.wins.get(m)}
+            everyone = [means.get(m, 1.0) for m in names]
+            r = np.asarray(everyone)
+            weights = np.array([(r <= x).sum() / len(r) for x in r]) ** 2
+        return weighted_draw(names, n, weights, rng)
+
+    def finish_league_group(self, learner_envs: Sequence[CoreSearch], rival_envs: Sequence[CoreSearch],
+                            rival_names: Sequence[str]) -> list[Trajectory]:
+        """The learners' trajectories with every rival's return inside the reward: B's checkpoint rivals plus the
+        classical rivals the core runs on the same table and seed."""
+        if self.league is None:
+            raise ValueError("this core's preset has no league")
+        table, seed = learner_envs[0].table, learner_envs[0].group_seed
+        scorer = self._scorer(table)
+        returns = [score_search(e.episode, self.spec, scorer).terminal for e in rival_envs]
+        names = list(rival_names)
+        baselines = [n for n, kind in self.league.kinds.items() if kind == "baseline"]
+        for j, name in enumerate(weighted_draw(baselines, self.league.spec.classical_rivals,
+                                               self.league.weights(baselines), np.random.default_rng(step_seed(seed, 99)))):
+            episode = Episode(table, self.spec.search_budget, seed, self.view_of(table), first=self.first.get(table.table_id))
+            run_search(self.league.members[name], episode, 1, step_seed(seed, 500 + j))
+            returns.append(score_search(episode, self.spec, scorer).terminal)
+            names.append(name)
+        out = self._trajectories(learner_envs, returns)
+        own = [t.terminal_reward for t in out]
+        for name, r in zip(names, returns):
+            self.league.record(name, r, own)
+        self.league_log.append({"table_id": table.table_id, "rivals": names, "rival_returns": returns, "own": own})
+        return out
+
+    def record_league(self, row: Mapping[str, Any]) -> None:
+        self.league_log.append(dict(row))
+
+    def advantages(self, trajectories: Sequence[Trajectory], algo: AlgoSpec | Any = None) -> list[list[float]]:
+        """The registered advantages of one group (see the module docstring); zeros for a filtered group."""
+        group = self._groups.get(id(trajectories[0]))
+        if group is None:
+            raise KeyError("advantages() needs the trajectories finish_group returned")
+        if len(group.own) != self.spec.group_size:
+            raise ValueError(f"the trainer ran {len(group.own)} searches per group; the preset registers "
+                             f"{self.spec.group_size} (set TrainConfig.group_size to it)")
+        returns = [s.terminal for s in group.own]
+        adv, credit, _ = group_step_advantages(group, self.spec)
+        no_credit = all(abs(c) <= 1e-12 for row in credit for c in row)
+        flat = bool(getattr(algo, "dynamic_sampling", True)) and no_credit and is_flat(
+            returns, float(getattr(algo, "flat_threshold", 1e-9)))
+        keep = self.filter.keep(float(np.std(returns))) and not flat
+        return adv if keep else [[0.0] * len(row) for row in adv]

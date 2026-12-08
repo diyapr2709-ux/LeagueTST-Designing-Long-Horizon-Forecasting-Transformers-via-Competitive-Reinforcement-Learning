@@ -1,0 +1,293 @@
+"""The held-out guard: names, provenance, metric, raw-series content and value fingerprints (verifier check 3)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from rl4_fixtures import (HELD_SPACE, anonymised_copy, fixture_allowlist, fixture_guard, fixture_provenance, fresh_copy,
+                          heldout_like, make_table, mapped, surrogate)
+
+from leaguetst.rl4 import guard as G
+from leaguetst.rl4 import tables as T
+from leaguetst.rl4.anonymize import relabel
+
+REPO = Path(__file__).resolve().parents[1]
+
+HELD_NAMES = ["ETTh1", "etth1_T96", "ETTh1T336", "ETT-h1", "ett_small_h1", "ETT_h1", "ETTm1", "ettm1-15min",
+              "ETT-small/ETTh1.csv", "transformer_oil_temperature", "ILI", "ILI_T24", "ILINet", "ilinet_weekly", "FluView",
+              "fluview", "FluNet", "flu", "influenza", "national_illness", "nationalillness", "national-illness",
+              "ILITOTAL", "weighted_ili", "% WEIGHTED ILI", "covid", "covid_deaths", "COVID-19", "sars_cov_2",
+              "respiratory_surveillance", "ILIT24", "pneumonia", "NREVSS"]
+LEGIT_NAMES = ["electricity", "traffic", "weather", "exchange_rate", "solar_AL", "PEMS03", "nn5_daily", "tycho_measles",
+               "fred_md", "beijing_air", "jena_roof", "lcbench_adult", "Fashion-MNIST", "hpob_5970_31", "pd1_task_7",
+               "patch_len", "stride", "dropout", "instance_norm", "half", "full", "synthetic", "mobility", "utility"]
+
+
+@pytest.fixture(scope="module")
+def held():
+    return heldout_like()
+
+
+@pytest.fixture(scope="module")
+def guard(held):
+    return fixture_guard([G.build_fingerprint("ETTh1_T336", held)])
+
+
+@pytest.mark.parametrize("name", HELD_NAMES)
+def test_every_held_out_name_is_refused(name):
+    assert G.name_hit(name)[0] == "held_out"
+
+
+@pytest.mark.parametrize("name", LEGIT_NAMES)
+def test_external_names_pass(name):
+    assert G.name_hit(name) is None
+
+
+def test_ett_sister_series_need_a_dated_allowance():
+    table = surrogate(3)
+    named = T.Table(table_id="ettm2_t96", dataset="ETTh2", space=table.space, obs=table.obs, provenance=table.provenance,
+                    full_run_epochs=table.full_run_epochs, latent=table.latent)
+    assert "sister series" in fixture_guard().reason(named)
+    assert fixture_guard(allow_datasets=["ETTh2"]).name_reason(named) is None
+
+
+def test_names_hidden_in_description_params_and_values_are_refused():
+    base = surrogate(4)
+    described = T.Table(table_id="x", dataset="synthetic", space=base.space, obs=base.obs, provenance=base.provenance,
+                        full_run_epochs=30, latent=base.latent, description="weekly fluview counts")
+    assert "flu" in fixture_guard().name_reason(described).lower()
+    with_params = T.Table(table_id="x", dataset="synthetic", space=base.space, obs=base.obs, provenance=base.provenance,
+                          full_run_epochs=30, latent=base.latent, params={"origin": {"file": "ETT-small/ETTh1.csv"}})
+    assert fixture_guard().name_reason(with_params)
+
+
+def _attacks(t: T.Table, rng: np.random.Generator) -> dict[str, T.Table]:
+    three = [c for c in t.space.ids if len(t.values(c)) == 3] or list(t.space.ids)
+    out = {
+        "exact, renamed": fresh_copy(t),
+        "relabelled": fresh_copy(relabel(t, 3, ("n_heads", "dropout", "instance_norm") if "n_heads" in t.space.fields
+                                         else ("dropout", "instance_norm", "stride"))),
+        "300-config subsample": fresh_copy(T.subsample(t, 1, 300)),
+        "x 1.0001": mapped(t, lambda v: v * 1.0001),
+        "x 2": mapped(t, lambda v: v * 2),
+        "+ 1e-6": mapped(t, lambda v: v + 1e-6),
+        "relative noise 1e-6": mapped(t, lambda v: v * (1 + 1e-6 * rng.standard_normal(len(v)))),
+        "rounded to 6 digits": mapped(t, lambda v: np.array([float(f"{x:.6g}") for x in v])),
+        "float32 round trip": mapped(t, lambda v: v.astype(np.float32).astype(np.float64)),
+        "log": mapped(t, np.log),
+        "maximise flip": mapped(t, lambda v: 10.0 - v + 1e-6),
+        "seeds sorted": mapped(t, np.sort),
+        "seed means": fresh_copy(t, {c: [float(np.mean(t.values(c)))] for c in t.space.ids}),
+        "one seed dropped": fresh_copy(t, {c: list(t.values(c)[:2]) if len(t.values(c)) == 3 else list(t.values(c))
+                                          for c in t.space.ids}),
+        "one seed dropped, log": fresh_copy(t, {c: list(np.log(t.values(c)[:2])) for c in t.space.ids}),
+        "random seed dropped, x3": fresh_copy(t, {c: list(3 * np.delete(np.array(t.values(c)), rng.integers(len(t.values(c)))))
+                                                 if len(t.values(c)) > 1 else [3 * t.values(c)[0]] for c in t.space.ids}),
+        "truncated to 100": fresh_copy(t, space=t.space.subset(three[:100])),
+        "truncated to 100, x2": mapped(fresh_copy(t, space=t.space.subset(three[:100])), lambda v: 2 * v),
+    }
+    for order in ("keep", "reverse", "shuffle"):
+        out[f"anonymised {order}"] = anonymised_copy(t, order)
+        out[f"anonymised {order}, log"] = mapped(anonymised_copy(t, order), np.log)
+        out[f"anonymised {order}, flip"] = mapped(anonymised_copy(t, order), lambda v: 10.0 - v + 1e-6)
+    return out
+
+
+def test_every_disguise_of_a_held_out_table_is_refused(held):
+    fps = [G.build_fingerprint("ETTh1_T336", held)]
+    attacks = _attacks(held, np.random.default_rng(0))
+    passed = [name for name, table in attacks.items() if G.value_reason(table, fps) is None]
+    assert not passed
+
+
+def test_single_seed_held_out_table_disguises_are_refused():
+    held = heldout_like(seed=11, seeds=1)
+    fps = [G.build_fingerprint("one_seed", held)]
+    rng = np.random.default_rng(1)
+    for name, table in _attacks(held, rng).items():
+        if "seed dropped" in name or "truncated" in name:
+            continue
+        assert G.value_reason(table, fps) is not None, name
+
+
+def test_external_style_tables_pass(held):
+    guard = fixture_guard([G.build_fingerprint("ETTh1_T336", held)])
+    legit = [T.surrogate_table(HELD_SPACE, 500 + s, f"sur{s}", T.SurrogatePrior(curves=False)) for s in range(8)]
+    legit.append(anonymised_copy(legit[0], "shuffle"))
+    legit.append(heldout_like(seed=99))
+    legit[-1] = fresh_copy(legit[-1], table_id="weather_t96", dataset="weather")
+    for table in legit:
+        assert G.value_reason(table, guard.fingerprints) is None, table.table_id
+    rng = np.random.default_rng(2)
+    records = [{"lr": float(rng.uniform(1e-4, 1e-1)), "depth": int(rng.integers(1, 9)), "act": str(rng.choice(["relu", "tanh"])),
+                "acc": float(rng.uniform(0.6, 0.95))} for _ in range(400)]
+    table = T.from_records(records, ("lr", "depth", "act"), "acc", table_id="lcbench_x", dataset="lcbench_x",
+                           source="lcbench.json", source_sha256="a" * 64, metric="val_accuracy",
+                           metric_split="validation", minimise=False)
+    assert G.value_reason(table, guard.fingerprints) is None
+
+
+def test_converter_input_is_fingerprinted_before_binning_and_flip(held):
+    fps = [G.build_fingerprint("ETTh1_T336", held)]
+    records = [{**held.space.choices[c], "score": v, "seed": i} for c in held.space.ids for i, v in enumerate(held.values(c))]
+    table = T.from_records(records, ("patch_len", "d_model", "dropout"), "score", table_id="pd1_task", dataset="pd1",
+                           source="pd1.jsonl", source_sha256="b" * 64, metric="val_error", metric_split="validation",
+                           minimise=False, bins=2, seed_key="seed")
+    assert table.pre_transform is not None
+    assert G.value_reason(table, fps) is not None
+
+
+def test_guard_refuses_to_run_without_fingerprints():
+    with pytest.raises(G.HeldOutTableError):
+        G.HeldOutGuard([], fixture_allowlist())
+
+
+def test_committed_fingerprints_load_with_their_pinned_digest(tmp_path):
+    fps = G.load_fingerprints()
+    assert [f.name for f in fps] == list(G.HELD_OUT)
+    assert all(f.n_configs == 2368 for f in fps)
+    tampered = tmp_path / "fp.json"
+    data = bytearray(G.FINGERPRINT_FILE.read_bytes())
+    data[100] = ord("0") if data[100] != ord("0") else ord("1")
+    tampered.write_bytes(bytes(data))
+    with pytest.raises(G.HeldOutTableError):
+        G.load_fingerprints(tampered)
+    assert G.HeldOutGuard.default(G.ProvenanceAllowlist()).fingerprints
+
+
+@pytest.mark.skipif(not (REPO / "results" / "ledger.jsonl").exists(), reason="needs the committed ledger")
+def test_real_held_out_tables_rebuild_the_committed_file_and_their_disguises_are_refused():
+    """Built through runner.table_rows (E1 rows, train and validation fields only)."""
+    tables = G.heldout_tables()
+    fps = [G.build_fingerprint(n, t) for n, t in tables.items()]
+    text = G.fingerprints_json(fps)
+    assert hashlib.sha256(text.encode()).hexdigest() == G.FINGERPRINT_SHA256
+    committed = G.load_fingerprints()
+    rng = np.random.default_rng(3)
+    for name, t in tables.items():
+        attacks = _attacks(t, rng) if name == "ILI_T24" else {
+            k: v for k, v in _attacks(t, rng).items() if "seed dropped, log" not in k and "random seed" not in k}
+        for label, table in attacks.items():
+            assert G.value_reason(table, committed) is not None, (name, label)
+    for s in range(3):
+        legit = T.surrogate_table(T.patchtst_space(), 900 + s, f"real-style-{s}", T.SurrogatePrior(curves=False))
+        assert G.value_reason(legit, committed) is None
+
+
+def test_provenance_allowlist():
+    sha = "c" * 64
+    records = [{"x": i % 4, "y": i % 3, "score": float(i % 7) + 0.5} for i in range(60)]
+    table = T.from_records(records, ("x", "y"), "score", table_id="hpob_1", dataset="hpob_1", source="hpob.json",
+                           source_sha256=sha, metric="val_error", metric_split="validation")
+    assert "not a registered file" in G.ProvenanceAllowlist().reason(table)
+    assert G.ProvenanceAllowlist(sources=frozenset({sha})).reason(table) is None
+    unknown = make_table(T.Space.product({"a": [0, 1]}), {'[0]': [1.0], '[1]': [2.0]},
+                         provenance=fixture_provenance(builder="handmade"))
+    assert "not registered" in fixture_allowlist().reason(unknown)
+    target = make_table(T.Space.product({"a": [0, 1]}), {'[0]': [1.0], '[1]': [2.0]}, provenance=fixture_provenance(tier="target"))
+    assert "deployment target" in fixture_allowlist().reason(target)
+    assert G.ProvenanceAllowlist().reason(surrogate(5)) is None
+    assert G.ProvenanceAllowlist().reason(T.subsample(relabel(surrogate(5), 1), 2, 40)) is None
+
+
+def test_tier_c_tables_need_a_passed_series_check():
+    rows = [{"config_id": f"c{i}", "seed": 1, "val_curve": [1.0, 0.9], "train_curve": [1.0, 0.8], "best_val_mse": 0.9 + i / 100,
+             "epochs_run": 2, "model_config": {"patch_len": 16, "stride": 8 if i % 2 else 16, "n_layers": i % 4 + 1, "n_heads": 4,
+                                               "d_model": 16 if i < 4 else 32, "ff_ratio": 2, "dropout": 0.1,
+                                               "instance_norm": True}}
+            for i in range(8)]
+    sha = "d" * 64
+    plain = T.from_patchtst_records(rows, table_id="weather_t96", dataset="weather", source="w.json", source_sha256=sha)
+    allow = G.ProvenanceAllowlist(sources=frozenset({sha}))
+    assert "raw-series" in allow.reason(plain)
+    verdict = G.SeriesVerdict("weather:OT", True, 0.6, "", G.WindowCorrelationCheck.name, 0.98)
+    checked = T.from_patchtst_records(rows, table_id="weather_t96", dataset="weather", source="w.json", source_sha256=sha,
+                                      series_check=verdict.record())
+    assert allow.reason(checked) is None
+    assert checked.space.choices["c1"]["stride"] == "half" and checked.space.choices["c0"]["stride"] == "full"
+
+
+def test_manifest_sources(tmp_path):
+    path = tmp_path / "MANIFEST.json"
+    path.write_text(json.dumps({"datasets": [{"name": "weather", "files": [{"path": "a.csv", "sha256": "e" * 64}]}],
+                                "note": {"sha256": "f" * 64, "other": "0" * 64}}))
+    assert G.ProvenanceAllowlist.from_manifest(path).sources == frozenset({"e" * 64, "f" * 64})
+
+
+def test_test_metric_tables_are_refused_unless_flagged():
+    sha = "1" * 64
+    records = [{"x": i % 4, "score": float(i) + 0.5} for i in range(20)]
+    for split in ("test", "unstated"):
+        table = T.from_records(records, ("x",), "score", table_id="nb201_x", dataset="nb201", source="nb.json",
+                               source_sha256=sha, metric="test_accuracy", metric_split=split)
+        guard = G.HeldOutGuard(G.load_fingerprints(), G.ProvenanceAllowlist(sources=frozenset({sha})))
+        assert split in guard.reason(table) or "test metric" in guard.reason(table)
+        flagged = G.HeldOutGuard(G.load_fingerprints(), G.ProvenanceAllowlist(sources=frozenset({sha})),
+                                 allow_test_metric=True, allow_unstated_metric=True)
+        assert flagged.reason(table) is None
+    with pytest.raises(ValueError):
+        T.Provenance(tier="A", builder="converter.from_records", source="x", source_sha256="", metric="m", metric_split="val")
+
+
+def test_check_raises_on_the_first_refused_table_and_returns_ids(guard):
+    good = [surrogate(20), surrogate(21)]
+    assert guard.check(good) == ["sur20", "sur21"]
+    with pytest.raises(G.HeldOutTableError, match="refused"):
+        guard.check(good + [fresh_copy(heldout_like())])
+
+
+# Raw-series content check.
+
+def _ar(rng: np.random.Generator, n: int, phi: float = 0.97) -> np.ndarray:
+    x = np.zeros(n)
+    e = rng.normal(size=n)
+    for i in range(1, n):
+        x[i] = phi * x[i - 1] + e[i]
+    return x
+
+
+@pytest.fixture(scope="module")
+def series():
+    rng = np.random.default_rng(5)
+    etth1 = {c: _ar(rng, 3000) + 3 * np.sin(np.arange(3000) * 2 * np.pi / 24 + i) for i, c in enumerate(["HUFL", "OT"])}
+    ili = {c: _ar(rng, 400, 0.9) + 5 * np.sin(np.arange(400) * 2 * np.pi / 52 + i) for i, c in enumerate(["ILITOTAL", "OT"])}
+    check = G.WindowCorrelationCheck.from_channels(etth1, ili, scale=0.5)
+    return etth1, ili, check
+
+
+def test_disguised_series_are_refused(series):
+    etth1, ili, check = series
+    rng = np.random.default_rng(6)
+    v, w = etth1["OT"], ili["OT"]
+    disguised = {
+        "renamed": (v, 60), "rescaled": (3.7 * v + 12, 60), "negated": (-v, 60), "reversed": (v[::-1].copy(), 60),
+        "truncated": (v[-1500:], 60), "every 2nd hour": (v[::2], 60), "noised 10%": (v + 0.1 * v.std() * rng.normal(size=len(v)), 60),
+        "15-minute interpolated": (np.interp(np.arange(len(v) * 4) / 4, np.arange(len(v)), v), 15),
+        "ILI rescaled": (0.3 * w - 5, 10080), "ILI every 2nd week": (w[::2], 10080), "ILI reversed": (w[::-1].copy(), 10080),
+        "ILI daily forward-filled": (np.repeat(w, 7), 1440),
+    }
+    for name, (values, step) in disguised.items():
+        verdict = check(name, values, step)
+        assert not verdict.passed, (name, verdict)
+
+
+def test_independent_series_pass(series):
+    _, _, check = series
+    rng = np.random.default_rng(7)
+    for i in range(5):
+        verdict = check(f"external{i}", _ar(rng, 2500) + rng.normal(size=2500), 60)
+        assert verdict.passed and verdict.max_r < 0.98
+
+
+def test_series_check_loads_trainval_and_guard_hook(trainval_dir, series):
+    check = G.WindowCorrelationCheck.from_trainval(trainval_dir)
+    assert set(check.queries) >= {"ETTh1_hourly", "ILI_weekly"}
+    guard = fixture_guard(series_check=series[2])
+    assert not guard.check_series("national_illness:OT", np.arange(100.0), 10080).passed
+    assert not guard.check_series("x", series[0]["OT"], 60).passed
+    with pytest.raises(G.HeldOutTableError):
+        fixture_guard().check_series("weather", np.arange(10.0), 60)

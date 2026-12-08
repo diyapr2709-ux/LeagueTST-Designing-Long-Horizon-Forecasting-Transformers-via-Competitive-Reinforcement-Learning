@@ -1,0 +1,207 @@
+"""The core protocol leaguetst/rl4/llm/trainer.py (developer B) calls, driven the way that trainer drives it."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import replace
+
+import numpy as np
+import pytest
+from rl4_fixtures import SPACE4, make_table, surrogate
+
+from leaguetst.rl4 import guard as G
+from leaguetst.rl4 import objective
+from leaguetst.rl4 import tables as T
+from leaguetst.rl4.core import Core, StreamingFilter, TableSampler, prompt_safe
+from leaguetst.rl4.interfaces import StepOutput, Trajectory
+from leaguetst.rl4.objective import MAIN_V4, MAIN_V4_LEAGUE
+from leaguetst.rl4.toy import ToyPolicy
+
+PRESET = replace(MAIN_V4, reward=replace(MAIN_V4.reward, group_size=3, pick_budgets=(2.0, 4.0)))
+LEAGUE = replace(MAIN_V4_LEAGUE, reward=PRESET.reward)
+B_ID_SUBSTRINGS = ("etth", "ettm", "illness", "ilinet", "ilitotal", "fluview", "flunet", "covid", "sarscov",
+                   "transformeroil", "influenza")
+
+
+def test_the_real_objective_offers_what_the_trainer_calls():
+    """Copied from developer B's tests/test_rl4_llm_trainer.py (the contract test)."""
+    for name in ("group_advantages", "is_flat", "clipped_weights", "kl_weights", "token_scale", "lr_at"):
+        assert callable(getattr(objective, name)), name
+    spec = getattr(objective, "MAIN", None) or objective.AlgoSpec()
+    for field in ("estimator", "clip_low", "clip_high", "inner_epochs", "minibatches", "aggregation", "kl"):
+        assert hasattr(spec, field), field
+    weights, diag = objective.clipped_weights(np.zeros(3), np.zeros(3), np.ones(3), 0.2, 0.28)
+    assert np.allclose(weights, 1.0) and "clip_fraction" in diag
+
+
+def _b_id_ok(table_id: str) -> bool:
+    compact = re.sub(r"[^a-z0-9]", "", table_id.lower())
+    tokens = [re.sub(r"\d+$", "", t) for t in re.split(r"[^a-z0-9]+", table_id.lower()) if t]
+    return not any(m in compact for m in B_ID_SUBSTRINGS) and not any(t in ("ili", "ett", "flu") for t in tokens)
+
+
+@pytest.fixture(scope="module")
+def guard():
+    return G.HeldOutGuard.default(G.ProvenanceAllowlist())
+
+
+def _core(guard, preset=PRESET, **kwargs) -> Core:
+    sampler = TableSampler([SPACE4], prior=T.SurrogatePrior(seeds=(1, 2), epochs=(10, 30)))
+    validation = [surrogate(900 + i) for i in range(2)]
+    return Core(sampler, validation, guard, preset, **kwargs)
+
+
+class Stub:
+    """Proposes k feasible configs (none on every third step), as an LLM that sometimes answers nothing."""
+
+    name = "stub"
+
+    def __init__(self, empty_every: int = 3):
+        self.empty_every = empty_every
+
+    def step(self, obs, k, rng_seed):
+        if self.empty_every and len(obs.history) % self.empty_every == 2:
+            return StepOutput([])
+        rng = np.random.default_rng(rng_seed)
+        seen = {repr(sorted(c.items())) for c, _, _ in obs.history}
+        options = [c for c in obs.configs if repr(sorted(c.items())) not in seen]
+        picks = rng.choice(len(options), size=min(k, len(options)), replace=False)
+        return StepOutput([options[int(i)] for i in picks])
+
+
+def _drive(core: Core, specs, policies, max_steps: int = 64):
+    """trainer._run_searches: lockstep steps until every env is done or max_steps."""
+    envs = [core.new_search(t, s, g) for t, s, g in specs]
+    steps = [0] * len(envs)
+    for step in range(max_steps):
+        active = [i for i, e in enumerate(envs) if not e.done]
+        if not active:
+            break
+        for i in active:
+            obs = envs[i].observation()
+            envs[i].submit(policies[i].step(obs, core.proposals_per_step(obs, 2), 1000 * i + step))
+            steps[i] += 1
+    return envs, steps
+
+
+def test_a_plain_update_runs_through_the_protocol(guard):
+    core = _core(guard)
+    rng = np.random.default_rng(0)
+    tables = core.training_tables(4, 0, rng)
+    ids = [core.table_id(t) for t in tables]
+    assert all(_b_id_ok(i) for i in ids) and len(set(ids)) == 4
+    for t, code in zip(tables, ids):
+        specs = [(t, 100 + j, 77) for j in range(PRESET.reward.group_size)]
+        envs, steps = _drive(core, specs, [Stub() for _ in specs])
+        assert all(e.done for e in envs) and max(steps) < 64
+        trajectories = core.finish_group(envs)
+        assert len(trajectories) == len(envs)
+        for traj, env, n in zip(trajectories, envs, steps):
+            assert isinstance(traj, Trajectory) and len(traj.step_rewards) == n == len(traj.steps)
+            assert traj.table_id == code and env.observation().table_id == code
+            assert traj.epochs_charged == env.episode.spent <= env.episode.budget
+        advantages = core.advantages(trajectories, objective.MAIN)
+        assert [len(a) for a in advantages] == steps
+
+
+def test_group_seed_is_the_oracle_seed_and_zero_proposals_end_the_search(guard):
+    core = _core(guard)
+    table = surrogate(930)
+    a, b = core.new_search(table, 1, 55), core.new_search(table, 2, 55)
+    config = table.space.choices[table.space.ids[3]]
+    view = core.view_of(table)
+    for env in (a, b):
+        env.submit(StepOutput([view.to_view(config)]))
+    assert a.observation().history[0][1] == b.observation().history[0][1]
+    lazy = core.new_search(table, 3, 56)
+    for _ in range(20):
+        if lazy.done:
+            break
+        lazy.submit(StepOutput([]))
+    assert lazy.done and len(lazy.steps) == 8
+    with pytest.raises(RuntimeError):
+        lazy.submit(StepOutput([]))
+
+
+def test_flat_groups_get_zero_advantages_and_streaming_filter_keeps_the_upper_share(guard):
+    core = _core(guard)
+    table = surrogate(931)
+    envs = [core.new_search(table, j, 9) for j in range(3)]
+    for e in envs:
+        while not e.done:
+            e.submit(StepOutput([]))
+    trajectories = core.finish_group(envs)
+    assert objective.is_flat([t.terminal_reward for t in trajectories], 1e-9)
+    assert all(r == 0.0 for t in trajectories for r in t.step_rewards)
+    assert core.advantages(trajectories, objective.MAIN) == [[0.0] * len(t.steps) for t in trajectories]
+    filt = StreamingFilter(replace(PRESET.reward, keep_fraction=0.75), window=64, warm=8)
+    sds = np.linspace(0.01, 0.2, 40)
+    kept = [filt.keep(float(x)) for x in sds]
+    assert all(kept[:8]) and np.mean(kept[8:]) > 0.5
+
+
+def test_anonymised_views_and_prompt_safety(guard):
+    core = _core(guard, anonymise_share=1.0)
+    table = core.training_tables(2, 0, np.random.default_rng(1))[0]
+    env = core.new_search(table, 1, 2)
+    obs = env.observation()
+    assert obs.anonymised and list(obs.fields) == ["x1", "x2", "x3", "x4"]
+    assert core.feasible(obs, obs.configs[0]) and not core.feasible(obs, {"x1": 9, "x2": 0, "x3": 0, "x4": 0})
+    unsafe = make_table(T.Space.product({"patch_tst": [1, 2], "b": [0, 1]}),
+                        {c: [1.0 + i] for i, c in enumerate(T.Space.product({"patch_tst": [1, 2], "b": [0, 1]}).ids)})
+    assert not prompt_safe(unsafe) and prompt_safe(surrogate(5))
+    named = _core(guard, anonymise_share=0.0)
+    named._assign_view(unsafe, np.random.default_rng(0))
+    assert named.view_of(unsafe).anonymised
+
+
+def test_league_groups_put_every_rival_inside_the_reward(guard):
+    core = _core(guard, preset=LEAGUE)
+    table = core.training_tables(1, 0, np.random.default_rng(2))[0]
+    pool = ["base", "snap0000", "snap0010"]
+    chosen = core.select_rivals(pool, 3, table, np.random.default_rng(0))
+    assert len(chosen) == 3 and set(chosen) <= set(pool)
+    learners, _ = _drive(core, [(table, j, 31) for j in range(3)], [ToyPolicy((4, 4, 4, 4), w=1.0) for _ in range(3)])
+    rivals, _ = _drive(core, [(table, 100 + j, 31) for j in range(3)], [Stub(0) for _ in range(3)])
+    trajectories = core.finish_league_group(learners, rivals, chosen)
+    group = core._groups[id(trajectories[0])]
+    assert len(group.rivals) == 3 + LEAGUE.league.classical_rivals
+    log = core.league_log[-1]
+    assert log["rivals"][:3] == chosen and log["rivals"][3] in LEAGUE.league.baselines
+    for env, score in zip(learners, group.own):
+        assert score.truth_reads <= {c for c, *_ in env.episode.charges}
+    plain = core.advantages(trajectories, objective.MAIN)
+    assert [len(a) for a in plain] == [len(t.steps) for t in trajectories]
+    with pytest.raises(ValueError):
+        _core(guard).finish_league_group(learners, rivals, chosen)
+
+
+def test_sampler_pairs_twins_and_teacher_episodes(guard):
+    sampler = TableSampler([SPACE4], pool=[surrogate(940), surrogate(941)],
+                           mixture={"surrogate": 0.5, "relabelled": 0.5}, prior=T.SurrogatePrior(seeds=(1, 1)))
+    tables = sampler(6, 3, np.random.default_rng(4))
+    assert len(tables) == 6
+    for parent, twin in zip(tables[::2], tables[1::2]):
+        assert twin.params["pair"] == parent.params["pair"] and twin.provenance.builder == "generator.antithetic"
+    guard.check(tables)
+    core = _core(guard)
+    from leaguetst.rl4.baselines import CategoricalTPE
+
+    trajectory = core.teacher_episode(tables[0], CategoricalTPE(startup=3), 5)
+    assert trajectory.steps and len(trajectory.step_rewards) == len(trajectory.steps)
+    assert math.isfinite(trajectory.terminal_reward) and _b_id_ok(trajectory.table_id)
+
+
+def test_held_out_tables_never_leave_the_core(guard):
+    from rl4_fixtures import fresh_copy, heldout_like
+
+    class Bad:
+        def __call__(self, n, update, rng):
+            return [surrogate(950), fresh_copy(heldout_like())]
+
+    core = Core(Bad(), [surrogate(951)], G.HeldOutGuard([G.build_fingerprint("ETTh1_T336", heldout_like())],
+                                                         G.ProvenanceAllowlist(builders=G.TRAINING_BUILDERS | {"fixture"})),
+                PRESET)
+    with pytest.raises(G.HeldOutTableError):
+        core.training_tables(2, 0, np.random.default_rng(0))

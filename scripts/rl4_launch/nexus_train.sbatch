@@ -1,0 +1,43 @@
+#!/bin/bash -l
+# Template (do not submit until the owner approves): five trained policies of one arm, p0..p4, one per array
+# task, at most four GPUs at once. Policy i starts from SFT student i (submit after nexus_sft.sbatch, with
+# --dependency=afterok:<sft job>). ARM is grpo_v3 or league_v3 (the league arm, owner's decision 5 Dec 2026).
+#   sbatch --export=ALL,KILL_DATE=...,VENUE_CAP_GPU_HOURS=...,COMMIT=<sha>,ARM=grpo_v3,CORE=<module:factory> \
+#       scripts/rl4_launch/nexus_train.sbatch
+# Same-seed rerun (GPU nondeterminism check): add RERUN_TAG=rerun1 and --array=<i> to rerun policy i with the
+# same seed into p<i>_rerun1/, then the job writes p<i>/compare_rerun1.json (validation and return spread,
+# identical adapter digests or not).
+# 150 updates at 8B were estimated at hours to days; the smoke run measures it first. If the QoS time limit is
+# below the measured need, lower --updates for the registration or ask the owner; jobs do not resume.
+#SBATCH --job-name=rl4-train
+#SBATCH --partition=tron
+#SBATCH --account=nexus
+#SBATCH --qos=default
+#SBATCH --gres=gpu:rtxa6000:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=32G
+#SBATCH --time=3-00:00:00
+#SBATCH --array=0-4%4
+#SBATCH --output=/fs/nexus-scratch/diyapr/leaguetst/rl4/logs/%x-%A_%a.out
+GPUS=1
+JOB_HOURS=72
+GPU_TYPE=rtxa6000
+MODEL=${MODEL:-qwen3-8b}
+UPDATES=${UPDATES:-150}
+CORE_KWARGS=${CORE_KWARGS:-"{}"}
+: "${ARM:?set ARM to grpo_v3 or league_v3}"
+: "${CORE:?set CORE to the RL core factory, module:factory}"
+set -euo pipefail
+: "${COMMIT:?set COMMIT}"
+# Slurm runs a spooled copy of this file, so the shared setup is read from the checkout of COMMIT.
+source "/fs/nexus-scratch/diyapr/leaguetst/rl4/code/$COMMIT/scripts/rl4_launch/nexus_common.sh"
+
+EXTRA=()
+if [ -n "${RERUN_TAG:-}" ]; then EXTRA=(--rerun-tag "$RERUN_TAG"); fi
+python scripts/rl4_launch/train.py grpo --arm "$ARM" --policy-index "$SLURM_ARRAY_TASK_ID" --model "$MODEL" \
+    --backend vllm --core "$CORE" --core-kwargs "$CORE_KWARGS" --root "$OUT" --updates "$UPDATES" \
+    --seed "$SLURM_ARRAY_TASK_ID" "${EXTRA[@]}"
+if [ -n "${RERUN_TAG:-}" ]; then
+    python scripts/rl4_launch/train.py compare --root "$OUT" --arm "$ARM" --policy-index "$SLURM_ARRAY_TASK_ID" \
+        --tag "$RERUN_TAG"
+fi

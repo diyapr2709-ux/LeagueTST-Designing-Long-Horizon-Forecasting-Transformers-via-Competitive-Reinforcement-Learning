@@ -1,0 +1,6 @@
+# Claude teacher and comparator calls (leaguetst/rl4/claude). Not installed in the repo's .venv: install into a
+# separate venv on the machine that makes the calls (python -m venv .venv-claude; .venv-claude/bin/pip install
+# -r requirements.txt -r requirements-claude.txt). anthropic 2.x sends API version 2026-10-21; the client never
+# sends temperature, top_p, top_k or budget_tokens. The key is read from ~/.config/leaguetst/anthropic.env at
+# call time. The tests use fakes and need none of this.
+anthropic==2.17.0

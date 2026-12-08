@@ -1,0 +1,12 @@
+# Attempt-4 LLM layer on a CUDA GPU (Nexus A6000/A5000): leaguetst/rl4/llm with the vLLM sampler.
+# A separate venv from requirements-lock.txt: vllm 0.34.0 pins torch 2.14.0 and transformers >=5.16.1,<5.23
+# (PyPI metadata, read 5 Dec 2026), while the locked repo env has torch 2.15.0 and transformers 5.24.0.
+# Built on a compute node by scripts/rl4_launch/nexus_env.sbatch; models come from the pinned revisions in
+# leaguetst/rl4/llm/models.py. The CPU tests need none of this (no vllm; transformers and peft as locked).
+-r requirements.txt
+vllm==0.34.0
+torch==2.14.0
+transformers==5.22.2
+peft==0.22.0
+accelerate==1.16.0
+huggingface_hub==2.4.0
