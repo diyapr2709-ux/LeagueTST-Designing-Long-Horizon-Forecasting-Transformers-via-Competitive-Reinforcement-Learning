@@ -79,7 +79,8 @@ TIER_B_ATTEMPTS = 20
 
 # Teacher plan: groups of episodes on one training table at one budget (3 TPE, 1 RE each).
 TEACHER_GROUPS = 500
-TEACHER_MEMBERS = ("tpe", "tpe", "tpe", "re")
+TEACHER_MEMBERS = ("tpe", "tpe", "tpe", "tpe")  # the attempt-4 critic: 500 training tables x 4 TPE searches
+TEACHER_KEEP = 2  # best 2 per table kept for SFT (the critic's ruling)
 TEACHER_BUDGETS = (25.0, 50.0)
 TEACHER_K = 1
 TEACHER_TIER_A_SHARE = 0.5
@@ -1032,33 +1033,42 @@ def reward_spec(budget: float):
 
 
 def teacher_plan(manifest: Mapping[str, Any], groups: int = TEACHER_GROUPS) -> list[dict]:
-    """Groups of teacher searches on training-side tables only: a seeded draw of tier (A or B), family (A) and table
-    without replacement, a budget, a view seed, and one search seed per member."""
+    """One group per distinct training-side table (never a repeat): n_A = min(training Tier A tables,
+    max(round(share x groups), groups - Tier B training entries)) Tier A tables (all of them when the target exceeds
+    the pool, else a seeded draw without replacement), the rest Tier B training entries drawn without replacement;
+    the tables are shuffled by the same seed and budgets alternate 25, 50 over that order. Each group has a view
+    seed, a core seed and one search seed per member (critic: 500 tables x 4 TPE searches, best 2 kept)."""
     rng = np.random.default_rng(derive_seed("teachers"))
-    pool_a: dict[str, list[str]] = {}
-    for r in manifest["tier_a"]:
-        if r["status"] == "kept" and r["split"] == "train":
-            pool_a.setdefault(r["family"], []).append(r["id"])
+    family = {r["id"]: r["family"] for r in manifest["tier_a"] if r["status"] == "kept"}
+    pool_a = sorted(r["id"] for r in manifest["tier_a"] if r["status"] == "kept" and r["split"] == "train")
     pool_b = sorted(e["table_id"] for e in manifest["tier_b"]["entries"] if e["split"] == "train")
-    for family in pool_a:
-        pool_a[family] = sorted(pool_a[family])
-    used: set[str] = set()
+    if groups > len(pool_a) + len(pool_b):
+        raise SystemExit(f"{groups} teacher tables asked for; the training side holds {len(pool_a) + len(pool_b)}")
+    n_a = min(len(pool_a), max(int(round(TEACHER_TIER_A_SHARE * groups)), groups - len(pool_b)))
+    chosen_a = pool_a if n_a == len(pool_a) else sorted(pool_a[int(i)] for i in rng.choice(len(pool_a), n_a, replace=False))
+    chosen_b = sorted(pool_b[int(i)] for i in rng.choice(len(pool_b), groups - n_a, replace=False))
+    items = [("A", t) for t in chosen_a] + [("B", t) for t in chosen_b]
     plan = []
-    for g in range(groups):
-        budget = TEACHER_BUDGETS[g % len(TEACHER_BUDGETS)]
-        tier = "A" if (pool_a and rng.random() < TEACHER_TIER_A_SHARE) or not pool_b else "B"
-        if tier == "A":
-            family = sorted(pool_a)[int(rng.integers(len(pool_a)))]
-            options = [t for t in pool_a[family] if t not in used] or pool_a[family]
-        else:
-            family = "tier_b"
-            options = [t for t in pool_b if t not in used] or pool_b
-        table_id = options[int(rng.integers(len(options)))]
-        used.add(table_id)
-        plan.append({"group": g, "tier": tier, "family": family, "table_id": table_id, "budget": budget,
+    for g, j in enumerate(rng.permutation(len(items))):
+        tier, table_id = items[int(j)]
+        plan.append({"group": g, "tier": tier, "family": family.get(table_id, "tier_b"), "table_id": table_id,
+                     "budget": TEACHER_BUDGETS[g % len(TEACHER_BUDGETS)],
                      "view_seed": int(rng.integers(2**31 - 1)), "core_seed": int(rng.integers(2**31 - 1)),
                      "members": [{"teacher": name, "seed": int(rng.integers(2**31 - 1))} for name in TEACHER_MEMBERS]})
     return plan
+
+
+def mark_selected(records: list[dict], keep: int = None) -> None:
+    """Mark the best ``keep`` episodes of each table by terminal return, ties by episode id (the order of
+    leaguetst.rl4.llm.sft.select_episodes, so keep_fraction 0.5 there selects the same rows)."""
+    keep = TEACHER_KEEP if keep is None else keep
+    by_table: dict[str, list[dict]] = {}
+    for rec in records:
+        by_table.setdefault(rec["table_id"], []).append(rec)
+    for recs in by_table.values():
+        ranked = sorted(recs, key=lambda r: (-r["terminal_reward"], r["episode_id"]))
+        for i, rec in enumerate(ranked):
+            rec["selected"] = i < keep
 
 
 def make_teacher(name: str):
@@ -1184,31 +1194,43 @@ def stage_teachers(args: argparse.Namespace) -> dict:
                   "allow_unstated": bool(manifest["rules"]["allow_unstated_metric"])}
     held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"], "rule": held["rule"]}
     init = (guard_args, held_args, str(out), lookup)
+    results = []
     if args.workers <= 1:
         _init_teacher_worker(*init)
         results = [run_group(g) for g in plan]
     else:
         ctx = mp.get_context("spawn")
         with ctx.Pool(processes=args.workers, initializer=_init_teacher_worker, initargs=init) as pool:
-            results = list(pool.imap(run_group, plan, chunksize=2))
+            for i, group in enumerate(pool.imap(run_group, plan, chunksize=1), 1):
+                results.append(group)
+                if i % 25 == 0 or i == len(plan):
+                    print(f"[teachers] {i}/{len(plan)} groups ({time.time() - start:.0f} s)", flush=True)
+    records = [rec for group in results for rec in group]
+    mark_selected(records)
     path = out / "episodes" / "teacher_episodes.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
-    records = [rec for group in results for rec in group]
     path.write_text("".join(dumps(rec) + "\n" for rec in records))
+    chosen = out / "episodes" / "teacher_episodes_selected.jsonl"
+    chosen.write_text("".join(dumps(rec) + "\n" for rec in records if rec["selected"]))
     counts: dict[str, int] = {}
     for rec in records:
-        key = f"{rec['teacher']}:b{int(rec['budget'])}:{rec['tier']}"
+        key = f"{rec['teacher']}:b{int(rec['budget'])}:{rec['tier']}{':selected' if rec['selected'] else ''}"
         counts[key] = counts.get(key, 0) + 1
     manifest["teachers"] = {
         "file": str(path.relative_to(out)), "sha256": sha256_file(path), "bytes": path.stat().st_size,
+        "selected_file": str(chosen.relative_to(out)), "selected_sha256": sha256_file(chosen),
+        "selected_bytes": chosen.stat().st_size, "selected": sum(r["selected"] for r in records),
+        "keep_rule": f"best {TEACHER_KEEP} of each table's {len(TEACHER_MEMBERS)} searches by terminal return, ties "
+                     "by episode id (as leaguetst.rl4.llm.sft.select_episodes with keep_fraction 0.5)",
         "episodes": len(records), "groups": len(plan), "members": list(TEACHER_MEMBERS),
         "budgets": list(TEACHER_BUDGETS), "k": TEACHER_K, "tier_a_share": TEACHER_TIER_A_SHARE,
         "counts": counts, "tables": len({g["table_id"] for g in plan}), "plan_seed": derive_seed("teachers"),
+        "tables_by_family": {f: sum(g["family"] == f for g in plan) for f in sorted({g["family"] for g in plan})},
         "plan": plan, "steps": sum(len(r["steps"]) for r in records),
         "reward": {"preset": "leaguetst.rl4.objective.MAIN_V4", "fields": asdict(reward_spec(50.0)),
                    "budget_25_pick_budgets": [25.0]},
-        "teachers": {"tpe": "leaguetst.rl4.baselines.OptunaTPE() (multivariate, 10 startup)",
-                     "re": "leaguetst.rl4.baselines.RegularizedEvolution() (population 20, sample 5)"},
+        "teachers": {"tpe": "leaguetst.rl4.baselines.OptunaTPE() (multivariate, 10 startup)"},
+        "ruling": "attempt-4 critic: 2,000 TPE teacher episodes as 500 training tables x 4 episodes, best 2 per table",
         "path": "leaguetst.rl4.core.Core.teacher_episode (env.Episode on replay.Oracle; 64-step cap; idle limit 8)",
         "pool": "training-side Tier A tables and Tier B training entries only (never meta-validation, HPO-B "
                 "meta-test, ETTh1 or ILI)",
@@ -1255,6 +1277,8 @@ def stage_verify(args: argparse.Namespace) -> dict:
     teachers = manifest.get("teachers")
     if teachers and sha256_file(out / teachers["file"]) != teachers["sha256"]:
         problems.append("teacher episodes: file sha256 differs")
+    if teachers and sha256_file(out / teachers["selected_file"]) != teachers["selected_sha256"]:
+        problems.append("selected teacher episodes: file sha256 differs")
     manifest["verify"] = {"tier_a_tables": len(kept), "tier_b_entries": len(entries), "problems": problems,
                           "passed": not problems, "seconds": round(time.time() - start, 1)}
     write_manifest(out, manifest)
@@ -1284,8 +1308,9 @@ def write_summary_md(out: Path) -> None:
         lines.append(f"Tier B entries: {s['tier_b']}; refused seeds: {s['tier_b_refused_attempts']}")
     if "teachers" in m:
         t = m["teachers"]
-        lines.append(f"Teacher episodes: {t['episodes']} in {t['groups']} groups on {t['tables']} tables; "
-                     f"{t['counts']}; {t['bytes']} bytes")
+        lines.append(f"Teacher episodes: {t['episodes']} in {t['groups']} groups on {t['tables']} tables "
+                     f"({t['tables_by_family']}); {t['selected']} selected ({t['keep_rule']}); {t['counts']}; "
+                     f"{t['bytes']} bytes, selected {t['selected_bytes']} bytes")
     if "verify" in m:
         lines.append(f"Verify: {'PASS' if m['verify']['passed'] else 'FAIL'}")
     lines.append(f"Timing (s): {m['timing']}")

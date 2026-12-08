@@ -366,6 +366,18 @@ def test_teacher_episodes(built):
     assert len(trajs) == len(records) and trajs[0].steps[-1][0].history
     rows = BT.trajectory_steps(records[0])
     assert rows[0]["observation"]["history"] == [] and rows[-1]["step"] == len(records[0]["steps"]) - 1
+    # The critic's ruling: tables x 4 TPE searches, distinct tables, one budget per table, best 2 kept per table.
+    assert all(rec["teacher"] == "tpe" for rec in records)
+    by_table = {}
+    for rec in records:
+        by_table.setdefault(rec["table_id"], []).append(rec)
+    assert len(by_table) == 6 == m["teachers"]["tables"]
+    for recs in by_table.values():
+        assert len(recs) == 4 and len({r["budget"] for r in recs}) == 1
+        ranked = sorted(recs, key=lambda r: (-r["terminal_reward"], r["episode_id"]))
+        assert [r["selected"] for r in ranked] == [True, True, False, False]
+    selected = [json.loads(line) for line in (out / m["teachers"]["selected_file"]).read_text().splitlines()]
+    assert len(selected) == 12 == m["teachers"]["selected"] and all(r["selected"] for r in selected)
 
 
 def test_teacher_accounting_replays_through_the_oracle(built):
@@ -409,7 +421,10 @@ def test_teacher_refuses_non_training_tables(built):
                        "held": BT.HeldOutTests({}, "f" * 64)})
     with pytest.raises(RuntimeError, match="not a training-side table"):
         BT._load_training_table({"table_id": val["id"], "tier": "A"})
-    plan = BT.teacher_plan(m, 50)
+    plan = BT.teacher_plan(m, 10)
+    assert len({g["table_id"] for g in plan}) == 10
+    with pytest.raises(SystemExit, match="training side holds"):
+        BT.teacher_plan(m, 10_000)
     train = {r["id"] for r in m["tier_a"] if r["status"] == "kept" and r["split"] == "train"}
     train |= {e["table_id"] for e in m["tier_b"]["entries"] if e["split"] == "train"}
     assert all(g["table_id"] in train for g in plan)
