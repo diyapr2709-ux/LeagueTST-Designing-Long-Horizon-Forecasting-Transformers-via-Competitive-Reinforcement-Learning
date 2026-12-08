@@ -10,8 +10,10 @@
 # Same-seed rerun (GPU nondeterminism check): add RERUN_TAG=rerun1 and --array=<i> to rerun policy i with the
 # same seed into p<i>_rerun1/, then the job writes p<i>/compare_rerun1.json (validation and return spread,
 # identical adapter digests or not).
-# 150 updates at 8B were estimated at hours to days; the smoke run measures it first. If the QoS time limit is
-# below the measured need, lower --updates for the registration or ask the owner; jobs do not resume.
+# A policy runs as a chain of jobs (A42.6): every job passes --resume, so it continues from the state saved after
+# the last finished update; with CHAIN_LEFT=<n> each job first queues its successor for the same array index
+# (afterany, so a time-limit kill starts the next job), and a finished or failed policy exits at once. An update
+# started three times without finishing marks the policy failed.
 #SBATCH --job-name=rl4-train
 #SBATCH --partition=tron
 #SBATCH --account=nexus
@@ -35,8 +37,13 @@ set -euo pipefail
 # Slurm runs a spooled copy of this file, so the shared setup is read from the checkout of COMMIT.
 source "/fs/nexus-scratch/diyapr/leaguetst/rl4/code/$COMMIT/scripts/rl4_launch/nexus_common.sh"
 
-EXTRA=()
-if [ -n "${RERUN_TAG:-}" ]; then EXTRA=(--rerun-tag "$RERUN_TAG"); fi
+CHAIN_LEFT=${CHAIN_LEFT:-0}
+if [ "$CHAIN_LEFT" -gt 0 ]; then
+    sbatch --array="$SLURM_ARRAY_TASK_ID" --dependency="afterany:${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}" \
+        --export="ALL,CHAIN_LEFT=$((CHAIN_LEFT - 1))" "$CODE/scripts/rl4_launch/nexus_train.sbatch"
+fi
+EXTRA=(--resume)
+if [ -n "${RERUN_TAG:-}" ]; then EXTRA+=(--rerun-tag "$RERUN_TAG"); fi
 python scripts/rl4_launch/train.py grpo --arm "$ARM" --policy-index "$SLURM_ARRAY_TASK_ID" --model "$MODEL" \
     --backend vllm --core "$CORE" --core-kwargs "$CORE_KWARGS" --root "$OUT" --updates "$UPDATES" \
     --seed "$SLURM_ARRAY_TASK_ID" "${EXTRA[@]}"

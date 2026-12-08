@@ -16,6 +16,17 @@ whatever their p. "RQ1: yes" needs all six credited.
 League family (caveat audit C1): league vs no league and league vs uniform rivals, Holm at 0.05; "competitive" is
 allowed only when both reject in the league's favour (A5).
 
+Gate G4 as registered in A42.10 and A42.11 with the critic's texts (E9, E10) is ``primary_family``: two fixed
+sequences, S_L for league_v3 and S_G for grpo_v3, each against sft_v3, random, tpe_warm, tpe, re and asha, each
+starting at 0.00625; a test's credited p-value is p* = max(p_main, p_worst, p_anon) when the trained arm's mean
+paired difference is below 0 in all three, every policy's mean is below 0 and the hierarchical interval lies below
+0 (main analysis), else 1; a test is credited when p* is at most its sequence's current level and every earlier
+test was credited; a sequence whose six tests are all credited passes its level to the other, which resumes at its
+first non-credited test at 0.0125; a sequence stopped at G-ID passes nothing. The worst case is E4b's rule D5. A
+trained arm whose values lack a policy index for a registered seed, or whose blocks are not the registered ones
+(five policies of 20 seeds; three of 20 for shuffled_v3), is refused. Family L: league_v3 against grpo_v3 and
+against uniform_v3, Holm at 0.025 on p*.
+
 Inputs are read only from committed files listed, with their sha256, in a committed input manifest
 (``load_committed_inputs``). Records of attempt 4 live under results/attempt4/; results/search/ (read by picks.py
 and e5_referee.py) is refused.
@@ -118,10 +129,16 @@ def load_committed_inputs(manifest_path: str | Path, repo: str | Path) -> dict[s
 
 @dataclass
 class ArmValues:
-    """One arm's endpoint value per search seed (lower is better) and the policy that produced it."""
+    """One arm's endpoint value per search seed (lower is better) and the policy that produced it; ``failed`` seeds
+    (failed or retried searches) and ``failed_policies`` (whose whole block counts as failed) feed the worst case."""
 
     values: dict[int, float]
     policy: dict[int, int] = field(default_factory=dict)
+    failed: frozenset[int] = frozenset()
+    failed_policies: frozenset[int] = frozenset()
+
+    def failed_seeds(self) -> set[int]:
+        return set(self.failed) | {s for s, p in self.policy.items() if p in self.failed_policies}
 
     def policy_of(self, seed: int) -> int:
         return self.policy.get(seed, 0)
@@ -218,7 +235,9 @@ def arms_from_inputs(inputs: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str,
     named, anon = {}, {}
     for record in inputs.values():
         arm = ArmValues({int(s): float(v) for s, v in record["values"].items()},
-                        {int(s): int(p) for s, p in record.get("policy", {}).items()})
+                        {int(s): int(p) for s, p in record.get("policy", {}).items()},
+                        frozenset(int(s) for s in record.get("failed", ())),
+                        frozenset(int(q) for q in record.get("failed_policies", ())))
         target = named if record["copy"] == "named" else anon if record["copy"] == "anon_keep" else None
         if target is None:
             raise ValueError(f"unknown copy {record['copy']!r}")
@@ -234,5 +253,184 @@ def primary_sequence_from_files(manifest_path: str | Path, repo: str | Path, tes
     """The primary family from committed inputs only (gate G4's entry point)."""
     named, anon = arms_from_inputs(load_committed_inputs(manifest_path, repo))
     result = primary_sequence(named, test_arm, anon or None, sequence, alpha, resamples, permutations)
+    result["inputs"] = json.loads(Path(manifest_path).read_text())["digest"]
+    return result
+
+
+# Attempt 4's registered G4 (A42.10, A42.11; critic E9, E10).
+
+SEQUENCE_V4 = ("sft_v3", "random", "tpe_warm", "tpe", "re", "asha")
+SEQUENCES_V4 = {"S_L": "league_v3", "S_G": "grpo_v3"}
+SEEDS_V4 = tuple(range(100))
+BLOCK = 20
+POLICY_BLOCKS = {"league_v3": 5, "grpo_v3": 5, "uniform_v3": 5, "shuffled_v3": 3, "sft_v3": 5}
+LEAGUE_ALPHA = 0.025
+
+
+def check_policy_map(name: str, arm: ArmValues, n_policies: int, block: int = BLOCK) -> None:
+    """Refuse an arm whose values lack a policy index for a registered seed or whose blocks are not contiguous blocks of
+    ``block`` seeds (seed s to policy s // block)."""
+    seeds = range(n_policies * block)
+    missing = [s for s in seeds if s not in arm.policy]
+    wrong = [s for s in seeds if s in arm.policy and arm.policy[s] != s // block]
+    if missing or wrong:
+        raise ValueError(f"{name}: policy map incomplete or not the registered blocks (missing {missing[:5]}, "
+                         f"wrong {wrong[:5]})")
+
+
+def worst_case(test: ArmValues, comparator: ArmValues, seeds: Sequence[int]) -> tuple[ArmValues, ArmValues]:
+    """E4b's rule D5: a registered seed the arm under test lacks, failed or retried takes the worst value observed in
+    either arm over all their seeds; such a seed of the comparator takes the best (lower is better)."""
+    seen = [v for v in list(test.values.values()) + list(comparator.values.values()) if np.isfinite(v)]
+    worst, best = max(seen), min(seen)
+    bad_t, bad_c = test.failed_seeds(), comparator.failed_seeds()
+    t = {s: worst if s not in test.values or s in bad_t or not np.isfinite(test.values[s]) else test.values[s]
+         for s in seeds}
+    c = {s: best if s not in comparator.values or s in bad_c or not np.isfinite(comparator.values[s])
+         else comparator.values[s] for s in seeds}
+    return ArmValues(t, dict(test.policy)), ArmValues(c, dict(comparator.policy))
+
+
+def completed(arm: ArmValues) -> ArmValues:
+    """The arm's completed seeds only (the main analysis)."""
+    bad = arm.failed_seeds()
+    return ArmValues({s: v for s, v in arm.values.items() if s not in bad and np.isfinite(v)}, dict(arm.policy))
+
+
+def p_star(main: Mapping[str, Any], worst: Mapping[str, Any], anon: Mapping[str, Any] | None) -> float:
+    """max(p_main, p_worst, p_anon) when the trained arm's mean is below 0 in all three, every policy's mean is below 0
+    and the hierarchical interval lies below 0 (main analysis); else 1."""
+    if anon is None:
+        return 1.0
+    ok = (all(r["mean_diff"] < 0 for r in (main, worst, anon)) and main["all_policies_win_side"]
+          and main["policy_interval_excludes_0"])
+    return float(max(main["p"], worst["p"], anon["p"])) if ok else 1.0
+
+
+def test_entry(test_arm: str, comparator: str, arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] | None,
+               seeds: Sequence[int] = SEEDS_V4, resamples: int = 4000, permutations: int = 200_000) -> dict[str, Any]:
+    """One registered test: the main, worst-case and anonymised-copy comparisons and its p*."""
+    main = compare(completed(arms[test_arm]), completed(arms[comparator]), 1.0, resamples, permutations)
+    wt, wc = worst_case(arms[test_arm], arms[comparator], seeds)
+    worst = compare(wt, wc, 1.0, resamples, permutations)
+    an = None
+    if anon and test_arm in anon and comparator in anon:
+        an = compare(completed(anon[test_arm]), completed(anon[comparator]), 1.0, resamples, permutations)
+    return {"comparator": comparator, "main": main, "worst": worst, "anonymised": an, "p_star": p_star(main, worst, an)}
+
+
+def sequence_procedure(p_stars: Mapping[str, Sequence[float]], alpha: float = ALPHA,
+                       stopped: Sequence[str] = ()) -> dict[str, dict[str, Any]]:
+    """The two-sequence procedure on credited p-values: each sequence starts at alpha over the number of sequences,
+    credits in order while p* is at most its level, and a sequence whose tests are all credited passes its level to the
+    sequences still running, which resume at their first non-credited test; a stopped (G-ID) sequence credits and
+    passes nothing. Returns, per sequence, the credited count, its final level and the level each test was tested at."""
+    names = list(p_stars)
+    level = {n: alpha / len(names) for n in names}
+    pos = {n: 0 for n in names}
+    tested: dict[str, list[float | None]] = {n: [None] * len(p_stars[n]) for n in names}
+    passed: set[str] = set()
+    handled: set[str] = set()
+
+    def advance(n: str) -> None:
+        if n in stopped:
+            return
+        while pos[n] < len(p_stars[n]):
+            tested[n][pos[n]] = level[n]
+            if p_stars[n][pos[n]] > level[n]:
+                return
+            pos[n] += 1
+
+    for n in names:
+        advance(n)
+    changed = True
+    while changed:
+        changed = False
+        for n in names:
+            if n in stopped or n in handled or pos[n] < len(p_stars[n]):
+                continue
+            handled.add(n)
+            others = [m for m in names if m not in stopped and pos[m] < len(p_stars[m])]
+            if not others:
+                continue
+            passed.add(n)
+            for m in others:
+                level[m] += level[n] / len(others)
+                advance(m)
+            level[n] = 0.0
+            changed = True
+    return {n: {"credited": pos[n], "level": level[n], "tested_at": tested[n], "passed_level": n in passed,
+                "stopped_at_gid": n in stopped} for n in names}
+
+
+def primary_family(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] | None,
+                   deployed: Mapping[str, bool] | None = None, alpha: float = ALPHA, resamples: int = 4000,
+                   permutations: int = 200_000) -> dict[str, Any]:
+    """Gate G4: both sequences with their statuses, family L and the answer (see the module docstring)."""
+    deployed = dict(deployed or {})
+    for name, n in POLICY_BLOCKS.items():
+        for copy in (arms, anon or {}):
+            if name in copy:
+                check_policy_map(name, copy[name], n)
+    stopped = [s for s, arm in SEQUENCES_V4.items() if not deployed.get(arm, True)]
+    entries = {s: [test_entry(arm, c, arms, anon, SEEDS_V4, resamples, permutations) if s not in stopped
+                   else {"comparator": c, "p_star": 1.0} for c in SEQUENCE_V4] for s, arm in SEQUENCES_V4.items()}
+    proc = sequence_procedure({s: [e["p_star"] for e in entries[s]] for s in entries}, alpha, stopped)
+    for s, rows in entries.items():
+        for i, e in enumerate(rows):
+            at = proc[s]["tested_at"][i]
+            e["tested_at"] = at
+            if s in stopped:
+                e["status"] = "stopped at G-ID"
+            elif i < proc[s]["credited"]:
+                e["status"] = "credited"
+            elif i == proc[s]["credited"]:
+                e["status"] = "rejected, co-condition failed" if e["main"]["p"] <= at and e["main"]["mean_diff"] < 0 \
+                    else "not rejected"
+            else:
+                e["status"] = "not reached"
+            e["credited"] = e["status"] == "credited"
+    family_l = league_family_v4(arms, anon, deployed, resamples, permutations)
+    family_l["competitive"] = family_l["competitive"] and bool(entries["S_L"][0].get("credited"))
+    full = {s: proc[s]["credited"] == len(SEQUENCE_V4) for s in entries}
+    first = {s: next((e["comparator"] for e in entries[s] if not e["credited"]), None) for s in entries}
+    if full["S_L"]:
+        answer = "RQ1: yes"
+    elif full["S_G"]:
+        answer = f"RQ1 as worded: no (S_L stopped at {first['S_L']}); the GRPO-trained architect without a league: yes"
+    else:
+        answer = f"RQ1: no (S_L stopped at {first['S_L']}, S_G stopped at {first['S_G']})"
+    answer += "; the league " + ("was" if family_l["competitive"] else "was not") + " shown to matter (family L)"
+    return {"alpha": alpha, "sequences": {s: {"arm": SEQUENCES_V4[s], "tests": entries[s], **proc[s]} for s in entries},
+            "family_l": family_l, "answer": answer}
+
+
+def league_family_v4(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] | None,
+                     deployed: Mapping[str, bool] | None = None, resamples: int = 4000,
+                     permutations: int = 200_000) -> dict[str, Any]:
+    """Family L: league_v3 against grpo_v3 and against uniform_v3, Holm at 0.025 on p* (league_v3 as the arm under
+    test); a comparison with an undeployed arm enters at p 1. "Competitive" also needs uniform_v3 at five policies
+    (and, in primary_family, test 1 of S_L credited)."""
+    deployed = dict(deployed or {})
+    tests = {}
+    for other in ("grpo_v3", "uniform_v3"):
+        if deployed.get("league_v3", True) and deployed.get(other, True) and other in arms and "league_v3" in arms:
+            tests[other] = test_entry("league_v3", other, arms, anon, SEEDS_V4, resamples, permutations)
+        else:
+            tests[other] = {"comparator": other, "p_star": 1.0}
+    adjusted = holm({k: v["p_star"] for k, v in tests.items()}, LEAGUE_ALPHA)
+    uniform_policies = len({p for p in arms["uniform_v3"].policy.values()}) if "uniform_v3" in arms else 0
+    for k in tests:
+        tests[k]["holm"] = adjusted[k]
+        tests[k]["rejected"] = adjusted[k]["reject"]
+    competitive = all(t["rejected"] for t in tests.values()) and uniform_policies >= 5
+    return {"alpha": LEAGUE_ALPHA, "tests": tests, "competitive": competitive, "uniform_policies": uniform_policies}
+
+
+def primary_family_from_files(manifest_path: str | Path, repo: str | Path, deployed: Mapping[str, bool] | None = None,
+                              resamples: int = 4000, permutations: int = 200_000) -> dict[str, Any]:
+    """Gate G4 from committed inputs only."""
+    named, anon = arms_from_inputs(load_committed_inputs(manifest_path, repo))
+    result = primary_family(named, anon or None, deployed, ALPHA, resamples, permutations)
     result["inputs"] = json.loads(Path(manifest_path).read_text())["digest"]
     return result

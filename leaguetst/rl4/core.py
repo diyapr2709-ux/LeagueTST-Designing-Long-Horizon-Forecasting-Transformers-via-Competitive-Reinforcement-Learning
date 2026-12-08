@@ -418,6 +418,21 @@ class Core:
         adv = self.batch_advantages([trajectories], algo)[0]
         return adv if adv is not None else [[0.0] * len(t.steps) for t in trajectories]
 
+    def state_dict(self) -> dict[str, Any]:
+        """What the core carries across updates (for the trainer's resume): its generator, the filter's window, the
+        league's win records and log."""
+        return {"rng": self.rng.bit_generator.state, "filter": list(self.filter.recent),
+                "league_wins": {k: list(v) for k, v in self.league.wins.items()} if self.league is not None else None,
+                "league_log": list(self.league_log)}
+
+    def load_state_dict(self, state: Mapping[str, Any]) -> None:
+        self.rng.bit_generator.state = state["rng"]
+        self.filter.recent.clear()
+        self.filter.recent.extend(state["filter"])
+        if self.league is not None:
+            self.league.wins = {k: list(v) for k, v in (state["league_wins"] or {}).items()}
+        self.league_log = list(state["league_log"])
+
     def update_stats(self) -> dict[str, Any]:
         """What was scored since the last call: groups, kept and flat counts, the largest and mean step-credit ratio
         (step credit SD over search advantage SD, capped at max_step_ratio) and the anchor hit rates; then starts

@@ -33,6 +33,15 @@ One update:
    objective.token_weights (a test checks it); gradient clipping, AdamW, the
    objective's warmup and schedule.
 
+Resume (A42.6): after every update the full state (trainable weights,
+optimiser, learning-rate step, every random generator, the core's filter
+window, league records and the snapshot pool) is saved to state/state.pt;
+run(resume=True) continues from it, bit-exact, so a policy runs as a chain of
+jobs. MismatchStop or a non-finite loss writes FAILED.json and the policy is
+never run again; any other interruption is infrastructure and resumes, unless
+the same update has been started MAX_STARTS times. DONE.json marks a
+finished policy.
+
 Every ``eval_every`` updates the policy searches the core's meta-validation
 tables at fixed seeds (paired across checkpoints); every
 ``checkpoint_every`` updates the adapter is saved with sha256 and the full
@@ -101,6 +110,18 @@ class RLCore(Protocol):
 
 class MismatchStop(RuntimeError):
     """Sampled and recomputed log-probabilities differ by more than the registered limit."""
+
+
+class NonFiniteLoss(RuntimeError):
+    """A minibatch's loss or gradient norm is not finite."""
+
+
+class PolicyFailed(RuntimeError):
+    """The policy was marked failed (FAILED.json); it is never relaunched."""
+
+
+MAX_STARTS = 3
+"""An update started this many times without finishing makes the policy failed (three infrastructure failures)."""
 
 
 def _preset_values(preset: Any) -> dict[str, Any]:
@@ -251,6 +272,7 @@ class GRPOTrainer:
         self._check_contract(policy)
         self.update_index = 0
         self.pool: dict[str, LLMPolicy] = {}
+        self.pool_paths: dict[str, Path] = {}
         self.best: tuple[float, int] | None = None
         self.stale = 0
         self.config = {"train": cfg, "algo": artifacts.plain_config(self.algo), "prompt": policy.prompt_spec,
@@ -517,6 +539,8 @@ class GRPOTrainer:
                         loss.backward()
                         total += float(loss.detach())
                     grad_norms.append(float(torch.nn.utils.clip_grad_norm_(self.params, self.cfg.max_grad_norm)))
+                    if not (math.isfinite(total) and math.isfinite(grad_norms[-1])):
+                        raise NonFiniteLoss(f"update {update}: loss {total}, gradient norm {grad_norms[-1]}")
                     self.optimizer.step()
                     losses.append(total)
         self.model.eval()
@@ -543,10 +567,12 @@ class GRPOTrainer:
         self.backend.add_adapter(name, path)
         self.pool[name] = LLMPolicy(name, self.policy.generator, self.policy.prompt_spec, self.policy.chat_kwargs,
                                     name, self.policy.feasible)
+        self.pool_paths[name] = path
         snapshots = [n for n in self.pool if n.startswith("snap")]
         while len(snapshots) > self.cfg.pool_size:
             oldest = snapshots.pop(0)
             del self.pool[oldest]
+            self.pool_paths.pop(oldest, None)
             if self.backend.shares_model and oldest in getattr(self.model, "peft_config", {}):
                 self.model.delete_adapter(oldest)
         artifacts.append_jsonl(self.out / "league.jsonl", {"update": update, "snapshot": name, "path": str(path),
@@ -608,7 +634,7 @@ class GRPOTrainer:
             mark = time.perf_counter()
             try:
                 row.update(self.train_on(items, update))
-            except MismatchStop as stop:
+            except (MismatchStop, NonFiniteLoss) as stop:
                 row["stopped"] = str(stop)
                 artifacts.append_jsonl(self.out / "updates.jsonl", row)
                 raise
@@ -627,17 +653,114 @@ class GRPOTrainer:
                     "peak_gb": torch.cuda.max_memory_allocated() / 2**30 if cuda else None})
         return row
 
-    def run(self) -> dict[str, Any]:
-        """All updates with evaluation, checkpoints, league snapshots and early stopping."""
+    def _state_path(self) -> Path:
+        return self.out / "state" / "state.pt"
+
+    def save_state(self, done: int, checkpoints: dict[int, str], last_saved: int | None) -> None:
+        """The full state after ``done`` updates, written atomically."""
+        import torch
+
+        core_state = getattr(self.core, "state_dict", None)
+        state = {"done": done, "checkpoints": dict(checkpoints), "last_saved": last_saved,
+                 "params": {n: p.detach().cpu().clone() for n, p in self.model.named_parameters() if p.requires_grad},
+                 "optimizer": self.optimizer.state_dict(), "torch_rng": torch.get_rng_state(),
+                 "numpy_rng": self.rng.bit_generator.state, "best": self.best, "stale": self.stale,
+                 "pool": {name: str(path) for name, path in self.pool_paths.items()},
+                 "core": core_state() if core_state is not None else None}
+        path = self._state_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        torch.save(state, path.with_suffix(".tmp"))
+        path.with_suffix(".tmp").replace(path)
+
+    def load_state(self) -> dict[str, Any]:
+        """Restore the state save_state wrote; returns it."""
+        import torch
+
+        state = torch.load(self._state_path(), weights_only=False)
+        named = dict(self.model.named_parameters())
+        with torch.no_grad():
+            for name, value in state["params"].items():
+                named[name].copy_(value.to(named[name].device))
+        self.optimizer.load_state_dict(state["optimizer"])
+        torch.set_rng_state(state["torch_rng"])
+        self.rng.bit_generator.state = state["numpy_rng"]
+        self.best, self.stale = state["best"], state["stale"]
+        for name, path in state["pool"].items():
+            if name == "base":
+                self._add_base()
+            else:
+                self.backend.add_adapter(name, path)
+                self.pool[name] = LLMPolicy(name, self.policy.generator, self.policy.prompt_spec,
+                                            self.policy.chat_kwargs, name, self.policy.feasible)
+                self.pool_paths[name] = Path(path)
+        load_core = getattr(self.core, "load_state_dict", None)
+        if state["core"] is not None and load_core is not None:
+            load_core(state["core"])
+        return state
+
+    def _add_base(self) -> None:
+        self.pool["base"] = LLMPolicy("base", self.policy.generator, self.policy.prompt_spec, self.policy.chat_kwargs,
+                                      None, self.policy.feasible)
+        self.pool_paths["base"] = Path("base")
+
+    def _truncate_logs(self, done: int) -> None:
+        """Drop log rows written after the saved state (an interrupted update is redone)."""
+        for name, limit in (("updates.jsonl", done - 1), ("eval.jsonl", done), ("league.jsonl", done)):
+            path = self.out / name
+            if path.exists():
+                keep = [line for line in path.read_text().splitlines()
+                        if line.strip() and json.loads(line)["update"] <= limit]
+                path.write_text("".join(line + "\n" for line in keep))
+
+    def _mark_failed(self, update: int, reason: str) -> None:
+        (self.out / "FAILED.json").write_text(json.dumps({"update": update, "reason": reason,
+                                                          "git_hash": artifacts.git_hash(), "venue": artifacts.venue()},
+                                                         indent=1, default=str))
+
+    def _count_start(self, update: int) -> None:
+        """Record that ``update`` is being started; the MAX_STARTS-th start of the same update marks the policy failed."""
+        path = self.out / "state" / "starts.json"
+        starts = json.loads(path.read_text()) if path.exists() else {}
+        starts[str(update)] = starts.get(str(update), 0) + 1
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(starts, sort_keys=True))
+        if starts[str(update)] > MAX_STARTS:
+            reason = f"update {update} interrupted {MAX_STARTS} times"
+            self._mark_failed(update, reason)
+            raise PolicyFailed(reason)
+
+    def run(self, resume: bool = False) -> dict[str, Any]:
+        """All updates with evaluation, checkpoints, league snapshots and early stopping; with ``resume``, continue from
+        the saved state (a finished policy returns its summary, a failed one raises PolicyFailed)."""
         cfg = self.cfg
-        self._sync(0)
-        if cfg.league:
-            self.pool["base"] = LLMPolicy("base", self.policy.generator, self.policy.prompt_spec,
-                                          self.policy.chat_kwargs, None, self.policy.feasible)
-            self.snapshot(0)
-        rows, checkpoints, last_saved = [], {}, None
-        for update in range(cfg.updates):
-            row = self.update(update)
+        if (self.out / "FAILED.json").exists():
+            raise PolicyFailed((self.out / "FAILED.json").read_text())
+        if resume and (self.out / "DONE.json").exists():
+            return json.loads((self.out / "summary.json").read_text())
+        first, checkpoints, last_saved = 0, {}, None
+        if resume and self._state_path().exists():
+            state = self.load_state()
+            first, checkpoints, last_saved = state["done"], dict(state["checkpoints"]), state["last_saved"]
+            self._truncate_logs(first)
+        else:
+            self._sync(0)
+            if cfg.league:
+                self._add_base()
+                self.snapshot(0)
+        if first > 0:
+            self._sync(first)
+        rows = [json.loads(line) for line in (self.out / "updates.jsonl").read_text().splitlines() if line.strip()] \
+            if first > 0 and (self.out / "updates.jsonl").exists() else []
+        stopped = cfg.patience is not None and self.stale >= cfg.patience and first > 0
+        for update in range(first, cfg.updates):
+            if stopped:
+                break
+            self._count_start(update)
+            try:
+                row = self.update(update)
+            except (MismatchStop, NonFiniteLoss) as failure:
+                self._mark_failed(update, f"{type(failure).__name__}: {failure}")
+                raise
             done = update + 1
             if cfg.league and done % cfg.snapshot_every == 0:
                 self.snapshot(done)
@@ -650,8 +773,8 @@ class GRPOTrainer:
                 last_saved = done
             artifacts.append_jsonl(self.out / "updates.jsonl", row)
             rows.append(row)
-            if cfg.patience is not None and self.stale >= cfg.patience:
-                break
+            self.save_state(done, checkpoints, last_saved)
+            stopped = cfg.patience is not None and self.stale >= cfg.patience
         if rows and last_saved != rows[-1]["update"] + 1:
             final = rows[-1]["update"] + 1
             checkpoints[final] = self.checkpoint(final, rows[-1].get("validation_return"))["adapter_sha256"]
@@ -663,4 +786,5 @@ class GRPOTrainer:
             {"git_hash": artifacts.git_hash(), "venue": artifacts.venue(), "versions": artifacts.versions(),
              "adapter_sha256": checkpoints, "best": summary["best"], "config": self.config}), indent=1,
             sort_keys=True))
+        (self.out / "DONE.json").write_text(json.dumps({"updates": len(rows), "git_hash": artifacts.git_hash()}))
         return summary

@@ -192,6 +192,19 @@ def test_no_registered_launch_can_select_the_continuity_model():
         assert models.CONTINUITY not in path.read_text(), path.name
 
 
+def test_training_jobs_chain_and_resume():
+    text = (LAUNCH / "nexus_train.sbatch").read_text()
+    assert "EXTRA=(--resume)" in text and "afterany:${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}" in text
+    assert "CHAIN_LEFT - 1" in text and "jobs do not resume" not in text
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import train
+    finally:
+        sys.path.remove(str(LAUNCH))
+    args = train.parse(["grpo", "--arm", "uniform_v3", "--policy-index", "1", "--root", "x", "--resume"])
+    assert args.resume and not train.parse(["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", "x"]).resume
+
+
 def test_rerun_comparison_reports_the_spread(tmp_path):
     sys.path.insert(0, str(LAUNCH))
     try:

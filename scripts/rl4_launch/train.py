@@ -73,6 +73,8 @@ def parse(argv=None):
     g.add_argument("--patience", type=int, default=None)
     g.add_argument("--gpu-memory-utilization", type=float, default=0.45)
     g.add_argument("--rerun-tag", default=None)
+    g.add_argument("--resume", action="store_true",
+                   help="continue from the policy's saved state (a chained job); a finished policy exits at once")
     c = sub.add_parser("compare")
     c.add_argument("--root", required=True)
     c.add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
@@ -145,7 +147,13 @@ def run_grpo(args) -> dict:
                                         "preset": artifacts.plain_config(preset), "sft_student": str(student),
                                         "sft_adapter_sha256": json.loads((student / "checkpoint.json").read_text())
                                         ["adapter_sha256"]})
-    return trainer.run()
+    from leaguetst.rl4.llm.trainer import PolicyFailed
+
+    try:
+        return trainer.run(resume=args.resume)
+    except PolicyFailed as failed:
+        print(f"policy marked failed, not relaunched: {failed}")
+        return {"failed": str(failed)}
 
 
 def compare(args) -> dict:

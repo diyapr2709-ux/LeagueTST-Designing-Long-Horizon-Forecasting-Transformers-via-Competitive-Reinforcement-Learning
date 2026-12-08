@@ -65,8 +65,9 @@ class FallbackPolicy(LLMPolicy):
         return out
 
 
-def run_arm(tmp_path, arm: str) -> tuple[GRPOTrainer, Core, dict, objective.Preset]:
+def make_trainer(tmp_path, arm: str, updates: int = 2) -> tuple[GRPOTrainer, Core, objective.Preset]:
     preset = small(getattr(objective, artifacts.ARM_PRESETS[arm]))
+    preset = replace(preset, trainer=replace(preset.trainer, updates=updates))
     core = make_core(preset, validation=2, space=SPACE, prior=PRIOR, seed=3)
     tok, base = models.tiny()
     model = attach_adapter(base, models.get("tiny"), "policy", r=4, alpha=8)
@@ -77,7 +78,73 @@ def run_arm(tmp_path, arm: str) -> tuple[GRPOTrainer, Core, dict, objective.Pres
     cfg = TrainConfig.from_preset(preset, arm, smoke=True, min_tables=2, eval_every=1, eval_searches=2,
                                   checkpoint_every=1, micro_batch=8)
     trainer = GRPOTrainer(model, tok, policy, core, cfg, tmp_path / "attempt4", models.get("tiny"), algo=preset.algo)
+    return trainer, core, preset
+
+
+def run_arm(tmp_path, arm: str) -> tuple[GRPOTrainer, Core, dict, objective.Preset]:
+    trainer, core, preset = make_trainer(tmp_path, arm)
     return trainer, core, trainer.run(), preset
+
+
+TIMING = ("seconds_rollout", "seconds_train", "seconds_update", "decode_tokens_per_s", "seconds", "peak_gb")
+
+
+def stable(path):
+    return [{k: v for k, v in r.items() if k not in TIMING} for r in rows(path)]
+
+
+@pytest.mark.parametrize("arm", ["grpo_v3", "league_v3"])
+def test_a_resumed_run_equals_an_uninterrupted_one(tmp_path, arm):
+    whole, _, _ = make_trainer(tmp_path / "whole", arm, updates=3)
+    whole.run()
+    cut, _, _ = make_trainer(tmp_path / "cut", arm, updates=3)
+    real_update = cut.update
+
+    def interrupted(update):
+        if update == 2:
+            raise RuntimeError("node failure")
+        return real_update(update)
+
+    cut.update = interrupted
+    with pytest.raises(RuntimeError, match="node failure"):
+        cut.run()
+    assert not (cut.out / "FAILED.json").exists() and not (cut.out / "DONE.json").exists()
+    again, _, _ = make_trainer(tmp_path / "cut", arm, updates=3)
+    summary = again.run(resume=True)
+    assert summary["updates"] == 3 and (again.out / "DONE.json").exists()
+    for name in ("updates.jsonl", "eval.jsonl") + (("league.jsonl",) if arm == "league_v3" else ()):
+        a, b = stable(whole.out / name), stable(again.out / name)
+        if name == "league.jsonl":
+            a, b = [r["snapshot"] for r in a], [r["snapshot"] for r in b]
+        assert a == b, name
+    for u in (1, 2, 3):
+        left = json.loads((whole.out / "checkpoints" / f"update_{u:04d}" / "checkpoint.json").read_text())
+        right = json.loads((again.out / "checkpoints" / f"update_{u:04d}" / "checkpoint.json").read_text())
+        assert left["adapter_sha256"] == right["adapter_sha256"], u
+    for (n, x), (_, y) in zip(whole.model.named_parameters(), again.model.named_parameters()):
+        assert torch.equal(x, y), n
+    assert again.run(resume=True) == json.loads((again.out / "summary.json").read_text())
+
+
+def test_failures_and_repeated_interruptions_mark_the_policy_failed(tmp_path, monkeypatch):
+    from leaguetst.rl4.llm.trainer import MAX_STARTS, NonFiniteLoss, PolicyFailed
+
+    nan, _, _ = make_trainer(tmp_path / "nan", "grpo_v3", updates=1)
+    monkeypatch.setattr(nan, "token_weights", lambda *a, **k: (np.full(len(a[0]), np.nan), {
+        "clip_fraction": 0.0, "ratio_max": 1.0}))
+    with pytest.raises(NonFiniteLoss):
+        nan.run()
+    assert json.loads((nan.out / "FAILED.json").read_text())["reason"].startswith("NonFiniteLoss")
+    with pytest.raises(PolicyFailed):
+        make_trainer(tmp_path / "nan", "grpo_v3", updates=1)[0].run(resume=True)
+    for attempt in range(MAX_STARTS):
+        trainer = make_trainer(tmp_path / "flaky", "grpo_v3", updates=1)[0]
+        trainer.update = lambda update: (_ for _ in ()).throw(RuntimeError("time limit"))
+        with pytest.raises(RuntimeError, match="time limit"):
+            trainer.run(resume=True)
+        assert not (trainer.out / "FAILED.json").exists()
+    with pytest.raises(PolicyFailed, match="interrupted"):
+        make_trainer(tmp_path / "flaky", "grpo_v3", updates=1)[0].run(resume=True)
 
 
 def rows(path):
