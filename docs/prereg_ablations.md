@@ -1631,3 +1631,16 @@ Output: results/ablations/AB7-partd.json and its summary results/ablations/AB7-p
 committed, and its part_d block ("computed": false) is superseded by the new file. Neither (d) nor (x) changes AB7's
 class, N1 or any slot of the novelty plan. Descriptive and post hoc; no claim under CLAUDE.md rule 6 rests on them. An
 independent verifier re-scores the output before any sentence from it enters the report.
+
+AB7 part (d) note, correction (8 Dec 2026, Anirudh's session, after results/ablations/AB7-partd.json was computed and
+after the independent verifier's report, results/verify/AB7/partd/README.md: PASS WITH FIXES, every value reproduced).
+Three corrections to the text; no choice and no value changes. (a) Point (4)'s reason is wrong. Holm over the 22
+p-values of docs/claims/E3.json rejects two tests: tpe vs random @50 (p 0.00111) and qwen_prompted vs tpe @25 (p
+0.00155). E3's wins were withheld by K7, not by Holm. The level stays 0.05 / 22. It is the strictest step; a
+near-oracle test ranked third would face 0.05 / 20, so the power at the first step is slightly conservative. (b) "The
+best config's value at seed h" in the units means the lowest value at seed h over all configs, as plateau.py's
+holdout_curve takes it, not the value of the table's best_id. This is a constant shift per h, and no power or
+advantage depends on it. (c) The limits of (x) were promised "with the output" and were not in the first output. The
+script now writes them to the JSON ("limits") and to the summary, and the summary calls the joint power an upper bound
+and lists the calls within Monte Carlo error of 0.80. The script was re-run, and every value is identical to the run
+the verifier checked; only the provenance changes.

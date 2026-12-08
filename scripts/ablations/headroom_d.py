@@ -284,6 +284,9 @@ def part_d(rows: list[dict], e3_runs: list[dict], pool_seeds: int = POOL_SEEDS, 
             "pool_values": {e: w["pool"][e].tolist() for e in ENDPOINTS},
         }
     return {"dataset": D_DATASET, "horizon": D_HORIZON, "pooled_seed_sd": sd, "held_seeds": list(HELD_SEEDS),
+            "unit": "a config's value at seed h minus the lowest value at seed h over all configs (plateau.py's "
+                    "holdout_curve convention), over the pooled seed SD; a constant shift per h, so no power or "
+                    "advantage depends on it",
             "top_n": {str(q): top_n(q, len(full.ids)) for q in QS}, "pool_seeds": pool_seeds, "draws": draws,
             "relabellings": relabelling_count, "levels": LEVELS, "primary_level": PRIMARY_LEVEL, "n_grid": list(n_grid),
             "registered_n": REGISTERED_N, "e3_harness_reproduced_seeds": reproduced, "effects": effects,
@@ -367,7 +370,27 @@ def part_x(headroom: dict[str, Any], draws: int = DRAWS, flips: int = SIGN_FLIPS
             "not_simulated": ["test 1 (against the policy's own SFT start)", "test 3 (against TPE warm-started from "
                               "the training tables)", "the co-conditions (anonymised copy, five policies, policy-level "
                               "interval)"],
+            "limits": X_LIMITS,
             "tables": out}
+
+
+X_LIMITS = [
+    "the power of all four classical steps together is an upper bound on the registered sequence's power for such a "
+    "policy: tests 1 and 3 and the co-conditions are not simulated and can only lower it",
+    "comparator values average two fresh seeds, where the critic proposes four, so their spread is larger than the "
+    "fourth attempt's would be",
+    "near-oracle values are single-seed: E3b seed 3001 on A10 (primary), or E6 table_best's optimistic reading with no "
+    "patience-10 stop (sensitivity)",
+    "the policy is a two-point model (a near-oracle pick or a random-search pick), not a model of any trained policy",
+    "arms are resampled independently, so the shared Oracle draws of the real design give no pairing gain here",
+    "30 committed search seeds per comparator are resampled to 100",
+    "this is not the power analysis that item 13 of docs/verdicts/RQ1_attempt4_plan.md asks the registration for",
+]
+
+
+def edge_calls(grid: list, powers: list[float], margin: float = 0.02) -> list[str]:
+    """Grid points next to an 80% call whose power lies within ``margin`` of 0.80 (Monte Carlo error at 2,000)."""
+    return [str(g) for g, p in zip(grid, powers) if abs(p - TARGET) < margin]
 
 
 def inputs() -> list[str]:
@@ -421,18 +444,46 @@ def summary(result: dict[str, Any]) -> str:
         need = d["seeds_needed_80"][PRIMARY_LEVEL][str(q)][MEAN_ENDPOINT]
         lines.append(f"| {q:g}% ({d['top_n'][str(q)]}) | {adv['25']:.2f} | {adv['50']:.2f} | {adv[MEAN_ENDPOINT]:.2f} | "
                      + " | ".join(cells) + f" | {need if need is not None else '> ' + str(max(d['n_grid']))} |")
-    lines += ["", "Advantage: random search's mean held-seed regret minus the near-oracle's, mean over held seeds.", "",
+    lines += ["", "Advantage: random search's mean held-seed regret minus the near-oracle's, mean over held seeds. "
+              f"Unit: {d['unit']}.", "",
+              "Beside it (mean over held seeds, mean endpoint, n = 30): power at Holm's last step (0.05) and the seeds "
+              "it needs for 80%; and at the first step, the pool restricted to seeds 0 to 29, and noise-free lookups:", "",
+              "| top q% | power at 0.05 | seeds for 80% at 0.05 | pool of seeds 0 to 29 | noise-free lookups |",
+              "|---|---|---|---|---|"]
+    sens = d["sensitivity_at_registered_n"]
+    for q in QS:
+        last = d["power"]["holm_last_step"][str(q)][MEAN_ENDPOINT][str(REGISTERED_N)]["mean"]
+        need = d["seeds_needed_80"]["holm_last_step"][str(q)][MEAN_ENDPOINT]
+        lines.append(f"| {q:g}% | {last:.2f} | {need if need is not None else '> ' + str(max(d['n_grid']))} | "
+                     f"{sens['e3_seeds_only'][PRIMARY_LEVEL][str(q)][MEAN_ENDPOINT]['mean']:.2f} | "
+                     f"{sens['noise_free_lookups'][PRIMARY_LEVEL][str(q)][MEAN_ENDPOINT]['mean']:.2f} |")
+    edges = []
+    for q in QS:
+        for e in ENDPOINTS:
+            powers = [d["power"][PRIMARY_LEVEL][str(q)][e][str(n)]["mean"] for n in d["n_grid"]]
+            edges += [f"top {q:g}% @{e}, n = {n}" for n in edge_calls(d["n_grid"], powers)]
+    lines += ["", "Within Monte Carlo error of 0.80 (|power - 0.80| < 0.02 at 2,000 experiments), so the seeds-needed "
+              "call there could move one grid step: " + ("; ".join(edges) if edges else "none") + ".", "",
               "## (x) Exploratory: power at the critic's proposed attempt-4 endpoint", "",
               f"{x['label']}. {x['endpoint']}. Test: {x['test']['name']}, n = {x['test']['n']}, alpha "
               f"{x['test']['alpha']}. Policy: {x['policy']}. Not simulated: " + "; ".join(x["not_simulated"]) + ".", "",
-              "Smallest pi (share of search seeds landing a near-oracle pick) with 80% power:", "",
-              "| table | reading | vs random | vs TPE | vs RE | vs ASHA | all four |", "|---|---|---|---|---|---|---|"]
+              "Limits:", ""] + [f"- {limit}" for limit in x["limits"]] + [
+              "", "Smallest pi (share of search seeds landing a near-oracle pick) with 80% power:", "",
+              "| table | reading | vs random | vs TPE | vs RE | vs ASHA | all four (upper bound) |",
+              "|---|---|---|---|---|---|---|"]
+    xedges = []
     for name, t in x["tables"].items():
         for reading in X_READINGS:
             need = t["readings"][reading]["pi_needed_80"]
             lines.append(f"| {name} | {reading} | " + " | ".join(
                 "not reached" if need[k] is None else f"{need[k]:.1f}" for k in (*X_COMPARATORS, "all_four")) + " |")
-    lines += ["", "Power of all four classical steps jointly, by pi:", "",
+            for k in (*X_COMPARATORS, "all_four"):
+                powers = [t["readings"][reading]["grid"][str(pi)]["power"][k] for pi in X_PI]
+                xedges += [f"{name} {reading} {k}, pi = {pi}" for pi in edge_calls(list(X_PI), powers)]
+    lines += ["", "Within Monte Carlo error of 0.80 (the pi call there could move one grid step): "
+              + ("; ".join(xedges) if xedges else "none") + ".", "",
+              "Power of all four classical steps together, by pi (an upper bound on the registered sequence's power "
+              "for such a policy):", "",
               "| table | reading | " + " | ".join(f"{pi:.1f}" for pi in X_PI) + " |",
               "|---|---|" + "---|" * len(X_PI)]
     for name, t in x["tables"].items():

@@ -220,6 +220,7 @@ def test_part_x_never_reads_pick_e4b_rows_or_forbidden_paths(fake_repo, guard, m
     assert guard.violations() == []
     assert result["part_d"] == {"rows": 300, "runs": 60}
     assert set(result["attempt4_reachability"]["tables"]) == {"ETTh1_T336", "ILI_T24"}
+    assert any("upper bound" in limit for limit in result["attempt4_reachability"]["limits"])
     assert result["provenance"]["ledger"]["by_table"]["ILI_T24"]["rows"] == {"E1": 300, "PICK": 40}
 
 
