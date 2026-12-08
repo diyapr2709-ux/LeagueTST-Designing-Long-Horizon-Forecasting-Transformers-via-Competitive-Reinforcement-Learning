@@ -1474,3 +1474,19 @@ and A37 to A39, which ran at 4c960269.)
   L35 Demšar, JMLR 7, https://www.jmlr.org/papers/volume7/demsar06a/demsar06a.pdf.
 
 ---
+
+## Owner decisions for the fourth RQ1 attempt, 8 Dec 2026 (before A42 and A43 are committed)
+
+Asked because the attempt-4 critic marked them OWNER-ONLY (critic_registration_RQ1_attempt4, section 4):
+
+* Nexus: the sponsor approved LeagueTST's use of Nexus tron for the Qwen3-8B training, with no GPU-hour cap or job
+  limit named beyond the default QoS (at most 4 GPUs at once); recorded in docs/ISSUES.md.
+* Rule 10: venue lines for Nexus and Zaratan MIG added beside rule 10 in CLAUDE.md, worded as the critic gave them.
+* Rule 5 for attempt 4: picks go to results/ledger.jsonl (PICK_V4); every other attempt-4 number (gates on V,
+  deployment records, A43's HPO-B and forecasting results, costs) lives in append-only files under results/attempt4/
+  and, for A43's seed-2022 and seed-2023 tables, results/external/ledger.jsonl, written once, and reaches docs/ and
+  the report only through scripts/report.py, never typed or edited by hand.
+* Timeline: the critic's dates stand (RL gate G-RL passed by 2027-01-10, kill date 2027-02-26); attempt 4 is not
+  aimed at the ICML 2027 deadlines.
+* First public push: the GitHub repository was public from its creation on 2026-10-29; under the critic's rule a
+  Claude model released after that date (Fable 5.2, 2026-11-09) runs on anonymised tables only.

@@ -28,6 +28,10 @@ A method "wins" only when gate G4 passes. A negative result is a valid result; r
 10. Never upload anything to Modal. data/trainval/ is already on the leaguetst-data Volume;
     Modal jobs read only that and write results to the leaguetst-runs Volume.
     ETTh1 jobs run with MODAL_PROFILE=diya-027, ILI jobs with MODAL_PROFILE=diyapr.
+    Venues added by the owner, 8 Dec 2026: Nexus (tron, A6000, at most 4 GPUs) runs the 8B SFT, training,
+    gates and LLM deployment and receives the sparse training checkout, the training bundle and, after the
+    freeze record, the deployment bundle holding the ETTh1 and ILI validation tables; Zaratan MIG 1g.5gb
+    slices run picks and external tables.
 
 ## Loop (one iteration)
 plan -> experimenter builds and runs -> verifier re-scores and runs gates ->
