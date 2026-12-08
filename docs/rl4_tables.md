@@ -73,25 +73,35 @@ opens `data/`, `results/final/` or `results/revalidation/`; the guard's pinned f
    the guard accepts is kept and every refused seed is recorded. Each entry is generated once at build time, so
    its content digest is in the manifest and `verify` regenerates it exactly.
 
-4. **teachers.** 500 groups of 4 searches (3 Optuna multivariate TPE, 1 regularized evolution), half at budget 25
-   and half at budget 50 full-run equivalents, one proposal per step, on training-side tables only (half Tier A,
-   family first then table; half Tier B training entries; tables drawn without replacement). Each group goes
-   through `core.Core`: the guard checks the table again, the core assigns its view (named or anonymised, as the
-   student sees tables), and `Core.teacher_episode` runs each search on `env.Episode` (replay.Oracle accounting,
-   64-step cap, idle limit 8) and scores it with MAIN_V4's reward (budget-25 searches pick at 25 only). A group's
-   four searches share one table and one budget, so rejection sampling (best half per table) compares like with
-   like. Output: one JSON line per trajectory with its seeds, the opaque table code and the real id, the view's
-   label maps, the history once, and per step the history length, budget used and proposals;
-   `trajectory_steps` expands a line into `leaguetst.rl4.llm.sft.episode_rows`' per-step rows and
-   `load_trajectories` rebuilds `interfaces.Trajectory` objects.
+4. **teachers** (the attempt-4 critic's ruling: 2,000 TPE episodes as 500 training tables x 4, best 2 per table).
+   500 distinct training-side tables: every training Tier A table once, the rest Tier B training entries drawn
+   without replacement; shuffled by a fixed seed, budgets alternating 25 and 50 full-run equivalents. Each table
+   gets 4 Optuna multivariate TPE searches at one budget, one proposal per step, each with its own search seed.
+   Each group goes through `core.Core`: the guard checks the table again, the core assigns its view (named or
+   anonymised, as the student sees tables), and `Core.teacher_episode` runs each search on `env.Episode`
+   (replay.Oracle accounting, 64-step cap, idle limit 8) and scores it with MAIN_V4's reward (budget-25 searches
+   pick at 25 only). The best 2 of each table's 4 by terminal return (ties by episode id, the order of
+   `leaguetst.rl4.llm.sft.select_episodes`) are marked `selected` and also written to
+   `episodes/teacher_episodes_selected.jsonl`. Output: one JSON line per trajectory with its seeds, the opaque
+   table code and the real id, the view's label maps, the history once, and per step the history length, budget
+   used and proposals; `trajectory_steps` expands a line into `episode_rows`' per-step rows and
+   `load_trajectories` rebuilds `interfaces.Trajectory` objects. Regularized evolution stays available
+   (`make_teacher("re")`) but is not in the v1 plan.
 
 5. **verify.** Every Tier A file's sha256 and content digest, every Tier B entry regenerated, the episode file's
    sha256.
 
 ## Rebuild
 
-    .venv/bin/python scripts/rl4_build_tables.py all --workers 8
+From the repository root, with leaguetst/rl4 present:
 
-or stage by stage (`tier-a`, `tier-b`, `teachers`, `verify`, each with `--workers 8`). The seeds are fixed in the
-script (`BASE_SEED` and `derive_seed` labels), so a rebuild reproduces the same files byte for byte; the manifest
-records the git commit, the sha256 of every leaguetst/rl4 module used and of the external MANIFEST.json.
+    .venv/bin/python scripts/rl4_build_tables.py all --workers 8 --note "<disclosure text>"
+
+or stage by stage: `tier-a --note ...`, then `tier-b`, `teachers` and `verify`, each with `--workers 8`. v1's
+Tier A and Tier B were built by one `all` run at commit dd544186 (the manifest's top-level `git`); that run was
+stopped in its teacher stage when the critic's ruling changed the teacher plan, and `teachers` and `verify` were
+then run at fe4b1b15 (their own `git` fields). The Tier A and Tier B generation code is identical at the two
+commits (fe4b1b15 only adds a `git` field to the tier-b manifest section, absent from v1's). The
+seeds are fixed in the script (`BASE_SEED` and the `derive_seed` labels), so a rebuild reproduces the same files
+byte for byte. The manifest also records the sha256 of every leaguetst/rl4 module used, of the external
+MANIFEST.json and of every output file.
