@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -96,8 +97,10 @@ def test_requirements_pin_the_gpu_and_claude_stacks():
     assert "anthropic==2.17.0" in (REPO / "requirements-claude.txt").read_text()
 
 
-@pytest.mark.parametrize("core", ["leaguetst.rl4.core:make_core", "leaguetst.rl4.llm.synthetic:make_core"])
-def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core):
+@pytest.mark.parametrize("core,arm", [("leaguetst.rl4.core:make_core", "grpo_v3"),
+                                      ("leaguetst.rl4.core:make_core", "league_v3"),
+                                      ("leaguetst.rl4.llm.synthetic:make_core", "grpo_v3")])
+def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core, arm):
     pytest.importorskip("torch")
     pytest.importorskip("peft")
     sys.path.insert(0, str(LAUNCH))
@@ -109,8 +112,8 @@ def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core):
     kwargs = ({"space": {"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]}, "validation": 1} if "rl4.core" in core
               else {"validation": 1, "n_fields": 4})
     report = smoke.main(["--model", "tiny", "--backend", "hf", "--device", "cpu", "--tables", "2", "--drawn", "2",
-                         "--group", "2", "--budget", "4", "--reasoning", "6", "--cap", "30", "--updates", "1",
-                         "--core", core,
+                         "--group", "2", "--budget", "4", "--reasoning", "6", "--cap", "30", "--updates", "2",
+                         "--arm", arm, "--deploy-tables", "1", "--deploy-seeds", "1", "--core", core,
                          "--core-kwargs", json.dumps(kwargs), "--out", str(out)])
     saved = json.loads((out / "smoke.json").read_text())
     assert saved["seconds_per_update"] and saved["decode_tokens_per_s"] > 0
@@ -118,7 +121,19 @@ def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core):
     assert saved["k_v3_1"]["peak_within_card"] is None and saved["memory"]["card"] is None
     assert saved["k_v3_1"]["mismatch_within_0.05"] and report["note"].startswith("timings")
     assert saved["sizes"]["answer"] == 30 - 6 - 8 and saved["sizes"]["k"] == 8 and saved["sizes"]["group"] == 2
-    assert (out / "speed.jsonl").exists() and (out / "grpo_v3" / "p0" / "job.json").exists()
+    assert (out / "speed.jsonl").exists() and (out / arm / "p0" / "job.json").exists()
+    measure = (out / "measure.json").read_bytes()
+    assert hashlib.sha256(measure).hexdigest() == report["measure_sha256"]
+    assert (out / "measure.json.sha256").read_text().split()[0] == report["measure_sha256"]
+    body = json.loads(measure)
+    assert body["kind"] == "MEASURE" and len(body["seconds_per_update"]) == 2 and body["git_hash"]
+    if "rl4.core" in core:
+        assert body["t_D"]["searches"] == 1 and body["t_D"]["seconds_per_search"] > 0
+    else:
+        assert body["t_D"]["seconds_per_search"] is None
+    if arm == "league_v3":
+        league = [json.loads(x) for x in (out / arm / "p0" / "league.jsonl").read_text().splitlines()]
+        assert [r["snapshot"] for r in league] == ["snap0000", "snap0001", "snap0002"]
 
 
 @pytest.mark.parametrize("card,total,peak,ok", [("NVIDIA RTX A6000", 48, 40.0, True), ("NVIDIA RTX A6000", 48, 46.5, False),

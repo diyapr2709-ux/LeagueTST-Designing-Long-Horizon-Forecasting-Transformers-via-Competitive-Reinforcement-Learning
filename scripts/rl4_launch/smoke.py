@@ -12,6 +12,13 @@ an A5000's 24 GB), and the K-V3-1 checks (answers that parse, reasoning spans th
 on their own, sampler and trainer log-probabilities within 0.05 per token).
 These are timings, not results; nothing here enters docs/ or the ledger.
 
+In a league arm the copy snapshots the policy every update (so checkpoint
+rivals run from the second update on). After training, t_D, the seconds per
+deployment search, is measured through the deployment harness
+(leaguetst.rl4.arena.run_arena, an LLM arm under the LLM step rules) on
+--deploy-tables meta-validation tables x --deploy-seeds seeds. The measured
+inputs of A42.14 go to measure.json with its sha256 in measure.json.sha256.
+
 --group, --k, --budget and --cap replace the preset's group size, LLM
 proposals per step, search budget (pick budgets at half and all of it) and
 completion cap (with the token_sum_constant) in a copy that both the core and
@@ -61,6 +68,8 @@ def parse(argv=None):
     p.add_argument("--cap", type=int, default=None, help="default: the preset's completion cap")
     p.add_argument("--reasoning", type=int, default=96)
     p.add_argument("--micro-batch", type=int, default=4)
+    p.add_argument("--deploy-tables", type=int, default=2)
+    p.add_argument("--deploy-seeds", type=int, default=2)
     p.add_argument("--core", default="leaguetst.rl4.core:make_core")
     p.add_argument("--core-kwargs", default="{}")
     p.add_argument("--objective", default="leaguetst.rl4.objective")
@@ -68,6 +77,42 @@ def parse(argv=None):
     p.add_argument("--max-model-len", type=int, default=8192)
     p.add_argument("--out", required=True)
     return p.parse_args(argv)
+
+
+def deployment_seconds(policy, core, preset, n_tables: int, n_seeds: int) -> dict:
+    """Seconds per deployment search through arena.run_arena (an LLM arm, LLM step rules) on the core's
+    meta-validation tables; None when the core has no Table objects (the synthetic timing core)."""
+    from leaguetst.rl4.arena import Arm, run_arena, step_rules
+    from leaguetst.rl4.tables import Table
+
+    tables = [t for t in list(core.validation_tables())[:n_tables] if isinstance(t, Table)]
+    if not tables or n_seeds < 1:
+        return {"seconds_per_search": None, "searches": 0}
+    k = step_rules("llm", preset)["k"]
+    mark = time.perf_counter()
+    result = run_arena([Arm("smoke", [policy], k=k, kind="llm")], tables, list(range(n_seeds)),
+                       preset.reward.pick_budgets, preset=preset)
+    seconds = time.perf_counter() - mark
+    return {"seconds_per_search": seconds / len(result.runs), "searches": len(result.runs),
+            "steps_mean": sum(r.steps for r in result.runs) / len(result.runs)}
+
+
+def write_measure(out: Path, report: dict, preset, args) -> str:
+    """measure.json: the measured inputs of the compute formulas, with the run's identity; returns its sha256 (also
+    written to measure.json.sha256)."""
+    import hashlib
+
+    body = {"kind": "MEASURE", "preset": preset.name, "arm": args.arm, "model": report["model"]["key"],
+            "backend": report["backend"], "git_hash": artifacts.git_hash(), "venue": artifacts.venue(),
+            "seconds_per_update": report["seconds_per_update"], "seconds_rollout": report["seconds_rollout"],
+            "seconds_train": report["seconds_train"], "decode_tokens_per_s": report["decode_tokens_per_s"],
+            "t_D": report["t_D"], "peak_gb": report["peak_gb"], "memory": report["memory"], "sizes": report["sizes"],
+            "k_v3_1": report["k_v3_1"], "note": report["note"]}
+    text = json.dumps(body, indent=1, sort_keys=True, default=str) + "\n"
+    (out / "measure.json").write_text(text)
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    (out / "measure.json.sha256").write_text(f"{digest}  measure.json\n")
+    return digest
 
 
 MEMORY_SHARE = 0.95
@@ -114,7 +159,8 @@ def main(argv=None) -> dict:
     tables = args.tables if args.tables is not None else trainer_spec.tables_per_update
     drawn = max(args.drawn if args.drawn is not None else tables + trainer_spec.oversample_tables, tables)
     trainer_spec = replace(trainer_spec, updates=args.updates, tables_per_update=tables, oversample_tables=drawn - tables)
-    preset = replace(preset, reward=reward, trainer=trainer_spec, algo=algo)
+    league = replace(preset.league, checkpoint_every=1) if preset.league is not None else None
+    preset = replace(preset, reward=reward, trainer=trainer_spec, algo=algo, league=league)
     prompt = PromptSpec(reasoning_tokens=args.reasoning)
     decode = DecodeSpec.capped(trainer_spec.max_new_tokens, args.reasoning, trainer_spec.temperature)
     factory = load_object(args.core)
@@ -137,6 +183,7 @@ def main(argv=None) -> dict:
                           extra_config={"smoke": True, "core": args.core, "core_kwargs": core_kwargs,
                                         "preset": artifacts.plain_config(preset)})
     summary = trainer.run()
+    t_d = deployment_seconds(policy, core, preset, args.deploy_tables, args.deploy_seeds)
     rows = [json.loads(line) for line in (trainer.out / "updates.jsonl").read_text().splitlines()]
     steps = sum(r["steps"] for r in rows)
     totals = policy.generator.totals
@@ -153,7 +200,7 @@ def main(argv=None) -> dict:
         "sizes": {"tables": tables, "drawn": drawn, "group": reward.group_size, "k": trainer_spec.llm_proposals_per_step,
                   "budget": reward.search_budget, "reasoning": decode.reasoning_tokens, "answer": decode.answer_tokens,
                   "max_steps": cfg.max_steps},
-        "trainer_summary": summary, "wall_seconds": time.perf_counter() - start,
+        "trainer_summary": summary, "t_D": t_d, "wall_seconds": time.perf_counter() - start,
         "note": "timings on the smoke core; not a result",
     }
     report["k_v3_1"] = {"mismatch_within_0.05": report["mismatch_mean"] <= 0.05,
@@ -163,6 +210,7 @@ def main(argv=None) -> dict:
     report["memory"] = memory_check(report["peak_gb"], args.device)
     report["k_v3_1"]["peak_within_card"] = report["memory"]["peak_within_card"]
     (out / "smoke.json").write_text(json.dumps(report, indent=1, default=str))
+    report["measure_sha256"] = write_measure(out, report, preset, args)
     print(json.dumps({k: report[k] for k in ("seconds_per_update", "decode_tokens_per_s", "peak_gb", "k_v3_1")},
                      default=str))
     return report
