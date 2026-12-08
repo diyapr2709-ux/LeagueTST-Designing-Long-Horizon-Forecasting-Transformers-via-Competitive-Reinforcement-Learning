@@ -2,6 +2,30 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-07 to 08 (Zaratan cleanup, pilot submission, attempt-4 code; owner's session, then overnight loop)
+
+* RQ2/RQ3 thread closed on main: c0beeb19 (critic-accepted sections) and 616bf639 (results/verify/RQ23/critic_accept,
+  naming c0beeb19; the A37, A38 and A39 sentences are released in docs/REPORT_DRAFT.md).
+* External pipeline branch worktree-agent-a462f420253b6a515: verifier fixes 9475bffb, pilot spec 4f88ef56 (owner's
+  commits). Not yet merged into main.
+* Zaratan: the msai635 group quota is shared by the class and went over its hard limit on 7 Dec from other users'
+  writes, so the first pilot submission failed while shipping code ("Disk quota exceeded"). At the owner's request the
+  owner's own scratch was cleaned, every deleted file having a sha256-verified copy on the Mac
+  (~/leaguetst_artifacts/zaratan_runs_2026-12-05/, ~/ocmdp_zaratan_backup_2026-12-05/): old run folders, the IS1 adapter
+  hard links, old code unpacks and the OCMDP folder. Group usage fell from 94.0 to about 67 GiB (hard 93.13), but BeeGFS
+  kept refusing writes after the delete (its over-quota list refreshes on a timer, as on 3 Dec); a watcher resubmits the
+  pilot once a test write succeeds. Pilot outputs are checked for pass criteria and measured SU only; no external table
+  value is read before RQ3X is registered. The schavan1 ACLs from IS1 were not removed (owner's call).
+* zrun: cancelled array ranges no longer count as pending worst case (~/leaguetst_zaratan/verify_log.md).
+* Attempt-4 code: developer B's LLM layer is complete in worktree agent-a6c3acc2303638036 (leaguetst/rl4/llm,
+  leaguetst/rl4/claude, scripts/rl4_launch; full suite 655 passed, 5 skipped; nothing committed). Developer A's RL core
+  (leaguetst/rl4 in worktree agent-a515cb5105355ee80) is finishing against the interface B needs, plus a CPU
+  signal-check script comparing the new reward setup with E4b's on the same tables. Both get an independent verifier on
+  a merged scratch copy before any commit.
+* Registrations for RQ3X (instance-norm twins across external families, with the owner-approved later-segment check)
+  and RQ2-LCB (E5's matched-set design on LCBench) are being drafted outside the repo; they go to the critic before the
+  owner commits them, and before any external table value is read.
+
 ## 2026-12-05, later (code verifier for A24 addendum 4 and A37 to A39, rethink, web lit-scouts, Zaratan state; owner's session)
 
 * The session that wrote the entry below stopped at 01:06 ET when VS Code restarted; its unfinished pieces (table
