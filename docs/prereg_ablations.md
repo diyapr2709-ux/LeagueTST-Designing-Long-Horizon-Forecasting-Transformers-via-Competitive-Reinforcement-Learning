@@ -1573,3 +1573,61 @@ only. E4 trained on Modal and has no SU.
 Descriptive and post hoc; no claim under CLAUDE.md rule 6 rests on it.
 
 **Alias note (2026-12-03).** The two AB7 registrations are AB7-A (28 Nov, Anirudh): TOST equivalence bounds and CPU replay arms, and AB7-B (1 Dec): headroom audit and break-even.
+
+AB7 part (d) note (8 Dec 2026, Anirudh's session, T1-2, before any part (d) value is computed). Written after parts
+(a) to (c) were computed and seen (results/ablations/AB7-headroom.json), after the registered E4b analysis, IS1 and the
+critic's verdict on the fourth RQ1 attempt (docs/verdicts/RQ1_attempt4_plan.md) were read, and after this session built
+a replay demo from E3, E4 and E4b traces that showed in-table regrets for search seeds 0 to 9. Before this note was
+committed, the only reads of repository data for (d) were counts: seeds per config in the ILI and ETTh1 E1 tables, the
+methods and seeds in E3's committed runs, and whether every pick of E3's random search, TPE, RE and ASHA at budgets 25
+and 50 has both PICK seeds. No value of (d) or of (x) below has been computed. Code: scripts/ablations/headroom_d.py,
+tested on synthetic tables only (tests/test_ab7_partd.py). The eight points (d) left open are fixed here.
+(1) Lookups. E3's rule: the search table is every E1 row of ILI except held seed h; each lookup sees one of the two
+remaining seeds, drawn per search seed and config by drawn_seed (leaguetst/search/replay.py), noise 0, as E3 ran ILI.
+holdout_build's noise-free two-seed means are reported beside at n = 30 only. Before any replay, random search on the
+full table at seeds 0 to 29 must reproduce E3's committed traces up to 50 full-run equivalents, or the script stops.
+(2) Top q%. q% of 2,368 rounded to the nearest integer: 24, 59 and 118 configs, ranked by the mean of the two
+non-held seeds, ties by config id.
+(3) One draw. One simulated experiment holds n near-oracle values (each a config drawn uniformly, with replacement,
+from the top set, scored at seed h) and n random-search values drawn with replacement from a pool: random search
+replayed at search seeds 0 to 999 on the held-out table, its picks at budgets 25 and 50 from the same run. "30 search
+seeds" is read as the test's size (30 against 30, as E3); the pool restricted to seeds 0 to 29 is reported beside at
+n = 30.
+(4) Holm level. E3's family as committed in docs/claims/E3.json: 22 tests at 0.05. The level is its first Holm step,
+0.05 / 22, the level a single real effect must clear when the other 21 tests do not reject, which is what E3 found. The
+last step (0.05) is reported beside as an upper bound. The 36-test family belongs to PICK's fresh-seed analysis, not
+to E3's test.
+(5) Relabellings. 100,000 Monte Carlo relabellings per simulated test, as permutation_test draws at 30 against 30,
+with the observed labelling counted and permutation_test's tolerance. One relabelling set per n, shared by every
+experiment (default_rng([7, 0, n])). At n = 10 permutation_test would enumerate exactly, and the Monte Carlo p differs
+from it only by Monte Carlo error. An experiment counts when p is at most the level and the near-oracle's mean is
+lower.
+(6) Held seeds. Power is computed for each held seed separately. The reported power is the mean of the three, shown
+with the minimum and maximum.
+(7) Seeds needed. Both arms grow together (n per arm), and random search's values come from the 1,000-seed pool. Grid:
+n = 10, 20, 30, 40, 50, 60, 80, 100, 150, 200, 300. "Seeds needed" is the smallest grid n whose mean power reaches
+0.80, otherwise "more than 300". It is given for every q and endpoint.
+(8) Endpoints. Budget 25, budget 50 and their mean (the E4b endpoint). The near-oracle's value is the same at both
+budgets; random search's value at the mean endpoint is the mean of its two picks' values at seed h.
+Units: the value at seed h minus the best config's value at seed h, over 0.009787 (part 1's constant). Every cell has
+2,000 experiments from default_rng([7, 2, h, q index, endpoint index, n]); the two sensitivity readings use 4 and 5 in
+place of 2.
+(x) Exploratory, not AB7's registered text, for planning RQ1's fourth attempt; not a claim. Power at the endpoint the
+critic proposed (verdict, 2.3): 100 search seeds per arm, E4b's two-sided sign-flip test (signflip_mc,
+scripts/e4b_analysis.py) at 0.0125 with 100,000 sign flips (default_rng([7, 1, 100])); an experiment counts when p is
+at most 0.0125 and the policy's mean is lower. Tables: ETTh1 and ILI. Comparators: E3's random search, TPE, RE and ASHA
+at search seeds 0 to 29, each seed's value the mean over budgets 25 and 50 of its pick's mean validation MSE at PICK
+seeds 4001 and 4002 (picks by scripts/picks.py's rule; random search's must equal part 1's committed values, or the
+script stops). A hypothetical policy lands, on each search seed, a near-oracle pick with probability pi (a value drawn
+from part 1's primary or sensitivity near-oracle values) and otherwise a random-search pick (drawn from random
+search's 30 values); pi = 0, 0.1, ..., 1. Every arm is resampled with replacement and independently, 2,000
+experiments per cell (default_rng([7, 3, table index, reading index, 10 pi])). Reported: power against each
+comparator, power of all four together (steps 2, 4, 5 and 6 of the critic's sequence), and the smallest pi with 80%.
+Limits, stated with the output: two fresh seeds, where the critic proposes four; single-seed near-oracle values (E3b
+seed 3001 on A10) or E6's optimistic reading; a two-point policy model; no pairing gain; tests 1 and 3 and the
+co-conditions are not simulated, so the joint power is an upper bound on the sequence's power for such a policy. Item
+13 of the verdict asks for power at the registered n and level from a committed script; this is not that registration.
+Output: results/ablations/AB7-partd.json and its summary results/ablations/AB7-partd.md. AB7-headroom.json stays as
+committed, and its part_d block ("computed": false) is superseded by the new file. Neither (d) nor (x) changes AB7's
+class, N1 or any slot of the novelty plan. Descriptive and post hoc; no claim under CLAUDE.md rule 6 rests on them. An
+independent verifier re-scores the output before any sentence from it enters the report.
