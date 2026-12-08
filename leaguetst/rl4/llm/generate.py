@@ -60,6 +60,15 @@ class DecodeSpec:
         """The longest completion, forced closing tag included."""
         return self.reasoning_tokens + self.answer_tokens + (8 if self.reasoning_tokens else 0)
 
+    @classmethod
+    def capped(cls, total: int, reasoning_tokens: int, temperature: float = 1.0) -> "DecodeSpec":
+        """The decoder whose longest completion is ``total`` tokens (a preset's max_new_tokens): the reasoning
+        span, the forced closing tag's 8, and the rest for the answer."""
+        answer = int(total) - int(reasoning_tokens) - (8 if reasoning_tokens else 0)
+        if answer < 1:
+            raise ValueError(f"a {reasoning_tokens}-token reasoning span leaves no answer within {total} tokens")
+        return cls(temperature=temperature, reasoning_tokens=int(reasoning_tokens), answer_tokens=answer)
+
 
 @dataclass
 class GenRequest:

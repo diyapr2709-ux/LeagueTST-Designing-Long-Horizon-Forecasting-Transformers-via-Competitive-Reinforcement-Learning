@@ -47,6 +47,11 @@ AGGREGATIONS = ("token_sum", "token_mean", "seq_mean")
 KL_DIRECTIONS = ("policy_ref", "ref_policy")
 SCHEDULES = ("cosine", "constant")
 KL_CLAMP = 20.0
+LOOKUP_FLOOR = 0.25
+IDLE_STEPS = 8
+"""Steps without a charge that end an LLM search (TrainerSpec.idle_limit in every preset)."""
+CLASSICAL_IDLE_STEPS = 50
+"""Steps without a charge that end a classical search (env.Episode's default)."""
 
 
 @dataclass(frozen=True)
@@ -95,11 +100,31 @@ class TrainerSpec:
     kl_reference: str
     temperature: float
     max_new_tokens: int
+    """The completion cap: reasoning span, forced closing tag and answer (DecodeSpec.capped); AlgoSpec's
+    token_sum_constant is the same number."""
     updates: int
     tables_per_update: int
     oversample_tables: int
-    proposals_per_step: int
+    llm_proposals_per_step: int
+    """Configs an LLM policy proposes per step (the trained arms, their snapshots, the SFT students, teacher
+    episodes written for them); the trainer's TrainConfig.k."""
+    classical_proposals_per_step: int
+    """Configs a classical method (random, TPE, RE, ASHA) proposes per step, as a league rival or an arm."""
     policies_per_arm: int
+    draw_rounds: int
+    """Draws of tables + oversample_tables per update (1: one draw of 40)."""
+    train_fraction: float
+    """Share of a kept search's steps that carry gradient (1: every step)."""
+    idle_limit: int
+    """Steps without a charge that end an LLM search, in training and deployment."""
+    classical_idle_limit: int
+    """Steps without a charge that end a classical search."""
+
+    def __post_init__(self) -> None:
+        if self.idle_limit != IDLE_STEPS or self.classical_idle_limit != CLASSICAL_IDLE_STEPS:
+            raise ValueError(f"the idle limits are registered at {IDLE_STEPS} (LLM) and {CLASSICAL_IDLE_STEPS} (classical)")
+        if self.draw_rounds < 1 or not 0 < self.train_fraction <= 1:
+            raise ValueError("bad draw_rounds or train_fraction")
 
 
 @dataclass(frozen=True)
@@ -117,6 +142,15 @@ class Preset:
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+    @property
+    def max_steps(self) -> int:
+        """The step cap of an LLM search (the trainer's max_steps and the core's teacher runs): twice the steps that
+        lookups down to LOOKUP_FLOOR of a full run need at ``llm_proposals_per_step`` per step (room for a failed
+        answer every other step), plus the core's 8 idle steps; on the registered tables (Tier B lookups cost at
+        least 11/30 of a full run) the budget ends a search first."""
+        lookups = self.reward.search_budget / LOOKUP_FLOOR
+        return 2 * math.ceil(lookups / max(1, self.trainer.llm_proposals_per_step)) + self.trainer.idle_limit
 
 
 def _aggregation_scale(mask: np.ndarray, spec: AlgoSpec) -> np.ndarray:
@@ -309,12 +343,13 @@ MAIN_V4 = Preset(
         step_cap=1.0, max_step_ratio=0.5, denoise=True, regret_clip=10.0, immediate=False),
     algo=AlgoSpec(
         estimator="grpo", clip_low=0.2, clip_high=0.28, inner_epochs=2, minibatches=4, std_norm=False,
-        dynamic_sampling=True, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=128.0, kl=0.0,
+        dynamic_sampling=True, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=296.0, kl=0.0,
         kl_direction="policy_ref", sampler_ratio_cap=2.0, lr=2e-5, warmup=10, lr_floor=0.1, schedule="cosine"),
     trainer=TrainerSpec(
         lora_rank=32, lora_alpha=64, lora_dropout=0.0, grad_clip=1.0, kl_reference="sft", temperature=1.0,
-        max_new_tokens=128, updates=150, tables_per_update=32, oversample_tables=8, proposals_per_step=1,
-        policies_per_arm=5),
+        max_new_tokens=296, updates=150, tables_per_update=32, oversample_tables=8, llm_proposals_per_step=8,
+        classical_proposals_per_step=1, policies_per_arm=5, draw_rounds=1, train_fraction=1.0, idle_limit=IDLE_STEPS,
+        classical_idle_limit=CLASSICAL_IDLE_STEPS),
     league=None,
     shuffle_rewards=False,
     reasons={
@@ -330,6 +365,10 @@ MAIN_V4 = Preset(
         "kl": "0 (DAPO; AB-G found 0, 0.04 and 0.1 indistinguishable); direction named for any run that turns it on",
         "filtering": "keep the 75% of groups with the largest return SD (RAGEN, S47); exact-equality filtering "
                      "rarely fires on continuous returns",
+        "proposals_per_step": "8 configs per LLM step (the LLM layer's prompt and decoder, about 10 steps per "
+                              "budget-50 search); classical methods propose 1 per step, as the earlier arms did",
+        "completion_cap": "296 tokens: a 96-token reasoning span, the 8-token forced close and 192 answer tokens for "
+                          "8 configs; the Dr. GRPO token_sum_constant is the same cap",
     },
 )
 """The main configuration. Reasons: the tail score and the within-group rank transform give the within-group spread
@@ -337,7 +376,8 @@ a linear percentile lacks near the top (lit-scout Q5, critic 6a); groups of 16 s
 tables per update (512 searches, twice v3's); variance filtering keeps the top 75% of groups
 (RAGEN); step credit at a quarter of the search-level advantage's SD, never above half (verifier check 1); KL 0
 (DAPO; AB-G found 0, 0.04 and 0.1 indistinguishable) with its direction named for any run that turns it on;
-truncated importance weight 2 for the sampler gap (verifier 13). The values per field are in ``reasons``."""
+truncated importance weight 2 for the sampler gap (verifier 13); 8 configs per LLM step and 1 per classical step,
+completions capped at 296 tokens. The values per field are in ``reasons``."""
 
 MAIN = MAIN_V4.algo
 """The update rule leaguetst/rl4/llm/trainer.py reads by default (objective.MAIN)."""
@@ -350,7 +390,7 @@ MAIN_V4_UNIFORM = replace(MAIN_V4, name="main_v4_uniform_rivals", league=replace
 """The league's control (A5): the same pool and group, rivals drawn uniformly instead of by strength."""
 
 MAIN_V4_SHUFFLED = replace(MAIN_V4, name="main_v4_shuffled", shuffle_rewards=True)
-"""The attribution arm: rewards permuted across the batch's tables before the advantages."""
+"""The attribution arm: rewards permuted across the batch's tables before the advantages (core.batch_advantages)."""
 
 E4B_LIKE = Preset(
     name="e4b_like",
@@ -360,17 +400,20 @@ E4B_LIKE = Preset(
         max_step_ratio=0.0, denoise=False, regret_clip=10.0, immediate=True),
     algo=AlgoSpec(
         estimator="grpo", clip_low=None, clip_high=None, inner_epochs=1, minibatches=1, std_norm=False,
-        dynamic_sampling=False, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=128.0, kl=0.04,
+        dynamic_sampling=False, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=296.0, kl=0.04,
         kl_direction="ref_policy", sampler_ratio_cap=None, lr=1e-4, warmup=0, lr_floor=1.0, schedule="constant"),
     trainer=TrainerSpec(
         lora_rank=16, lora_alpha=32, lora_dropout=0.0, grad_clip=1.0, kl_reference="base", temperature=1.0,
-        max_new_tokens=128, updates=150, tables_per_update=32, oversample_tables=8, proposals_per_step=1,
-        policies_per_arm=5),
+        max_new_tokens=296, updates=150, tables_per_update=32, oversample_tables=8, llm_proposals_per_step=8,
+        classical_proposals_per_step=1, policies_per_arm=5, draw_rounds=1, train_fraction=1.0, idle_limit=IDLE_STEPS,
+        classical_idle_limit=CLASSICAL_IDLE_STEPS),
     league=None,
     shuffle_rewards=False,
     reasons={"group_size": "E4b's group of 8", "baseline": "E4b's centred rank (league2.rank_advantages)",
              "score": "E4b's immediate per-step rank on observed values", "step_credit": "none in E4b",
-             "kl": "E4b's k3 to the base at 0.04", "filtering": "none in E4b"},
+             "kl": "E4b's k3 to the base at 0.04", "filtering": "none in E4b",
+             "proposals_per_step": "MAIN_V4's, so the ablation changes the update only",
+             "completion_cap": "MAIN_V4's"},
 )
 """E4b's update for the ablation: one on-policy pass (ratio 1), no clip, k3 to the base at 0.04 (its gradient follows
 KL(ref || pi)), E4b's immediate rank reward on observed values, no filtering, LoRA r16 alpha 32, lr 1e-4."""

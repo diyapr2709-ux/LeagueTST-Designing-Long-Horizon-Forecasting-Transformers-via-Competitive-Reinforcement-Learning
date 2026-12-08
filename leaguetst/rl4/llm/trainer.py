@@ -10,11 +10,15 @@ One update:
    same table by frozen past snapshots of this policy (or the base), chosen
    by the core;
 2. score each table's group with the core (finish_group, or
-   finish_league_group in league mode); advantages are the objective's group
-   advantages of the terminal returns plus each step's credit from the core
-   (or the core's own ``advantages`` hook); a group with equal returns and no
-   step credit is dropped (dynamic sampling); keep the first
-   ``tables_per_update`` (at least 32) non-flat groups;
+   finish_league_group in league mode); with the core's ``batch_advantages``
+   hook (leaguetst.rl4.core.Core) the whole draw goes to the core at once and
+   the trainer keeps exactly the groups it keeps (the registered variance
+   filter, step credit and shuffled control over the batch); a core without
+   the hook gets B's rule: the objective's group advantages of the terminal
+   returns plus each step's credit, a group with equal returns and no step
+   credit dropped (dynamic sampling), the first ``tables_per_update`` kept;
+   a second draw (``draw_rounds``) runs only while fewer than
+   ``tables_per_update`` groups are kept;
 3. recompute the completions' log-probabilities under the current adapter
    (the old policy of the clipped ratio; the sampler's own log-probabilities
    feed the mismatch stop, A22's 0.05 per token, and, if ``is_cap`` is set,
@@ -22,9 +26,12 @@ One update:
    for the sampler/trainer gap), and the reference's if the KL weight is
    above 0;
 4. ``inner_epochs`` passes over ``minibatches`` minibatches: the loss is
-   -sum(weight * logp) with the weights from objective.clipped_weights and
-   objective.kl_weights, scaled by objective.token_scale; gradient clipping,
-   AdamW, the objective's warmup and cosine schedule.
+   -sum(weight * logp) with the weights from objective.clipped_weights (times
+   the truncated importance weight) and objective.kl_weights in the preset's
+   KL direction (times the ratio), scaled by objective.token_scale with the
+   preset's token_sum_constant; together they equal
+   objective.token_weights (a test checks it); gradient clipping, AdamW, the
+   objective's warmup and schedule.
 
 Every ``eval_every`` updates the policy searches the core's meta-validation
 tables at fixed seeds (paired across checkpoints); every
@@ -34,8 +41,12 @@ re-registered after each update, and the engine sleeps while the trainer
 runs (colocate).
 
 The objective is leaguetst.rl4.objective (developer A). The trainer calls
-AlgoSpec (or MAIN), group_advantages, is_flat, clipped_weights, kl_weights,
-token_scale and lr_at, with the signatures used below.
+its MAIN (or the arm's preset's AlgoSpec), group_advantages, is_flat,
+clipped_weights, kl_weights, token_scale and lr_at, with the signatures used
+below. TrainConfig.from_preset gives the config an arm's preset fixes; the
+trainer refuses a learning rate, importance-weight cap or completion cap
+that disagrees with the AlgoSpec, and calls the core's optional
+check_config(cfg, algo) before any rollout.
 """
 
 from __future__ import annotations
@@ -53,6 +64,7 @@ import numpy as np
 
 from leaguetst.rl4.interfaces import Observation, StepOutput, Trajectory
 from leaguetst.rl4.llm import artifacts
+from leaguetst.rl4.objective import MAIN_V4, MAIN_V4_LEAGUE
 from leaguetst.rl4.llm.generate import derive_seed, use_adapter
 from leaguetst.rl4.llm.policy import LLMPolicy, LLMStepOutput, step_many
 from leaguetst.rl4.llm.screens import refuse_held_out
@@ -72,8 +84,9 @@ class SearchEnv(Protocol):
 
 class RLCore(Protocol):
     """What the trainer needs from the RL core. Optional hooks: proposals_per_step(obs, k),
-    advantages(trajectories, algo), select_rivals(pool, n, table, rng),
-    finish_league_group(learner_envs, rival_envs, rival_names), record_league(row)."""
+    batch_advantages(groups, algo), select_rivals(pool, n, table, rng),
+    finish_league_group(learner_envs, rival_envs, rival_names), record_league(row), check_config(cfg, algo),
+    update_stats()."""
 
     def training_tables(self, n: int, update: int, rng: np.random.Generator) -> Sequence[Any]: ...
 
@@ -90,44 +103,69 @@ class MismatchStop(RuntimeError):
     """Sampled and recomputed log-probabilities differ by more than the registered limit."""
 
 
+def _preset_values(preset: Any) -> dict[str, Any]:
+    """The TrainConfig fields a preset (leaguetst.rl4.objective.Preset) fixes."""
+    t, league = preset.trainer, preset.league
+    values: dict[str, Any] = dict(
+        updates=t.updates, tables_per_update=t.tables_per_update, tables_drawn=t.tables_per_update + t.oversample_tables,
+        group_size=preset.reward.group_size, k=t.llm_proposals_per_step, max_steps=preset.max_steps,
+        peak_lr=preset.algo.lr, max_grad_norm=t.grad_clip, is_cap=preset.algo.sampler_ratio_cap,
+        league=league is not None, draw_rounds=t.draw_rounds, train_fraction=t.train_fraction)
+    if league is not None:
+        values.update(league_rivals=league.snapshot_rivals, snapshot_every=league.checkpoint_every,
+                      pool_size=league.max_checkpoints)
+    return values
+
+
+_MAIN = _preset_values(MAIN_V4)
+_LEAGUE = _preset_values(MAIN_V4_LEAGUE)
+
+
 @dataclass(frozen=True)
 class TrainConfig:
-    """One trained policy's run; arms differ from the main config in one field at a time."""
+    """One trained policy's run; arms differ from the main config in one field at a time. The preset fields'
+    defaults are read from MAIN_V4 (the league sizes from MAIN_V4_LEAGUE); an arm's run uses from_preset."""
 
     arm: str = "grpo_v3"
     policy_index: int = 0
-    updates: int = 150
-    tables_per_update: int = MIN_TABLES
-    tables_drawn: int = 40
-    draw_rounds: int = 2
+    updates: int = _MAIN["updates"]
+    tables_per_update: int = _MAIN["tables_per_update"]
+    tables_drawn: int = _MAIN["tables_drawn"]
+    draw_rounds: int = _MAIN["draw_rounds"]
     min_tables: int = MIN_TABLES
-    group_size: int = 8
-    k: int = 8
-    max_steps: int = 64
-    train_fraction: float = 1.0
+    group_size: int = _MAIN["group_size"]
+    k: int = _MAIN["k"]
+    max_steps: int = _MAIN["max_steps"]
+    train_fraction: float = _MAIN["train_fraction"]
     micro_batch: int = 4
-    peak_lr: float = 2e-5
-    max_grad_norm: float = 1.0
+    peak_lr: float = _MAIN["peak_lr"]
+    max_grad_norm: float = _MAIN["max_grad_norm"]
     eval_every: int = 10
     eval_searches: int = 2
     checkpoint_every: int = 10
     patience: int | None = None
     mismatch_limit: float = 0.05
-    is_cap: float | None = None
+    is_cap: float | None = _MAIN["is_cap"]
     seed: int = 0
     colocate: bool = True
     league: bool = False
-    league_rivals: int = 4
-    snapshot_every: int = 10
-    pool_size: int = 8
+    league_rivals: int = _LEAGUE["league_rivals"]
+    snapshot_every: int = _LEAGUE["snapshot_every"]
+    pool_size: int = _LEAGUE["pool_size"]
     smoke: bool = False
     rerun_tag: str | None = None
 
+    @classmethod
+    def from_preset(cls, preset: Any, arm: str, **overrides: Any) -> "TrainConfig":
+        """The config an arm's preset fixes; ``overrides`` set the run's own fields (policy index, seed, rerun tag,
+        evaluation cadence, a smoke's sizes)."""
+        return cls(**{"arm": arm, **_preset_values(preset), **overrides})
+
     def __post_init__(self) -> None:
-        if self.arm not in artifacts.ARMS:
-            raise ValueError(f"unknown arm {self.arm}")
-        if self.league != (self.arm == "league_v3"):
-            raise ValueError("league mode runs exactly in the league_v3 arm")
+        if self.arm not in artifacts.TRAINED_ARMS:
+            raise ValueError(f"unknown trained arm {self.arm}; trained arms are {artifacts.TRAINED_ARMS}")
+        if self.league != (self.arm in artifacts.LEAGUE_ARMS):
+            raise ValueError(f"league mode runs exactly in the league arms {artifacts.LEAGUE_ARMS}")
         if self.min_tables < MIN_TABLES and not self.smoke:
             raise ValueError(f"a registered run uses at least {MIN_TABLES} tables per update; smoke runs say smoke=True")
         if self.tables_per_update < self.min_tables:
@@ -193,7 +231,7 @@ class GRPOTrainer:
         import torch
 
         self.objective = objective or importlib.import_module("leaguetst.rl4.objective")
-        self.algo = algo if algo is not None else getattr(self.objective, "MAIN", None) or self.objective.AlgoSpec()
+        self.algo = algo if algo is not None else self.objective.MAIN
         self.model, self.tokenizer, self.policy, self.core, self.cfg = model, tokenizer, policy, core, cfg
         self.adapter, self.ref_adapter, self.device = adapter, ref_adapter, device
         self.backend = policy.generator.backend
@@ -209,8 +247,8 @@ class GRPOTrainer:
         self.rng = np.random.default_rng(derive_seed(cfg.seed, cfg.policy_index, 12))
         self.pad_id = tokenizer.pad_token_id if tokenizer.pad_token_id is not None else 0
         self.temperature = policy.generator.spec.temperature
-        self.constant = float(policy.generator.spec.max_tokens)
-        self.baseline: float | None = None
+        self.constant = float(self._spec("token_sum_constant", policy.generator.spec.max_tokens))
+        self._check_contract(policy)
         self.update_index = 0
         self.pool: dict[str, LLMPolicy] = {}
         self.best: tuple[float, int] | None = None
@@ -232,6 +270,24 @@ class GRPOTrainer:
 
     def _spec(self, name: str, default: Any) -> Any:
         return getattr(self.algo, name, default)
+
+    def _check_contract(self, policy: LLMPolicy) -> None:
+        """Refuse a run whose config, update rule, decoder and core disagree, before any rollout."""
+        problems = []
+        lr = self._spec("lr", None)
+        if lr is not None and float(lr) != float(self.cfg.peak_lr):
+            problems.append(f"peak_lr {self.cfg.peak_lr} is not the AlgoSpec's lr {lr}")
+        if hasattr(self.algo, "sampler_ratio_cap") and self.algo.sampler_ratio_cap != self.cfg.is_cap:
+            problems.append(f"is_cap {self.cfg.is_cap} is not the AlgoSpec's sampler_ratio_cap "
+                            f"{self.algo.sampler_ratio_cap}")
+        if self._spec("aggregation", "token_sum") == "token_sum" and policy.generator.spec.max_tokens > self.constant:
+            problems.append(f"completions may run to {policy.generator.spec.max_tokens} tokens, above the "
+                            f"token_sum_constant {self.constant:g} (the registered completion cap)")
+        if problems:
+            raise ValueError("; ".join(problems))
+        check = getattr(self.core, "check_config", None)
+        if check is not None:
+            check(self.cfg, self.algo)
 
     def _k_for(self, obs: Observation) -> int:
         hook = getattr(self.core, "proposals_per_step", None)
@@ -268,20 +324,18 @@ class GRPOTrainer:
         return chosen
 
     def _advantages(self, trajectories: Sequence[Trajectory]) -> list[list[float]]:
-        hook = getattr(self.core, "advantages", None)
-        if hook is not None:
-            return [list(map(float, a)) for a in hook(trajectories, self.algo)]
+        """B's advantages for a core without batch_advantages: group advantage of the terminal returns plus each
+        step's credit from the core."""
         returns = [float(t.terminal_reward) for t in trajectories]
-        estimator = self._spec("estimator", "grpo")
-        baseline = self.baseline if estimator == "reinforce" else None
-        group = self.objective.group_advantages(returns, estimator, std_norm=self._spec("std_norm", False),
-                                                baseline=baseline)
+        group = self.objective.group_advantages(returns, self._spec("estimator", "grpo"),
+                                                std_norm=self._spec("std_norm", False))
         return [[float(group[i]) + float(r) for r in t.step_rewards] for i, t in enumerate(trajectories)]
 
     def collect(self, update: int) -> tuple[list[tuple[str, list[Trajectory], list[_Run], list[list[float]]]], dict]:
         """Groups of complete searches on non-flat training tables, with per-step advantages."""
-        cfg, kept, drawn, flat, capped = self.cfg, [], 0, 0, 0
+        cfg, kept, drawn, flat, filtered, capped = self.cfg, [], 0, 0, 0, 0
         all_returns: list[float] = []
+        batch = getattr(self.core, "batch_advantages", None)
         for round_index in range(cfg.draw_rounds):
             if len(kept) >= cfg.tables_per_update:
                 break
@@ -301,6 +355,7 @@ class GRPOTrainer:
                         owners.append((ti, "rival", name))
             runs, n_capped = self._run_searches(specs, derive_seed(update, round_index))
             capped += n_capped
+            finished = []
             for ti, table in enumerate(tables):
                 learners = [r for r, o in zip(runs, owners) if o[0] == ti and o[1] == "learner"]
                 if cfg.league:
@@ -325,20 +380,26 @@ class GRPOTrainer:
                     record({"update": update, "table_id": ids[ti], "learner_returns": returns,
                             "rivals": [o[2] for o in owners if o[0] == ti and o[1] == "rival"]})
                 no_credit = all(abs(float(r)) <= 1e-12 for t in trajectories for r in t.step_rewards)
-                threshold = self._spec("flat_threshold", 1e-9)
-                if (self._spec("dynamic_sampling", True) and no_credit
-                        and self.objective.is_flat(returns, threshold)):
+                is_flat = no_credit and self.objective.is_flat(returns, self._spec("flat_threshold", 1e-9))
+                finished.append((ids[ti], trajectories, learners, is_flat))
+            if batch is not None:
+                for (code, trajectories, learners, is_flat), advantages in zip(
+                        finished, batch([f[1] for f in finished], self.algo)):
+                    if advantages is None:
+                        flat += int(is_flat)
+                        filtered += int(not is_flat)
+                    else:
+                        kept.append((code, trajectories, learners, [list(map(float, a)) for a in advantages]))
+                continue
+            for code, trajectories, learners, is_flat in finished:
+                if self._spec("dynamic_sampling", True) and is_flat:
                     flat += 1
-                    continue
-                if len(kept) < cfg.tables_per_update:
-                    kept.append((ids[ti], trajectories, learners, self._advantages(trajectories)))
-        if all_returns:
-            decay = float(self._spec("baseline_decay", 0.9))
-            mean = float(np.mean(all_returns))
-            self.baseline = mean if self.baseline is None else decay * self.baseline + (1 - decay) * mean
+                elif len(kept) < cfg.tables_per_update:
+                    kept.append((code, trajectories, learners, self._advantages(trajectories)))
         steps = [out for _, _, runs, _ in kept for run in runs for _, out in run.steps]
         llm = [s for s in steps if isinstance(s, LLMStepOutput)]
-        stats = {"tables_drawn": drawn, "groups_kept": len(kept), "flat_dropped": flat, "steps_capped": capped,
+        stats = {"tables_drawn": drawn, "groups_kept": len(kept), "flat_dropped": flat, "filtered": filtered,
+                 "steps_capped": capped,
                  "return_mean": float(np.mean(all_returns)) if all_returns else None,
                  "return_sd": float(np.std(all_returns)) if all_returns else None,
                  "kept_return_mean": float(np.mean([t.terminal_reward for _, ts, _, _ in kept for t in ts]))
@@ -350,6 +411,9 @@ class GRPOTrainer:
                  "eos_in_reasoning": sum(1 for s in llm if s.finish == "eos_in_reasoning"),
                  "reasoning_tokens_mean": float(np.mean([s.reasoning_tokens for s in llm])) if llm else None,
                  "completion_tokens_mean": float(np.mean([len(s.token_ids) for s in llm])) if llm else None}
+        core_stats = getattr(self.core, "update_stats", None)
+        if core_stats is not None:
+            stats["core"] = core_stats()
         return kept, stats
 
     def _items(self, kept) -> list[_Item]:
@@ -380,6 +444,26 @@ class GRPOTrainer:
                 out += [r.detach().cpu().numpy().astype(float) for r in rows]
         return out
 
+    def token_weights(self, new: np.ndarray, old: np.ndarray, sampled: np.ndarray, advantage: float,
+                      ref: np.ndarray | None = None) -> tuple[np.ndarray, dict[str, float]]:
+        """Per-token weights g of one completion's sampled tokens (loss -sum(g * new), g held fixed), before the
+        aggregation scale: the clipped surrogate times min(exp(old - sampled), is_cap), plus the ratio times the KL
+        term in the AlgoSpec's direction; objective.token_weights row by row."""
+        obj = self.objective
+        weights, diag = obj.clipped_weights(new, old, np.full(np.shape(new), float(advantage)),
+                                            self._spec("clip_low", 0.2), self._spec("clip_high", 0.28))
+        weights = np.asarray(weights, dtype=float)
+        stats = {"clip_fraction": float(diag.get("clip_fraction", 0.0)), "ratio_max": float(diag.get("ratio_max", 1.0))}
+        if self.cfg.is_cap is not None:
+            correction = np.minimum(np.exp(old - sampled), self.cfg.is_cap)
+            weights = weights * correction
+            stats["is_weight"] = float(correction.mean())
+        if ref is not None:
+            kl_w, k3 = obj.kl_weights(new, ref, float(self._spec("kl", 0.0)), self._spec("kl_direction", None))
+            weights = weights + np.exp(new - old) * np.asarray(kl_w, dtype=float)
+            stats["kl_k3"] = float(k3)
+        return weights, stats
+
     def train_on(self, items: Sequence[_Item], update: int) -> dict[str, Any]:
         """The clipped-surrogate update on one batch of completions."""
         import torch
@@ -393,10 +477,9 @@ class GRPOTrainer:
         kl = float(self._spec("kl", 0.0))
         ref = self._logprob_pass(items, self.ref_adapter) if kl > 0 else None
         lr = self.cfg.peak_lr * float(obj.lr_at(update, self.cfg.updates, int(self._spec("warmup", 0)),
-                                                float(self._spec("lr_floor", 0.1))))
+                                                float(self._spec("lr_floor", 0.1)), self._spec("schedule", "cosine")))
         for group in self.optimizer.param_groups:
             group["lr"] = lr
-        clip_low, clip_high = self._spec("clip_low", 0.2), self._spec("clip_high", 0.28)
         aggregation = self._spec("aggregation", "token_sum")
         clip_fracs, ratio_max, k3s, grad_norms, losses, is_means = [], [], [], [], [], []
         self.model.train()
@@ -418,21 +501,15 @@ class GRPOTrainer:
                             item = items[i]
                             chosen = new[j][torch.as_tensor(item.mask, device=new[j].device)]
                             values = chosen.detach().cpu().numpy().astype(float)
-                            weights, diag = obj.clipped_weights(values, old[i][item.mask],
-                                                                np.full(values.shape, item.advantage), clip_low,
-                                                                clip_high)
-                            weights = np.asarray(weights, dtype=float)
-                            clip_fracs.append(float(diag.get("clip_fraction", 0.0)))
-                            ratio_max.append(float(diag.get("ratio_max", 1.0)))
-                            if ref is not None:
-                                kl_w, k3 = obj.kl_weights(values, ref[i][item.mask], kl)
-                                weights = weights + np.asarray(kl_w, dtype=float)
-                                k3s.append(float(k3))
-                            if self.cfg.is_cap is not None:
-                                correction = np.minimum(np.exp(old[i][item.mask] - item.sampled[item.mask]),
-                                                        self.cfg.is_cap)
-                                is_means.append(float(correction.mean()))
-                                weights = weights * correction
+                            weights, diag = self.token_weights(values, old[i][item.mask], item.sampled[item.mask],
+                                                               item.advantage,
+                                                               ref[i][item.mask] if ref is not None else None)
+                            clip_fracs.append(diag["clip_fraction"])
+                            ratio_max.append(diag["ratio_max"])
+                            if "kl_k3" in diag:
+                                k3s.append(diag["kl_k3"])
+                            if "is_weight" in diag:
+                                is_means.append(diag["is_weight"])
                             weights = weights * scale[start + j]
                             terms.append(-(torch.as_tensor(weights, dtype=chosen.dtype, device=chosen.device)
                                            * chosen).sum())

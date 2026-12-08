@@ -1,7 +1,10 @@
 #!/bin/bash -l
 # Template (do not submit until the owner approves): the smoke run that measures seconds per update and decode
-# tokens per second at 8B (and 1.5B) before any cost is registered. Full-size updates (32 tables x 8 searches,
-# k 8, budget 50) on the synthetic timing core; writes $OUT/smoke/<model>/smoke.json with the K-V3-1 checks.
+# tokens per second at 8B (and 1.5B) before any cost is registered. Full-size updates of the arm's preset
+# (MAIN_V4: 40 tables drawn (32 + 8) x 16 searches, 8 proposals per step, budget 50, completions capped at 296
+# tokens) on the RL core's Tier B surrogates (leaguetst.rl4.core:make_core); writes
+# $OUT/smoke/<model>_<arm>/smoke.json with the K-V3-1 checks, peak memory checked against the card's own memory as
+# the device reports it (A6000 48 GB, A5000 24 GB).
 #   sbatch --export=ALL,KILL_DATE=2026-12-31,VENUE_CAP_GPU_HOURS=<cap>,COMMIT=<sha>,MODEL=qwen3-8b \
 #       scripts/rl4_launch/nexus_smoke.sbatch
 # MODEL=qwen2.5-1.5b fits an A5000 (change --gres to gpu:rtxa5000:1 and GPU_TYPE). Host memory: vLLM's sleep
@@ -26,5 +29,5 @@ set -euo pipefail
 # Slurm runs a spooled copy of this file, so the shared setup is read from the checkout of COMMIT.
 source "/fs/nexus-scratch/diyapr/leaguetst/rl4/code/$COMMIT/scripts/rl4_launch/nexus_common.sh"
 
-python scripts/rl4_launch/smoke.py --model "$MODEL" --backend vllm --arm "$ARM" --updates 3 --tables 32 --drawn 40 \
-    --group 8 --k 8 --budget 50 --reasoning 96 --answer 192 --out "$OUT/smoke/${MODEL}_${ARM}"
+python scripts/rl4_launch/smoke.py --model "$MODEL" --backend vllm --arm "$ARM" --updates 3 \
+    --out "$OUT/smoke/${MODEL}_${ARM}"

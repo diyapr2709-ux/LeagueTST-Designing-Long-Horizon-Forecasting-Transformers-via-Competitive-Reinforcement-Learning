@@ -5,8 +5,8 @@ writes to a scratch copy of it outside the training checkout; it never
 writes under results/search/). Five policies per trained arm, one SFT student
 per policy seed, so policy i of every arm starts from SFT student i:
 
-    <root>/sft/s<i>/                       SFT student i: checkpoint.json, adapter/
-    <root>/<arm>/p<i>/                     trained policy i of an arm (grpo_v3 or league_v3)
+    <root>/sft/s<i>/                       SFT student i (the sft_v3 arm): checkpoint.json, adapter/
+    <root>/<arm>/p<i>/                     trained policy i of an arm (TRAINED_ARMS)
     <root>/<arm>/p<i>_<tag>/               a same-seed rerun of policy i (GPU nondeterminism check)
         checkpoints/update_<NNNN>/         adapter/ and checkpoint.json
         live/                              the adapter the sampler serves (vLLM runs)
@@ -30,7 +30,16 @@ from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-ARMS = ("grpo_v3", "league_v3")
+TRAINED_ARMS = ("grpo_v3", "league_v3", "uniform_v3", "shuffled_v3")
+"""The GRPO-trained arms: plain, the league (strength-weighted rivals), its uniform-rival control (A5) and the
+shuffled-reward attribution arm."""
+SFT_ARM = "sft_v3"
+"""The SFT students, each the start of policy i of every trained arm ("the same LLM without RL" after SFT)."""
+ARMS = TRAINED_ARMS + (SFT_ARM,)
+ARM_PRESETS = {"grpo_v3": "MAIN_V4", "league_v3": "MAIN_V4_LEAGUE", "uniform_v3": "MAIN_V4_UNIFORM",
+               "shuffled_v3": "MAIN_V4_SHUFFLED"}
+"""Each trained arm's preset in leaguetst.rl4.objective."""
+LEAGUE_ARMS = ("league_v3", "uniform_v3")
 N_POLICIES = 5
 PACKAGES = ("torch", "transformers", "peft", "accelerate", "vllm", "numpy", "anthropic")
 
@@ -52,8 +61,13 @@ def sft_dir(root: str | Path, index: int) -> Path:
 
 
 def policy_dir(root: str | Path, arm: str, index: int, tag: str | None = None) -> Path:
+    """Policy i of an arm; for sft_v3, SFT student i."""
     if arm not in ARMS:
         raise ValueError(f"unknown arm {arm}; arms are {ARMS}")
+    if arm == SFT_ARM:
+        if tag is not None:
+            raise ValueError("SFT students have no reruns")
+        return sft_dir(root, index)
     _check_index(index)
     if tag is not None and not tag.replace("_", "").isalnum():
         raise ValueError(f"a rerun tag is letters, digits and underscores, not {tag!r}")

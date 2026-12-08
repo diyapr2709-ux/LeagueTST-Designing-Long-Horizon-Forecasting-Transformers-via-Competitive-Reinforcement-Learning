@@ -96,15 +96,8 @@ def test_requirements_pin_the_gpu_and_claude_stacks():
     assert "anthropic==2.17.0" in (REPO / "requirements-claude.txt").read_text()
 
 
-@pytest.fixture
-def stubs_on_path():
-    tests = str(REPO / "tests")
-    if tests not in sys.path:
-        sys.path.insert(0, tests)
-    yield
-
-
-def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, stubs_on_path):
+@pytest.mark.parametrize("core", ["leaguetst.rl4.core:make_core", "leaguetst.rl4.llm.synthetic:make_core"])
+def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core):
     pytest.importorskip("torch")
     pytest.importorskip("peft")
     sys.path.insert(0, str(LAUNCH))
@@ -113,14 +106,54 @@ def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, stubs_on_path):
     finally:
         sys.path.remove(str(LAUNCH))
     out = tmp_path / "attempt4" / "smoke" / "tiny"
+    kwargs = ({"space": {"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]}, "validation": 1} if "rl4.core" in core
+              else {"validation": 1, "n_fields": 4})
     report = smoke.main(["--model", "tiny", "--backend", "hf", "--device", "cpu", "--tables", "2", "--drawn", "2",
-                         "--group", "2", "--k", "2", "--budget", "4", "--reasoning", "6", "--answer", "16",
-                         "--updates", "1", "--objective", "rl4_llm_stubs", "--out", str(out)])
+                         "--group", "2", "--budget", "4", "--reasoning", "6", "--cap", "30", "--updates", "1",
+                         "--core", core,
+                         "--core-kwargs", json.dumps(kwargs), "--out", str(out)])
     saved = json.loads((out / "smoke.json").read_text())
     assert saved["seconds_per_update"] and saved["decode_tokens_per_s"] > 0
-    assert set(saved["k_v3_1"]) == {"mismatch_within_0.05", "answers_parse", "spans_close", "peak_under_76gb"}
+    assert set(saved["k_v3_1"]) == {"mismatch_within_0.05", "answers_parse", "spans_close", "peak_within_card"}
+    assert saved["k_v3_1"]["peak_within_card"] is None and saved["memory"]["card"] is None
     assert saved["k_v3_1"]["mismatch_within_0.05"] and report["note"].startswith("timings")
+    assert saved["sizes"]["answer"] == 30 - 6 - 8 and saved["sizes"]["k"] == 8 and saved["sizes"]["group"] == 2
     assert (out / "speed.jsonl").exists() and (out / "grpo_v3" / "p0" / "job.json").exists()
+
+
+@pytest.mark.parametrize("card,total,peak,ok", [("NVIDIA RTX A6000", 48, 40.0, True), ("NVIDIA RTX A6000", 48, 46.5, False),
+                                                 ("NVIDIA RTX A5000", 24, 20.0, True), ("NVIDIA RTX A5000", 24, 30.0, False)])
+def test_smoke_checks_peak_memory_against_the_card_it_runs_on(monkeypatch, card, total, peak, ok):
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import smoke
+    finally:
+        sys.path.remove(str(LAUNCH))
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_properties",
+                        lambda device: SimpleNamespace(name=card, total_memory=total * 2**30))
+    check = smoke.memory_check(peak, "cuda")
+    assert check["card"] == card and check["card_gb"] == total and check["peak_within_card"] is ok
+    assert smoke.memory_check(peak, "cpu")["peak_within_card"] is None
+
+
+def test_smoke_template_runs_the_registered_preset_on_the_rl_core():
+    text = (LAUNCH / "nexus_smoke.sbatch").read_text()
+    command = text[text.index("python scripts/rl4_launch/smoke.py"):]
+    for flag in ("--group", "--k ", "--budget", "--cap", "--tables", "--drawn", "--answer", "--core", "synthetic"):
+        assert flag not in command, flag
+    assert "76" not in text and "48 GB" in text and "24 GB" in text
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import smoke
+    finally:
+        sys.path.remove(str(LAUNCH))
+    args = smoke.parse(["--out", "x"])
+    assert args.core == "leaguetst.rl4.core:make_core" and args.group is None and args.k is None
+    assert args.budget is None and args.tables is None and args.cap is None and args.reasoning == 96
 
 
 def test_rerun_comparison_reports_the_spread(tmp_path):

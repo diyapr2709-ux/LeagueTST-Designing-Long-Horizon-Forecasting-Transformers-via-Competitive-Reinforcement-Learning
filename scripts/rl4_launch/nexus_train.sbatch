@@ -1,8 +1,11 @@
 #!/bin/bash -l
 # Template (do not submit until the owner approves): five trained policies of one arm, p0..p4, one per array
 # task, at most four GPUs at once. Policy i starts from SFT student i (submit after nexus_sft.sbatch, with
-# --dependency=afterok:<sft job>). ARM is grpo_v3 or league_v3 (the league arm, owner's decision 5 Dec 2026).
-#   sbatch --export=ALL,KILL_DATE=...,VENUE_CAP_GPU_HOURS=...,COMMIT=<sha>,ARM=grpo_v3,CORE=<module:factory> \
+# --dependency=afterok:<sft job>). ARM is one of artifacts.TRAINED_ARMS: grpo_v3, league_v3 (the league arm,
+# owner's decision 5 Dec 2026), uniform_v3 (its uniform-rival control) or shuffled_v3 (the shuffled-reward arm;
+# three policies, --array=0-2). Each runs its preset in leaguetst.rl4.objective (artifacts.ARM_PRESETS).
+# CORE defaults to leaguetst.rl4.core:make_core (Tier B surrogates until the Tier A and C pools are built).
+#   sbatch --export=ALL,KILL_DATE=...,VENUE_CAP_GPU_HOURS=...,COMMIT=<sha>,ARM=grpo_v3 \
 #       scripts/rl4_launch/nexus_train.sbatch
 # Same-seed rerun (GPU nondeterminism check): add RERUN_TAG=rerun1 and --array=<i> to rerun policy i with the
 # same seed into p<i>_rerun1/, then the job writes p<i>/compare_rerun1.json (validation and return spread,
@@ -24,9 +27,9 @@ JOB_HOURS=72
 GPU_TYPE=rtxa6000
 MODEL=${MODEL:-qwen3-8b}
 UPDATES=${UPDATES:-150}
+CORE=${CORE:-leaguetst.rl4.core:make_core}
 CORE_KWARGS=${CORE_KWARGS:-"{}"}
-: "${ARM:?set ARM to grpo_v3 or league_v3}"
-: "${CORE:?set CORE to the RL core factory, module:factory}"
+: "${ARM:?set ARM to grpo_v3, league_v3, uniform_v3 or shuffled_v3}"
 set -euo pipefail
 : "${COMMIT:?set COMMIT}"
 # Slurm runs a spooled copy of this file, so the shared setup is read from the checkout of COMMIT.

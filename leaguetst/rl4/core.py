@@ -2,25 +2,31 @@
 
 ``Core`` implements trainer.RLCore: training_tables(n, update, rng), table_id(t), new_search(t, search_seed,
 group_seed), finish_group(envs), validation_tables(), and the optional hooks proposals_per_step(obs, k),
-advantages(trajectories, algo), select_rivals(pool, n, table, rng), finish_league_group(learner_envs, rival_envs,
-rival_names) and record_league(row).
+batch_advantages(groups, algo), select_rivals(pool, n, table, rng), finish_league_group(learner_envs, rival_envs,
+rival_names), record_league(row), check_config(cfg, algo) and update_stats().
 
 * Every table the core hands out passes the held-out guard, B's id screen (``table_id`` is an opaque code) and its
   prompt scan (a table whose field names or values would trip it is shown anonymised).
 * A search is a CoreSearch around an Episode (replay.Oracle accounting): the oracle's seed is the group seed, so
   the group's searches share the seed draws; a step with no proposals is accepted and counts toward the idle
-  limit (8 steps without a charge end the search, before the trainer's 64-step cap).
+  limit (8 steps without a charge end the search, before the trainer's step cap, Preset.max_steps).
 * finish_group returns one Trajectory per search with the terminal reward (rewards.score_search) and one step
   reward per submitted step: the step credit, already weighted and capped relative to the group's search
   advantage (B adds it to its group advantage of the terminal returns).
-* The ``advantages`` hook gives B the registered advantages instead: the transform and baseline of the preset
-  (league2's pooled ranks with rivals), the capped step credit, and variance filtering. B's trainer scores one group
-  at a time, so the registered "top 75% of the batch by return SD" runs in streaming form: a group is kept when
-  its SD reaches ``min_return_sd`` and the 25th percentile of the last ``window`` groups' SDs (StreamingFilter);
-  a dropped group's advantages are zero, which B's trainer skips.
+* The ``batch_advantages`` hook gives B the registered advantages of one draw's groups at once:
+  rewards.batch_advantages with the preset's transform and baseline (league2's pooled ranks with rivals), the
+  variance filter over the batch (groups below ``min_return_sd`` dropped, then the top ``keep_fraction`` of the
+  batch by return SD, antithetic twins kept or dropped together), and step credit scaled by the batch's
+  search-advantage SD and capped; in the shuffled-reward arm (preset.shuffle_rewards) rewards.shuffle_rewards
+  permutes the returns and step rewards across the batch's tables first. A dropped group comes back as None and
+  B's trainer keeps exactly the groups the core keeps. ``advantages`` is the one-group form (a streaming filter)
+  for callers that score one group at a time.
 * In league mode B runs the checkpoint rivals it chose through ``select_rivals`` (strength-weighted from the
-  core's records); finish_league_group adds the classical rivals the core runs itself on the same table and seed,
-  scores every rival's search, and puts their returns inside the group's reward.
+  core's records); finish_league_group adds the classical rivals the core runs itself on the same table and seed
+  (at the preset's classical proposals per step), scores every rival's search, and puts their returns inside the
+  group's reward.
+* check_config(cfg, algo) refuses a trainer config that disagrees with the preset before any rollout;
+  update_stats() hands the trainer one update's step-credit ratios, anchor hit rates and filter counts.
 
 TableSampler draws an update's training tables: Tier B surrogates over the given spaces and pool tables (Tier A
 or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs.
@@ -42,12 +48,15 @@ from leaguetst.rl4.env import Episode, TableObservation, run_search, step_seed
 from leaguetst.rl4.guard import HeldOutGuard, name_hit
 from leaguetst.rl4.interfaces import Observation, SearchPolicy, StepOutput, Trajectory
 from leaguetst.rl4.league import League, weighted_draw
-from leaguetst.rl4.objective import AlgoSpec, Preset, is_flat
-from leaguetst.rl4.rewards import Group, RewardSpec, Scorer, batch_advantages, score_search, search_advantages
-from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin, partial_shuffle, reversible_fields,
-                                  subsample, surrogate_table)
+from leaguetst.rl4 import objective
+from leaguetst.rl4.objective import IDLE_STEPS, AlgoSpec, Preset, is_flat
+from leaguetst.rl4.rewards import (Group, RewardSpec, Scorer, batch_advantages, score_search, search_advantages,
+                                   shuffle_rewards)
+from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin, partial_shuffle, patchtst_space,
+                                  reversible_fields, subsample, surrogate_table)
 
-IDLE_LIMIT = 8
+IDLE_LIMIT = IDLE_STEPS
+DIAGNOSTICS = ("ratio_unscaled", "ratio_final", "ratio_final_first", "anchor_hit_rate", "anchor_hit_rate_later")
 
 
 # A copy of leaguetst/rl4/llm/screens.py's PROMPT_DENY (developer B), used when that module is not installed.
@@ -195,6 +204,7 @@ class Core:
         self.filter = StreamingFilter(self.spec, window)
         self.league = League(preset.league) if preset.league is not None else None
         self.league_log: list[dict] = []
+        self._diagnostics: list[dict[str, Any]] = []
         self._views: dict[int, View] = {}
         self._groups: dict[int, Group] = {}
         self._scorers: dict[int, Scorer] = {}
@@ -222,6 +232,21 @@ class Core:
     def validation_tables(self) -> list[Table]:
         return list(self._validation)
 
+    def check_config(self, cfg: Any, algo: AlgoSpec | None = None) -> None:
+        """Refuse a trainer config (B's TrainConfig) or update rule that disagrees with this core's preset."""
+        p = self.preset
+        want: dict[str, Any] = {"group_size": p.reward.group_size, "k": p.trainer.llm_proposals_per_step,
+                                "peak_lr": p.algo.lr, "is_cap": p.algo.sampler_ratio_cap, "league": p.league is not None}
+        if p.league is not None:
+            want.update(league_rivals=p.league.snapshot_rivals, snapshot_every=p.league.checkpoint_every,
+                        pool_size=p.league.max_checkpoints)
+        wrong = [f"{name} {getattr(cfg, name, None)!r} (preset {value!r})" for name, value in want.items()
+                 if getattr(cfg, name, None) != value]
+        if algo is not None and algo != p.algo:
+            wrong.append("the update rule is not the preset's AlgoSpec")
+        if wrong:
+            raise ValueError(f"the trainer config disagrees with preset {p.name}: " + "; ".join(wrong))
+
     def table_id(self, table: Table) -> str:
         """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in."""
         code = "tab" + hashlib.sha256(table.table_id.encode()).hexdigest()[:12]
@@ -238,12 +263,14 @@ class Core:
         return CoreSearch(table, self.view_of(table), self.spec.search_budget, group_seed, self.first.get(table.table_id),
                           public_id=self.table_id(table))
 
-    def teacher_episode(self, table: Table, teacher: SearchPolicy, group_seed: int, k: int = 1) -> Trajectory:
+    def teacher_episode(self, table: Table, teacher: SearchPolicy, group_seed: int, k: int | None = None) -> Trajectory:
         """One search by a teacher (TPE, a Claude model) on a training table, as a Trajectory with its terminal
-        reward and step credit, ready for leaguetst.rl4.llm.sft.episode_rows."""
+        reward and step credit, ready for leaguetst.rl4.llm.sft.episode_rows; ``k`` defaults to the preset's LLM
+        proposals per step, so the rows train the student at the k it will be prompted with."""
+        k = self.preset.trainer.llm_proposals_per_step if k is None else k
         env = self.new_search(table, group_seed, group_seed)
         step = 0
-        while not env.done and step < 64:
+        while not env.done and step < self.preset.max_steps:
             obs = env.observation()
             env.submit(teacher.step(obs, self.proposals_per_step(obs, k), step_seed(group_seed, step)))
             step += 1
@@ -309,7 +336,8 @@ class Core:
         for j, name in enumerate(weighted_draw(baselines, self.league.spec.classical_rivals,
                                                self.league.weights(baselines), np.random.default_rng(step_seed(seed, 99)))):
             episode = Episode(table, self.spec.search_budget, seed, self.view_of(table), first=self.first.get(table.table_id))
-            run_search(self.league.members[name], episode, 1, step_seed(seed, 500 + j))
+            run_search(self.league.members[name], episode, self.preset.trainer.classical_proposals_per_step,
+                       step_seed(seed, 500 + j))
             returns.append(score_search(episode, self.spec, scorer).terminal)
             names.append(name)
         out = self._trajectories(learner_envs, returns)
@@ -322,18 +350,77 @@ class Core:
     def record_league(self, row: Mapping[str, Any]) -> None:
         self.league_log.append(dict(row))
 
-    def advantages(self, trajectories: Sequence[Trajectory], algo: AlgoSpec | Any = None) -> list[list[float]]:
-        """The registered advantages of one group (see the module docstring); zeros for a filtered group."""
+    def _group_of(self, trajectories: Sequence[Trajectory]) -> Group:
         group = self._groups.get(id(trajectories[0]))
         if group is None:
-            raise KeyError("advantages() needs the trajectories finish_group returned")
+            raise KeyError("advantages need the trajectories finish_group returned")
         if len(group.own) != self.spec.group_size:
             raise ValueError(f"the trainer ran {len(group.own)} searches per group; the preset registers "
                              f"{self.spec.group_size} (set TrainConfig.group_size to it)")
+        return group
+
+    def batch_advantages(self, groups: Sequence[Sequence[Trajectory]],
+                         algo: AlgoSpec | Any = None) -> list[list[list[float]] | None]:
+        """The registered advantages of one draw's groups (see the module docstring): per group, one advantage per
+        search and step, or None for a group the variance filter drops."""
+        scored = [self._group_of(t) for t in groups]
+        if self.preset.shuffle_rewards:
+            scored = shuffle_rewards(scored, int(self.rng.integers(2**31 - 1)))
+        out = batch_advantages(scored, self.spec)
+        d = out.diagnostics
+        self._diagnostics.append({"groups": len(scored), "kept": int(sum(out.kept)),
+                                  "flat": sum(is_flat([s.terminal for s in g.own], 1e-9) for g in scored),
+                                  **{k: float(d[k]) for k in DIAGNOSTICS if k in d}})
+        return [adv if keep else None for adv, keep in zip(out.advantages, out.kept)]
+
+    def advantages(self, trajectories: Sequence[Trajectory], algo: AlgoSpec | Any = None) -> list[list[float]]:
+        """The advantages of one group with the streaming filter (the one-group form; the trainer calls
+        batch_advantages); zeros for a flat or filtered group."""
+        group = self._group_of(trajectories)
+        if self.preset.shuffle_rewards:
+            raise ValueError("the shuffled-reward control permutes across a batch; use batch_advantages")
         returns = [s.terminal for s in group.own]
-        adv, credit, _ = group_step_advantages(group, self.spec)
+        adv, credit, diag = group_step_advantages(group, self.spec)
         no_credit = all(abs(c) <= 1e-12 for row in credit for c in row)
         flat = bool(getattr(algo, "dynamic_sampling", True)) and no_credit and is_flat(
             returns, float(getattr(algo, "flat_threshold", 1e-9)))
         keep = self.filter.keep(float(np.std(returns))) and not flat
+        self._diagnostics.append({"groups": 1, "kept": int(keep), "flat": int(flat),
+                                  **{k: float(diag[k]) for k in DIAGNOSTICS if k in diag}})
         return adv if keep else [[0.0] * len(row) for row in adv]
+
+    def update_stats(self) -> dict[str, Any]:
+        """What was scored since the last call: groups, kept and flat counts, the largest and mean step-credit ratio
+        (step credit SD over search advantage SD, capped at max_step_ratio) and the anchor hit rates; then starts
+        afresh."""
+        rows, self._diagnostics = self._diagnostics, []
+        out: dict[str, Any] = {"groups": sum(r["groups"] for r in rows), "kept": sum(r["kept"] for r in rows),
+                               "flat": sum(r["flat"] for r in rows), "max_step_ratio": self.spec.max_step_ratio}
+        for key in DIAGNOSTICS:
+            values = [r[key] for r in rows if key in r and math.isfinite(r[key])]
+            out[f"{key}_mean"] = float(np.mean(values)) if values else None
+            if key.startswith("ratio_final"):
+                out[f"{key}_max"] = float(np.max(values)) if values else None
+        return out
+
+
+def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int = 0,
+              space: str | Mapping[str, Sequence[Any]] = "patchtst", anonymise_share: float = 0.5,
+              manifest: str | None = None, prior: Mapping[str, Any] | None = None) -> Core:
+    """The core the launch scripts build (scripts/rl4_launch: --core leaguetst.rl4.core:make_core): Tier B
+    surrogates over the PatchTST feasible space (or the given field domains), ``validation`` meta-validation
+    surrogates at fixed seeds, and the guard with the committed fingerprints (registered sources from the external
+    MANIFEST when given). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool
+    tables join through TableSampler(pool=...) once they are built."""
+    from leaguetst.rl4.guard import ProvenanceAllowlist
+
+    if isinstance(preset, str):
+        preset = getattr(objective, preset)
+    grid = patchtst_space() if space == "patchtst" else Space.product(dict(space))
+    surrogate_prior = SurrogatePrior(**{k: tuple(v) if isinstance(v, list) else v for k, v in dict(prior or {}).items()})
+    allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
+    guard = HeldOutGuard.default(allowlist)
+    held = [surrogate_table(grid, 1_000_000_000 + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
+            for i in range(validation)]
+    return Core(TableSampler([grid], prior=surrogate_prior), held, guard, preset, anonymise_share=anonymise_share,
+                seed=seed)

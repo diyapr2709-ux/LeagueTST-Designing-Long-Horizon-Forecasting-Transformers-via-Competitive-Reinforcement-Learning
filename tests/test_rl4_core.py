@@ -24,17 +24,6 @@ B_ID_SUBSTRINGS = ("etth", "ettm", "illness", "ilinet", "ilitotal", "fluview", "
                    "transformeroil", "influenza")
 
 
-def test_the_real_objective_offers_what_the_trainer_calls():
-    """Copied from developer B's tests/test_rl4_llm_trainer.py (the contract test)."""
-    for name in ("group_advantages", "is_flat", "clipped_weights", "kl_weights", "token_scale", "lr_at"):
-        assert callable(getattr(objective, name)), name
-    spec = getattr(objective, "MAIN", None) or objective.AlgoSpec()
-    for field in ("estimator", "clip_low", "clip_high", "inner_epochs", "minibatches", "aggregation", "kl"):
-        assert hasattr(spec, field), field
-    weights, diag = objective.clipped_weights(np.zeros(3), np.zeros(3), np.ones(3), 0.2, 0.28)
-    assert np.allclose(weights, 1.0) and "clip_fraction" in diag
-
-
 def _b_id_ok(table_id: str) -> bool:
     compact = re.sub(r"[^a-z0-9]", "", table_id.lower())
     tokens = [re.sub(r"\d+$", "", t) for t in re.split(r"[^a-z0-9]+", table_id.lower()) if t]
@@ -164,7 +153,21 @@ def test_league_groups_put_every_rival_inside_the_reward(guard):
     assert len(chosen) == 3 and set(chosen) <= set(pool)
     learners, _ = _drive(core, [(table, j, 31) for j in range(3)], [ToyPolicy((4, 4, 4, 4), w=1.0) for _ in range(3)])
     rivals, _ = _drive(core, [(table, 100 + j, 31) for j in range(3)], [Stub(0) for _ in range(3)])
+    asked = []
+
+    class Spy:
+        def __init__(self, inner):
+            self.inner, self.name = inner, inner.name
+
+        def step(self, obs, k, rng_seed):
+            asked.append(k)
+            return self.inner.step(obs, k, rng_seed)
+
+    for name, kind in core.league.kinds.items():
+        if kind == "baseline":
+            core.league.members[name] = Spy(core.league.members[name])
     trajectories = core.finish_league_group(learners, rivals, chosen)
+    assert asked and set(asked) == {LEAGUE.trainer.classical_proposals_per_step} == {1}
     group = core._groups[id(trajectories[0])]
     assert len(group.rivals) == 3 + LEAGUE.league.classical_rivals
     log = core.league_log[-1]
@@ -190,6 +193,7 @@ def test_sampler_pairs_twins_and_teacher_episodes(guard):
 
     trajectory = core.teacher_episode(tables[0], CategoricalTPE(startup=3), 5)
     assert trajectory.steps and len(trajectory.step_rewards) == len(trajectory.steps)
+    assert max(len(out.proposals) for _, out in trajectory.steps) <= PRESET.trainer.llm_proposals_per_step == 8
     assert math.isfinite(trajectory.terminal_reward) and _b_id_ok(trajectory.table_id)
 
 
@@ -205,3 +209,74 @@ def test_held_out_tables_never_leave_the_core(guard):
                 PRESET)
     with pytest.raises(G.HeldOutTableError):
         core.training_tables(2, 0, np.random.default_rng(0))
+
+
+def test_check_config_refuses_a_trainer_config_unlike_the_preset(guard):
+    from types import SimpleNamespace
+
+    def cfg(preset, **changes):
+        values = dict(group_size=preset.reward.group_size, k=preset.trainer.llm_proposals_per_step, peak_lr=preset.algo.lr,
+                      is_cap=preset.algo.sampler_ratio_cap, league=preset.league is not None)
+        if preset.league is not None:
+            values.update(league_rivals=3, snapshot_every=10, pool_size=8)
+        values.update(changes)
+        return SimpleNamespace(**values)
+
+    plain, league = _core(guard), _core(guard, preset=LEAGUE)
+    plain.check_config(cfg(PRESET), PRESET.algo)
+    league.check_config(cfg(LEAGUE), LEAGUE.algo)
+    for bad in (dict(group_size=8), dict(k=1), dict(peak_lr=1e-4), dict(is_cap=None), dict(league=True)):
+        with pytest.raises(ValueError):
+            plain.check_config(cfg(PRESET, **bad))
+    for bad in (dict(league_rivals=4), dict(snapshot_every=1), dict(pool_size=4), dict(league=False)):
+        with pytest.raises(ValueError):
+            league.check_config(cfg(LEAGUE, **bad))
+    with pytest.raises(ValueError, match="AlgoSpec"):
+        plain.check_config(cfg(PRESET), replace(PRESET.algo, kl=0.04))
+
+
+def _groups(core, n):
+    out = []
+    for g in range(n):
+        table = surrogate(960 + g)
+        envs, _ = _drive(core, [(table, j, 70 + g) for j in range(PRESET.reward.group_size)],
+                         [Stub(0) for _ in range(PRESET.reward.group_size)])
+        out.append(core.finish_group(envs))
+    return out
+
+
+def test_batch_advantages_are_the_registered_batch_rule_and_the_shuffled_arm_permutes_across_tables(guard):
+    from leaguetst.rl4.rewards import batch_advantages
+
+    plain = _core(guard)
+    trajectories = _groups(plain, 8)
+    expected = batch_advantages([plain._groups[id(t[0])] for t in trajectories], PRESET.reward)
+    got = plain.batch_advantages(trajectories, objective.MAIN)
+    assert [g is not None for g in got] == expected.kept
+    assert 0 < sum(expected.kept) <= math.ceil(PRESET.reward.keep_fraction * 8) < 8
+    assert all(g == e for g, e, k in zip(got, expected.advantages, expected.kept) if k)
+    stats = plain.update_stats()
+    assert stats["groups"] == 8 and stats["kept"] == sum(expected.kept)
+    assert stats["max_step_ratio"] == PRESET.reward.max_step_ratio
+    assert stats["ratio_final_max"] is not None and stats["ratio_final_max"] <= PRESET.reward.max_step_ratio + 1e-9
+    assert 0.0 <= stats["anchor_hit_rate_mean"] <= 1.0
+    assert plain.update_stats()["groups"] == 0
+    shuffled = _core(guard, preset=replace(PRESET, shuffle_rewards=True))
+    mixed_input = _groups(shuffled, 8)
+    assert [t.terminal_reward for t in mixed_input[0]] == [t.terminal_reward for t in trajectories[0]]
+    mixed = shuffled.batch_advantages(mixed_input, objective.MAIN)
+    assert [m is None for m in mixed] != [g is None for g in got] or any(
+        not np.allclose(np.concatenate(m), np.concatenate(g)) for m, g in zip(mixed, got) if m and g)
+    with pytest.raises(ValueError, match="batch"):
+        shuffled.advantages(mixed_input[0], objective.MAIN)
+
+
+def test_make_core_builds_a_guarded_core_from_a_preset_name():
+    from leaguetst.rl4.core import make_core
+
+    core = make_core("MAIN_V4_UNIFORM", validation=2, space={"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]})
+    assert core.preset is objective.MAIN_V4_UNIFORM and core.league.spec.rival_mode == "uniform"
+    assert len(core.validation_tables()) == 2
+    tables = core.training_tables(4, 0, np.random.default_rng(0))
+    assert len(tables) == 4 and all(_b_id_ok(core.table_id(t)) for t in tables)
+    assert {t.provenance.tier for t in tables} == {"B"}

@@ -1,10 +1,13 @@
-"""GRPO trainer on a tiny random Qwen3 (CPU), the synthetic core and the test-only objective stub."""
+"""GRPO trainer on a tiny random Qwen3 (CPU) and the synthetic core, with the real objective (leaguetst.rl4.objective).
+
+The RL core itself drives the trainer in tests/test_rl4_integration.py."""
 
 from __future__ import annotations
 
 import json
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +17,7 @@ torch = pytest.importorskip("torch")
 pytest.importorskip("transformers")
 pytest.importorskip("peft")
 
-import rl4_llm_stubs as stub  # noqa: E402
-
+from leaguetst.rl4 import objective  # noqa: E402
 from leaguetst.rl4.llm import artifacts, models  # noqa: E402
 from leaguetst.rl4.llm.generate import DecodeSpec, Generator, HFBackend, Sample  # noqa: E402
 from leaguetst.rl4.llm.policy import LLMPolicy, attach_adapter  # noqa: E402
@@ -61,13 +63,21 @@ def build(tmp_path, arm="grpo_v3", core=None, wrap=None, algo=None, **overrides)
     gen = Generator(backend, DecodeSpec(reasoning_tokens=6, answer_tokens=16), tmp_path / "speed.jsonl")
     policy = LLMPolicy("tiny", gen, PromptSpec(reasoning_tokens=6), {"enable_thinking": False}, "policy")
     core = core or SyntheticCore(budget=4, validation=2, timing_jitter=0.05, n_fields=4)
-    cfg = dict(arm=arm, league=arm == "league_v3", updates=2, tables_per_update=2, tables_drawn=2, min_tables=2,
-               smoke=True, group_size=2, k=2, max_steps=3, eval_every=1, eval_searches=1, checkpoint_every=1,
-               peak_lr=1e-3, league_rivals=1, snapshot_every=1)
+    cfg = dict(arm=arm, league=arm in artifacts.LEAGUE_ARMS, updates=2, tables_per_update=2, tables_drawn=2,
+               min_tables=2, smoke=True, group_size=2, k=2, max_steps=3, eval_every=1, eval_searches=1,
+               checkpoint_every=1, peak_lr=1e-3, is_cap=None, league_rivals=1, snapshot_every=1)
     cfg.update(overrides)
+    algo = algo or small_algo(cfg["peak_lr"], cfg["is_cap"])
     trainer = GRPOTrainer(model, tok, policy, core, TrainConfig(**cfg), tmp_path / "attempt4", models.get("tiny"),
-                          algo=algo or stub.AlgoSpec(), objective=stub)
+                          algo=algo)
     return trainer, backend
+
+
+def small_algo(lr, cap, **changes):
+    """MAIN's update rule with one pass of two minibatches, no warmup, and the run's lr and importance cap."""
+    values = dict(inner_epochs=1, minibatches=2, warmup=0, lr=lr, sampler_ratio_cap=cap)
+    values.update(changes)
+    return replace(objective.MAIN, **values)
 
 
 def rows(path):
@@ -97,7 +107,8 @@ def test_cpu_smoke_end_to_end_under_a_minute(tmp_path):
     job = json.loads((out / "job.json").read_text())
     assert set(job["adapter_sha256"]) == {"1", "2"} and job["venue"]["host"]
     run = json.loads((out / "run.json").read_text())
-    assert run["config"]["objective_module"] == "rl4_llm_stubs"
+    assert run["config"]["objective_module"] == "leaguetst.rl4.objective"
+    assert run["config"]["algo"]["token_sum_constant"] == objective.MAIN.token_sum_constant == 296.0
 
 
 def test_league_arm_runs_rivals_from_a_snapshot_pool(tmp_path):
@@ -127,7 +138,7 @@ def test_league_mode_needs_the_core_hook(tmp_path):
 
 
 def test_update_moves_logprobs_with_the_advantage(tmp_path):
-    algo = stub.AlgoSpec(clip_low=None, clip_high=None, inner_epochs=1, minibatches=1)
+    algo = small_algo(0.05, None, clip_low=None, clip_high=None, minibatches=1)
     trainer, _ = build(tmp_path, algo=algo, peak_lr=0.05)
     tok = trainer.tokenizer
     prompt = tok.encode("<|im_start|>user\nchoose<|im_end|>\n<|im_start|>assistant\n", add_special_tokens=False)
@@ -161,7 +172,8 @@ def test_held_out_tables_are_refused_before_any_step(tmp_path):
 
 
 def test_flat_groups_are_dropped_and_no_update_is_made(tmp_path):
-    trainer, _ = build(tmp_path, core=SyntheticCore(budget=4, validation=1, timing_jitter=0.0, n_fields=4))
+    trainer, _ = build(tmp_path, core=SyntheticCore(budget=4, validation=1, timing_jitter=0.0, n_fields=4),
+                       draw_rounds=2)
     row = trainer.update(0)
     assert row["no_update"] and row["groups_kept"] == 0 and row["flat_dropped"] == row["tables_drawn"] == 4
 
@@ -203,18 +215,24 @@ def test_config_rules():
     with pytest.raises(ValueError):
         TrainConfig(arm="league_v3", league=False)
     assert TrainConfig().tables_per_update >= 32 and TrainConfig(arm="league_v3", league=True).league
+    assert TrainConfig(arm="uniform_v3", league=True).league and not TrainConfig(arm="shuffled_v3").league
+    for bad in (dict(arm="shuffled_v3", league=True), dict(arm="sft_v3")):
+        with pytest.raises(ValueError):
+            TrainConfig(**bad)
 
 
 def test_layout_holds_five_policies_per_arm_and_reruns(tmp_path):
     root = tmp_path / "attempt4"
+    assert artifacts.ARMS == ("grpo_v3", "league_v3", "uniform_v3", "shuffled_v3", "sft_v3")
     dirs = {artifacts.policy_dir(root, arm, i) for arm in artifacts.ARMS for i in range(5)}
-    dirs |= {artifacts.sft_dir(root, i) for i in range(5)}
-    assert len(dirs) == 15
+    assert {artifacts.policy_dir(root, "sft_v3", i) for i in range(5)} == {artifacts.sft_dir(root, i) for i in range(5)}
+    assert len(dirs) == 5 * len(artifacts.ARMS)
     assert artifacts.policy_dir(root, "grpo_v3", 2, "rerun1") == root / "grpo_v3" / "p2_rerun1"
     for bad in (lambda: artifacts.policy_dir(root, "grpo_v3", 5), lambda: artifacts.sft_dir(root, -1),
                 lambda: artifacts.policy_dir(tmp_path / "results" / "search" / "attempt4", "grpo_v3", 0),
                 lambda: artifacts.policy_dir(tmp_path / "runs", "grpo_v3", 0),
-                lambda: artifacts.policy_dir(root, "grpo_v3", 0, "../x"), lambda: artifacts.policy_dir(root, "e4", 0)):
+                lambda: artifacts.policy_dir(root, "grpo_v3", 0, "../x"), lambda: artifacts.policy_dir(root, "e4", 0),
+                lambda: artifacts.policy_dir(root, "sft_v3", 0, "rerun1")):
         with pytest.raises(ValueError):
             bad()
 
@@ -239,11 +257,104 @@ def test_llm_layer_never_reads_the_ledger_data_or_results():
 
 
 def test_the_real_objective_offers_what_the_trainer_calls():
-    objective = pytest.importorskip("leaguetst.rl4.objective")
     for name in ("group_advantages", "is_flat", "clipped_weights", "kl_weights", "token_scale", "lr_at"):
         assert callable(getattr(objective, name)), name
-    spec = getattr(objective, "MAIN", None) or objective.AlgoSpec()
-    for field in ("estimator", "clip_low", "clip_high", "inner_epochs", "minibatches", "aggregation", "kl"):
+    spec = objective.MAIN
+    for field in ("estimator", "clip_low", "clip_high", "inner_epochs", "minibatches", "aggregation", "kl",
+                  "kl_direction", "std_norm", "dynamic_sampling", "flat_threshold", "token_sum_constant",
+                  "sampler_ratio_cap", "lr", "warmup", "lr_floor", "schedule"):
         assert hasattr(spec, field), field
     weights, diag = objective.clipped_weights(np.zeros(3), np.zeros(3), np.ones(3), 0.2, 0.28)
     assert np.allclose(weights, 1.0) and "clip_fraction" in diag
+    assert objective.lr_at(0, 150, spec.warmup, spec.lr_floor, spec.schedule) == pytest.approx(0.1)
+    with pytest.raises(TypeError):
+        objective.AlgoSpec()
+    with pytest.raises(ValueError):
+        objective.group_advantages([0.1, 0.2], "rloo")
+
+
+def test_train_config_defaults_are_the_main_preset_and_each_arm_has_its_preset():
+    assert TrainConfig.from_preset(objective.MAIN_V4, "grpo_v3") == TrainConfig()
+    cfg = TrainConfig()
+    assert (cfg.group_size, cfg.k, cfg.is_cap, cfg.peak_lr, cfg.tables_per_update, cfg.tables_drawn) == (
+        16, 8, 2.0, 2e-5, 32, 40)
+    assert cfg.k == objective.MAIN_V4.trainer.llm_proposals_per_step and cfg.draw_rounds == 1
+    assert cfg.max_steps == objective.MAIN_V4.max_steps == 58
+    other = replace(objective.MAIN_V4, trainer=replace(objective.MAIN_V4.trainer, llm_proposals_per_step=4),
+                    reward=replace(objective.MAIN_V4.reward, group_size=12))
+    assert (TrainConfig.from_preset(other, "grpo_v3").k, TrainConfig.from_preset(other, "grpo_v3").group_size) == (4, 12)
+    assert set(artifacts.ARM_PRESETS) == set(artifacts.TRAINED_ARMS)
+    for arm, name in artifacts.ARM_PRESETS.items():
+        preset = getattr(objective, name)
+        made = TrainConfig.from_preset(preset, arm)
+        assert made.league == (preset.league is not None) == (arm in artifacts.LEAGUE_ARMS)
+        assert made.group_size == preset.reward.group_size and made.k == preset.trainer.llm_proposals_per_step
+        if preset.league is not None:
+            assert (made.league_rivals, made.snapshot_every, made.pool_size) == (3, 10, 8)
+    assert objective.MAIN_V4_SHUFFLED.shuffle_rewards and not objective.MAIN_V4.shuffle_rewards
+    assert objective.MAIN_V4_UNIFORM.league.rival_mode == "uniform"
+
+
+class BatchCore(SyntheticCore):
+    """A core with the registered batch hook that keeps the groups ``keep`` names, whatever their order."""
+
+    def __init__(self, keep, **kwargs):
+        super().__init__(**kwargs)
+        self.keep, self.batches = keep, []
+
+    def batch_advantages(self, groups, algo):
+        self.batches.append(len(groups))
+        self.ids = [g[0].table_id for g in groups]
+        return [[[1.0 - 2.0 * (i % 2)] * len(t.steps) for i, t in enumerate(g)] if j in self.keep else None
+                for j, g in enumerate(groups)]
+
+
+@pytest.mark.parametrize("keep", [{0, 2}, {0, 1, 2}, {1}])
+def test_the_trainer_keeps_exactly_the_groups_the_core_keeps(tmp_path, keep):
+    core = BatchCore(keep, budget=4, validation=1, timing_jitter=0.05, n_fields=4)
+    trainer, _ = build(tmp_path, core=core, tables_drawn=3)
+    kept, stats = trainer.collect(0)
+    assert core.batches == [3] and stats["groups_kept"] == len(keep) == len(kept)
+    assert stats["flat_dropped"] + stats["filtered"] == 3 - len(keep)
+    assert [code for code, *_ in kept] == [core.ids[j] for j in sorted(keep)]
+    for _, _, runs, advantages in kept:
+        assert advantages == [[1.0 - 2.0 * (i % 2)] * len(r.steps) for i, r in enumerate(runs)]
+
+
+def test_the_trainer_refuses_a_config_that_disagrees_with_the_update_rule(tmp_path):
+    with pytest.raises(ValueError, match="peak_lr"):
+        build(tmp_path / "a", algo=small_algo(2e-5, None))
+    with pytest.raises(ValueError, match="is_cap"):
+        build(tmp_path / "b", algo=small_algo(1e-3, 2.0))
+    with pytest.raises(ValueError, match="token_sum_constant"):
+        build(tmp_path / "c", algo=small_algo(1e-3, None, token_sum_constant=16.0))
+
+
+@pytest.mark.parametrize("direction", objective.KL_DIRECTIONS)
+@pytest.mark.parametrize("aggregation", objective.AGGREGATIONS)
+@pytest.mark.parametrize("clip", [True, False])
+def test_the_trainer_weights_equal_the_objective_token_weights(tmp_path, direction, aggregation, clip):
+    """Off-policy (ratio away from 1), with the truncated importance weight and a KL term: the trainer's per-term
+    composition times token_scale equals objective.token_weights row by row."""
+    trainer, _ = build(tmp_path, is_cap=2.0)
+    algo = replace(trainer.algo, aggregation=aggregation, kl=0.05, kl_direction=direction,
+                   clip_low=0.2 if clip else None, clip_high=0.28 if clip else None, sampler_ratio_cap=2.0)
+    trainer.algo = algo
+    rng = np.random.default_rng(5)
+    lengths = [3, 5, 2, 4]
+    width = max(lengths)
+    new = [rng.normal(-1.0, 0.3, n) for n in lengths]
+    old = [x + rng.normal(0, 0.25, len(x)) for x in new]
+    ref = [x + rng.normal(0, 0.3, len(x)) for x in new]
+    sampled = [x + rng.normal(0, 0.5, len(x)) for x in old]
+    adv = rng.normal(size=len(lengths))
+    scale = objective.token_scale(lengths, aggregation, trainer.constant * len(lengths))
+    rows = [trainer.token_weights(n, o, s, a, r)[0] * c for n, o, s, a, r, c in zip(new, old, sampled, adv, ref, scale)]
+
+    def pad(xs):
+        return np.array([np.pad(x, (0, width - len(x))) for x in xs])
+
+    mask = pad([np.ones(n) for n in lengths])
+    full, _ = objective.token_weights(pad(new), pad(old), adv, mask, replace(algo, token_sum_constant=trainer.constant),
+                                      ref=pad(ref), sampler=pad(sampled))
+    np.testing.assert_allclose(pad(rows), full, rtol=1e-10, atol=1e-14)

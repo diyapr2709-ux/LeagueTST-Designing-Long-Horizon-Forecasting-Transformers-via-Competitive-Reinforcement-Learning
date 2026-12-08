@@ -134,7 +134,7 @@ def test_main_v4_is_explicit_and_arms_differ_in_one_field():
         step_cap=1.0, max_step_ratio=0.5, denoise=True, regret_clip=10.0, immediate=False)
     assert O.MAIN_V4.algo == O.AlgoSpec(
         estimator="grpo", clip_low=0.2, clip_high=0.28, inner_epochs=2, minibatches=4, std_norm=False,
-        dynamic_sampling=True, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=128.0, kl=0.0,
+        dynamic_sampling=True, flat_threshold=1e-9, aggregation="token_sum", token_sum_constant=296.0, kl=0.0,
         kl_direction="policy_ref", sampler_ratio_cap=2.0, lr=2e-5, warmup=10, lr_floor=0.1, schedule="cosine")
     assert O.MAIN is O.MAIN_V4.algo
     assert O.MAIN_V4.trainer.lora_rank == 32 and O.MAIN_V4.trainer.policies_per_arm == 5
@@ -154,6 +154,12 @@ def test_main_v4_is_explicit_and_arms_differ_in_one_field():
         O.AlgoSpec()
     with pytest.raises(TypeError):
         RewardSpec()
+    trainer = O.MAIN_V4.trainer
+    assert (trainer.llm_proposals_per_step, trainer.classical_proposals_per_step) == (8, 1)
+    assert trainer.max_new_tokens == O.MAIN_V4.algo.token_sum_constant == 296
+    assert {"proposals_per_step", "completion_cap"} <= set(O.MAIN_V4.reasons)
+    assert O.MAIN_V4.max_steps == 2 * 25 + 8 and O.E4B_LIKE.max_steps == 58
+    assert replace(O.MAIN_V4, trainer=replace(trainer, llm_proposals_per_step=1)).max_steps == 2 * 200 + 8
 
 
 def test_every_algo_switch_is_live():

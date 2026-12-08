@@ -29,8 +29,9 @@ def load_object(path: str) -> Any:
 def build(model_key: str, backend: str, device: str, prompt_spec: PromptSpec, decode: DecodeSpec,
           init_adapter: str | Path | None = None, ref_adapter: str | Path | None = None,
           speed_log: str | Path | None = None, gradient_checkpointing: bool = True,
-          vllm_kwargs: dict[str, Any] | None = None):
-    """(tokenizer, PEFT model with a trainable "policy" adapter and an optional frozen "ref", policy)."""
+          vllm_kwargs: dict[str, Any] | None = None, feasible=None):
+    """(tokenizer, PEFT model with a trainable "policy" adapter and an optional frozen "ref", policy).
+    ``feasible`` is the core's feasibility test (leaguetst.rl4.core.Core.feasible)."""
     spec = models.get(model_key)
     tok, base = models.load_hf(model_key, device=device)
     if gradient_checkpointing and model_key != "tiny":
@@ -50,5 +51,5 @@ def build(model_key: str, backend: str, device: str, prompt_spec: PromptSpec, de
     else:
         raise ValueError(f"unknown backend {backend}")
     generator = Generator(sampler, decode, speed_log, label=model_key)
-    policy = LLMPolicy(f"{model_key}:policy", generator, prompt_spec, spec.chat_kwargs, "policy")
+    policy = LLMPolicy(f"{model_key}:policy", generator, prompt_spec, spec.chat_kwargs, "policy", feasible)
     return tok, model, policy

@@ -1,20 +1,26 @@
 """Attempt-4 training jobs: one SFT student, one trained policy, or a same-seed rerun comparison.
 
 Five SFT students (s0..s4) are trained first; policy i of each trained arm
-(grpo_v3, league_v3) starts from student i, so the two arms are paired by
-policy seed. Outputs go under --root, an attempt4 folder on the venue's
+(artifacts.TRAINED_ARMS: grpo_v3, league_v3, uniform_v3, shuffled_v3)
+starts from student i, so the arms are paired by policy seed. Outputs go under --root, an attempt4 folder on the venue's
 scratch that mirrors results/attempt4/ (never results/search/); the training
 checkout itself holds no results/ or data/ (preflight.py).
 
     python scripts/rl4_launch/train.py sft --student 0 --model qwen3-8b --rows $TEACHER/rows.jsonl --root $ROOT
     python scripts/rl4_launch/train.py grpo --arm grpo_v3 --policy-index 0 --model qwen3-8b --backend vllm \
-        --core leaguetst.rl4.env:make_core --root $ROOT
+        --root $ROOT
     python scripts/rl4_launch/train.py grpo ... --rerun-tag rerun1     # same seed again (nondeterminism check)
     python scripts/rl4_launch/train.py compare --root $ROOT --arm grpo_v3 --policy-index 0 --tag rerun1
 
-The core is any module:factory returning a trainer.RLCore (the RL core's
-when merged; the synthetic timing core only for smoke runs). The objective
-is leaguetst.rl4.objective, its MAIN preset if it defines one.
+Each arm runs its registered preset (artifacts.ARM_PRESETS, from
+leaguetst.rl4.objective): the AlgoSpec, TrainConfig.from_preset (group size,
+proposals per step, step cap, learning rate, importance-weight cap, league
+sizes) and the decoder capped at the preset's max_new_tokens (the reasoning
+span, then the answer). The core is a module:factory called with
+preset=<the arm's Preset> and --core-kwargs (default leaguetst.rl4.core:
+make_core); the policy's feasibility test is the core's. The KL reference,
+if the preset's kl is above 0, is the SFT start or the base, as the preset
+says.
 """
 
 from __future__ import annotations
@@ -41,7 +47,8 @@ def parse(argv=None):
         s.add_argument("--model", default=models.MAIN, choices=sorted(models.MODELS))
         s.add_argument("--root", required=True)
         s.add_argument("--device", default="cuda")
-        s.add_argument("--reasoning", type=int, default=96)
+        s.add_argument("--reasoning", type=int, default=96,
+                       help="reasoning span; the answer gets the rest of the preset's completion cap")
         s.add_argument("--encoding", default="values", choices=("values", "index"))
         s.add_argument("--seed", type=int, default=0)
     s = sub.choices["sft"]
@@ -51,18 +58,14 @@ def parse(argv=None):
     s.add_argument("--epochs", type=int, default=2)
     s.add_argument("--lr", type=float, default=1e-4)
     g = sub.choices["grpo"]
-    g.add_argument("--arm", required=True, choices=artifacts.ARMS)
+    g.add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
     g.add_argument("--policy-index", type=int, required=True)
     g.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
-    g.add_argument("--core", required=True, help="module:factory returning a trainer.RLCore")
+    g.add_argument("--core", default="leaguetst.rl4.core:make_core",
+                   help="module:factory(preset=..., **core_kwargs) returning a trainer.RLCore")
     g.add_argument("--core-kwargs", default="{}")
     g.add_argument("--objective", default="leaguetst.rl4.objective")
-    g.add_argument("--updates", type=int, default=150)
-    g.add_argument("--tables", type=int, default=32)
-    g.add_argument("--drawn", type=int, default=40)
-    g.add_argument("--group", type=int, default=8)
-    g.add_argument("--k", type=int, default=8)
-    g.add_argument("--answer", type=int, default=192)
+    g.add_argument("--updates", type=int, default=None, help="default: the preset's")
     g.add_argument("--micro-batch", type=int, default=4)
     g.add_argument("--eval-every", type=int, default=10)
     g.add_argument("--checkpoint-every", type=int, default=10)
@@ -71,7 +74,7 @@ def parse(argv=None):
     g.add_argument("--rerun-tag", default=None)
     c = sub.add_parser("compare")
     c.add_argument("--root", required=True)
-    c.add_argument("--arm", required=True, choices=artifacts.ARMS)
+    c.add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
     c.add_argument("--policy-index", type=int, required=True)
     c.add_argument("--tag", required=True)
     return p.parse_args(argv)
@@ -99,35 +102,47 @@ def run_sft(args) -> dict:
     return record
 
 
+def preset_for(objective, arm: str):
+    """The registered preset of a trained arm."""
+    return getattr(objective, artifacts.ARM_PRESETS[arm])
+
+
 def run_grpo(args) -> dict:
     from leaguetst.rl4.llm.stack import build, load_object
     from leaguetst.rl4.llm.trainer import GRPOTrainer, TrainConfig
 
     spec = models.get(args.model)
     objective = importlib.import_module(args.objective)
-    algo = getattr(objective, "MAIN", None) or objective.AlgoSpec()
+    preset = preset_for(objective, args.arm)
+    algo = preset.algo
     student = artifacts.sft_dir(args.root, args.policy_index)
     if not artifacts.verify_checkpoint(student):
         raise SystemExit(f"SFT student {student} fails its sha256 check")
     init = student / "adapter"
-    ref = init if float(getattr(algo, "kl", 0.0)) > 0 else None
+    reference = preset.trainer.kl_reference
+    if reference not in ("sft", "base"):
+        raise SystemExit(f"unknown KL reference {reference}")
+    ref = init if float(algo.kl) > 0 and reference == "sft" else None
     prompt = PromptSpec(reasoning_tokens=args.reasoning, encoding=args.encoding)
-    decode = DecodeSpec(reasoning_tokens=args.reasoning, answer_tokens=args.answer)
+    decode = DecodeSpec.capped(preset.trainer.max_new_tokens, args.reasoning, preset.trainer.temperature)
     out_dir = artifacts.policy_dir(args.root, args.arm, args.policy_index, args.rerun_tag)
     out_dir.mkdir(parents=True, exist_ok=True)
+    core_kwargs = json.loads(args.core_kwargs)
+    core = load_object(args.core)(preset=preset, **core_kwargs)
     tok, model, policy = build(args.model, args.backend, args.device, prompt, decode, init_adapter=init,
                                ref_adapter=ref, speed_log=out_dir / "speed.jsonl",
-                               vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization})
-    core = load_object(args.core)(**json.loads(args.core_kwargs))
-    cfg = TrainConfig(arm=args.arm, policy_index=args.policy_index, league=args.arm == "league_v3",
-                      updates=args.updates, tables_per_update=args.tables, tables_drawn=args.drawn,
-                      group_size=args.group, k=args.k, micro_batch=args.micro_batch, eval_every=args.eval_every,
-                      checkpoint_every=args.checkpoint_every, patience=args.patience, seed=args.seed,
-                      rerun_tag=args.rerun_tag)
+                               vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization},
+                               feasible=getattr(core, "feasible", None))
+    run = {"policy_index": args.policy_index, "micro_batch": args.micro_batch, "eval_every": args.eval_every,
+           "checkpoint_every": args.checkpoint_every, "patience": args.patience, "seed": args.seed,
+           "rerun_tag": args.rerun_tag}
+    if args.updates is not None:
+        run["updates"] = args.updates
+    cfg = TrainConfig.from_preset(preset, args.arm, **run)
     trainer = GRPOTrainer(model, tok, policy, core, cfg, args.root, spec, algo=algo, objective=objective,
                           ref_adapter="ref" if ref is not None else None, device=args.device,
-                          extra_config={"core": args.core, "core_kwargs": json.loads(args.core_kwargs),
-                                        "sft_student": str(student),
+                          extra_config={"core": args.core, "core_kwargs": core_kwargs,
+                                        "preset": artifacts.plain_config(preset), "sft_student": str(student),
                                         "sft_adapter_sha256": json.loads((student / "checkpoint.json").read_text())
                                         ["adapter_sha256"]})
     return trainer.run()
