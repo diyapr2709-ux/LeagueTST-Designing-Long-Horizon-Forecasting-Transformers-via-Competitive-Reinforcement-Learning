@@ -2,6 +2,26 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-08 (pilot PASS, scratch cleanup, RQ3X and RQ2-LCB registered; owner's session)
+
+* External-table pilot (Slurm 24461447, 3 MIG tasks, code 4f88ef56): zrun fetch verification PASS (222 records, 444
+  checkpoint hashes match, one git hash, data and SU checks) and the pipeline's registered check PASS. 11.95 SU used of
+  the 57.75 SU worst case. Only pass/fail and cost were read; no table value, since RQ3X was not registered. Outputs
+  kept on the Mac (~/leaguetst_artifacts/zaratan_runs_2026-12-08/) and deleted on Zaratan.
+* Zaratan scratch, at the owner's request: both user folders cleared except leaguetst's env, data, external, hf and
+  logs; the msml612 folder's ocmdp-a6 (OC-MDP checkouts and patches, created 7 Dec) was copied to
+  ~/ocmdp_zaratan_backup_2026-12-08/ before deletion.
+* Owner decisions on hard rules 1, 5 and 6 (8 Dec), recorded in PLAN before the amendments that use them.
+* A40 (RQ3X) and A41 (RQ2-LCB) registered before any code or value: drafted, critic REVISE with verbatim replacement
+  texts, re-review ACCEPT on both with edits E1 to E6 applied word for word (docs/verdicts/RQ3X_RQ2LCB.md);
+  configs/rq3x.json and configs/rq2lcb.json committed with them. No RQ3X or RQ2-LCB code exists yet; the full external
+  set (XT) is not submitted until A40's pipeline requirements, families file and code verifier are committed.
+* LCBench: no LCBench value has been read; the attempt-4 data extractor was told to defer LCBench until A41 is
+  committed (it now is).
+* Engineering: attempt-4 integration of the RL core and the LLM layer is under test; a Qwen2.5-1.5B smoke of the
+  trainer runs on the Mac GPU (MPS) for speed and parse-rate measurements only; the attempt-4 registration (A42, A43)
+  is being drafted.
+
 ## 2026-12-07 to 08 (Zaratan cleanup, pilot submission, attempt-4 code; owner's session, then overnight loop)
 
 * RQ2/RQ3 thread closed on main: c0beeb19 (critic-accepted sections) and 616bf639 (results/verify/RQ23/critic_accept,

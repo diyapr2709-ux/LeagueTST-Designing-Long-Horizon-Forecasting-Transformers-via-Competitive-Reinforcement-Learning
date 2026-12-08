@@ -1,0 +1,266 @@
+{
+  "kind": "leaguetst_rq2lcb_registration",
+  "amendment": "A41 (RQ2-LCB), docs/PLAN.md",
+  "note": "Constants of RQ2-LCB. Read by scripts/rq2lcb_align.py, scripts/rq2lcb_convert.py, scripts/rq2lcb.py and leaguetst/lcbench/. Taken from A41's text and the external MANIFEST/README structure only; no LCBench value was read to write it. Never edited after the first RQ2-LCB value; any change needs a dated amendment.",
+  "inputs": {
+    "external_root": "/Users/diyap/leaguetst_external",
+    "manifest": "MANIFEST.json",
+    "lw": {
+      "manifest_entry": "LCBench, data_2k_lw (lightweight, single seed)",
+      "path": "raw/lookup/lcbench_lw/data_2k_lw.json",
+      "sha256": "65455e2719a5cf9c024868bfa99c72ec8a0204292db7bc4d6810975827e4b5a2",
+      "layout": "dataset -> config_id -> {config, log (per-epoch curves), results}",
+      "curve_points": 52
+    },
+    "three_seed": {
+      "manifest_entry": "LCBench, data_2k_3seed (bench_full, multi-seed, multi-budget)",
+      "path": "raw/lookup/lcbench_3seed/bench_full.zip",
+      "sha256": "e490969c4f068fc7d96c880f9d3051bc2ae285feae995f6610d6a92092bc1198",
+      "member": "bench_full.json",
+      "read": "streamed from the zip, never extracted",
+      "layout": "dataset -> config_id -> budget -> {config, results: {seed: final metrics}}",
+      "budget_used": "50",
+      "seeds": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "derived_root": "/Users/diyap/leaguetst_external/derived/lcbench",
+    "derived_manifest": "/Users/diyap/leaguetst_external/derived/lcbench/MANIFEST.json"
+  },
+  "tasks": {
+    "rule": "all 35 tasks of the lcbench_lw entry's 'tasks' list in the external MANIFEST.json, in that list's order; the lcbench_3seed entry's OpenML task ids are identical (compared 5 Dec)",
+    "names": [
+      "APSFailure",
+      "Amazon_employee_access",
+      "Australian",
+      "Fashion-MNIST",
+      "KDDCup09_appetency",
+      "MiniBooNE",
+      "adult",
+      "airlines",
+      "albert",
+      "bank-marketing",
+      "blood-transfusion-service-center",
+      "car",
+      "christine",
+      "cnae-9",
+      "connect-4",
+      "covertype",
+      "credit-g",
+      "dionis",
+      "fabert",
+      "helena",
+      "higgs",
+      "jannis",
+      "jasmine",
+      "jungle_chess_2pcs_raw_endgame_complete",
+      "kc1",
+      "kr-vs-kp",
+      "mfeat-factors",
+      "nomao",
+      "numerai28.6",
+      "phoneme",
+      "segment",
+      "shuttle",
+      "sylvine",
+      "vehicle",
+      "volkert"
+    ]
+  },
+  "fields": {
+    "test_field_rule": "drop at parse time every key containing the substring 'test' (case-insensitive); none reaches an array, a feature or an output",
+    "metric": "validation cross-entropy, lower is better",
+    "final": "the epoch-50 value (no early stopping or best-epoch restore in LCBench), for the referee's target and the label",
+    "id_order": "ascending integer order of config ids everywhere"
+  },
+  "hyperparameters": {
+    "names": [
+      "num_layers",
+      "max_units",
+      "batch_size",
+      "learning_rate",
+      "momentum",
+      "weight_decay",
+      "max_dropout"
+    ],
+    "log_scale": [
+      "max_units",
+      "batch_size",
+      "learning_rate"
+    ],
+    "source": "the lcbench_lw entry's search_space in the external MANIFEST.json"
+  },
+  "alignment": {
+    "script": "scripts/rq2lcb_align.py",
+    "reads": "task names, config ids, config blocks, budget keys and curve lengths only",
+    "equal_rel_tol": 1e-12,
+    "aligned_if_share_at_least": 0.99,
+    "share_rule": "per task, the share of lw config ids whose config block equals the 3seed budget-50 block of the same id; aligned only if every task reaches the threshold",
+    "label_if_aligned": "mean over the three seeds of the budget-50 final validation cross-entropy, ids with all three seeds finite",
+    "label_if_not_aligned": "lw's epoch-50 validation cross-entropy",
+    "epochs_to_identify": [
+      1,
+      50
+    ],
+    "on_unidentified_epoch": "stop and write nothing; amend the registration before any value"
+  },
+  "eligibility": {
+    "rule": "finite lw validation and training cross-entropy at epochs 1 to 50 and a finite label",
+    "min_eligible_ids": 1000
+  },
+  "referee": {
+    "permutation_seed": 150,
+    "permutation": "numpy.random.default_rng(150).permutation over the eligible ids in ascending integer order",
+    "n_k_select": 150,
+    "n_train": 300,
+    "k_grid": [
+      1,
+      2,
+      3
+    ],
+    "k_rule": "highest Kendall tau of epoch-k (best validation cross-entropy in epochs 1 to k) against lw's epoch-50 value, tau rounded to six decimals, ties to the smaller k, as scripts/fidelity.py",
+    "model": "sklearn.ensemble.GradientBoostingRegressor",
+    "model_params": {
+      "n_estimators": 100,
+      "max_depth": 3,
+      "random_state": 0
+    },
+    "features": "the seven hyperparameters (log scale for max_units, batch_size and learning_rate), log validation cross-entropy at epochs 1 to k, log training cross-entropy at epochs 1 to k",
+    "target": "log of lw's epoch-50 validation cross-entropy",
+    "pool": "eligible ids minus the 300 training ids"
+  },
+  "cube": {
+    "coordinates": "the seven hyperparameters, log scale for max_units, batch_size and learning_rate (any log base gives the same scaled value)",
+    "bounds": "per coordinate, minimum and maximum over the task's 2,000 configs (config values only), scaled to [0, 1]"
+  },
+  "snap": {
+    "rule": "the eligible config not yet looked up that is nearest in the cube",
+    "distance": "euclidean",
+    "ties": "smaller config id"
+  },
+  "search": {
+    "methods": [
+      "regularized_evolution",
+      "tpe"
+    ],
+    "search_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "budget_lookups": 100,
+    "epochs_per_lookup": 50,
+    "budget_epochs": 5000,
+    "charge": "each distinct config charged 50 epochs once",
+    "observed_value": "lw's epoch-50 validation cross-entropy",
+    "noise_sd": 0.0,
+    "seeding": "as leaguetst.search.replay.run_method: Oracle seed = search seed; generator numpy.random.default_rng(seed + 1_000_003)",
+    "regularized_evolution": {
+      "population_size": 20,
+      "sample_size": 5,
+      "initial_population": "20 eligible configs drawn by the run's generator",
+      "mutation": "one coordinate of the parent's cube point, chosen uniformly, redrawn uniformly in [0, 1], then snapped",
+      "population_holds": "snapped configs and their values"
+    },
+    "tpe": {
+      "sampler": "optuna.samplers.TPESampler",
+      "multivariate": true,
+      "n_startup_trials": 10,
+      "sampler_seed": "drawn from the run's generator as replay.tpe",
+      "distributions": "one FloatDistribution(0, 1) per coordinate",
+      "tell": "each asked point is snapped; the asked trial is told FAIL; the snapped config is added as a completed trial with its own cube coordinates and the log of its value"
+    },
+    "set_rule": "a run's distinct looked-up configs minus the 300 referee-training configs",
+    "min_set_size": 5,
+    "short_runs": "skipped before they touch the draw generator"
+  },
+  "comparison_sets": {
+    "n_matched": 200,
+    "n_plain": 200,
+    "matched_nearest": 5,
+    "matched_rule": "for each member, a random pick among the five pool configs nearest in label rank that are neither in the set nor already picked, widening as scripts/e5_referee.py matched_set does; no instance_norm condition",
+    "plain_rule": "random sets of the same size from the pool minus the set, without replacement",
+    "generator": "one numpy.random.default_rng(0) per task",
+    "run_order": "RE seeds 0 to 9, then TPE seeds 0 to 9",
+    "per_run_order": "the 200 matched draws, then the 200 plain draws"
+  },
+  "metrics": {
+    "tau": "Kendall tau-b",
+    "tau_true": "referee prediction against the label",
+    "tau_final": "referee prediction against lw's epoch-50 value",
+    "seed_sd": "s_t: square root of the mean, over the task's configs with all three budget-50 seeds finite, of the ddof-1 variance of those seeds",
+    "top2_regret": "best label among the referee's top two minus the best label in the set, in s_t units",
+    "random_pair_regret": "A24 addendum 4's exact closed form R, and the excess (top-2 regret minus R)",
+    "spread": [
+      "label SD (ddof 1)",
+      "share of pairs with |difference| < s_t",
+      "tau over pairs with |difference| >= s_t"
+    ],
+    "baselines": {
+      "epoch_k": "best validation cross-entropy in epochs 1 to k",
+      "config_only": "the same regressor on the seven hyperparameters only, the same 300 configs",
+      "param_count": "lw's model_parameters field; direction fixed by the sign of its Kendall tau with lw's epoch-50 value on the 300 training configs"
+    },
+    "lw_3seed_coincidence_tol": 1e-09
+  },
+  "statistics": {
+    "unit": "task",
+    "holm_alpha": 0.05,
+    "holm_family": {
+      "T1": "RE search-like minus matched, tau_true",
+      "T2": "TPE search-like minus matched, tau_true",
+      "T3": "RE search-like minus plain, tau_true",
+      "T4": "TPE search-like minus plain, tau_true"
+    },
+    "test": "exact two-sided Wilcoxon signed-rank on the per-task differences, zero differences dropped and counted",
+    "estimate": "Hodges-Lehmann estimate with its distribution-free 95% interval (used by the test readings)",
+    "non_inferiority_margin": 0.05,
+    "non_inferiority_rule": "the lower end of the distribution-free Hodges-Lehmann interval at level 0.975 (1 - 0.05/2, A24's Bonferroni over the two methods) of search-like minus matched lies above -0.05",
+    "non_inferiority_level": 0.975,
+    "task_bootstrap": {
+      "kind": "paired percentile over tasks of the mean difference",
+      "n_resamples": 4000,
+      "seed": 0,
+      "level": 0.95,
+      "use": "printed beside each test, never used by a reading"
+    },
+    "readings": {
+      "RE": [
+        "T3",
+        "T1"
+      ],
+      "TPE": [
+        "T4",
+        "T2"
+      ]
+    }
+  },
+  "refusals": {
+    "stop": [
+      "an input whose SHA-256 differs from the MANIFEST",
+      "a test field found in the derived arrays",
+      "an epoch index that cannot be identified"
+    ],
+    "task": "fewer than 1,000 eligible ids",
+    "method_value_missing": "fewer than five scored runs of that method on the task"
+  },
+  "outputs": {
+    "alignment": "results/rq2lcb/alignment.json",
+    "per_task": "results/rq2lcb/per_task.json",
+    "summary": "results/rq2lcb/summary.json",
+    "verify_dir": "results/verify/RQ2LCB",
+    "verifier_marker": "results/verify/RQ2LCB/rq2lcb_verified",
+    "critic_marker": "results/verify/RQ2LCB/critic_accept",
+    "verdict": "docs/verdicts/RQ2LCB.md",
+    "report_section": "RQ2 mechanism check on LCBench (not RQ2's answer)"
+  }
+}

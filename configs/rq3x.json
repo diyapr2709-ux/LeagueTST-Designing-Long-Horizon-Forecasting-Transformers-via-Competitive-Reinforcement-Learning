@@ -1,0 +1,249 @@
+{
+  "kind": "leaguetst_rq3x_registration",
+  "amendment": "A40 (RQ3X), docs/PLAN.md",
+  "note": "Constants of RQ3X. Read by scripts/rq3x_families.py, scripts/rq3x_later.py, scripts/rq3x_analysis.py, leaguetst/external/later.py and the pt42 and y16 subsets of leaguetst/external/jobs.py. Never edited after the first RQ3X value; any change needs a dated amendment.",
+  "split": {
+    "config": "configs/external_tasks.json",
+    "seed": 20261205,
+    "sha256": "4f6adb0ae9a15b9be438a8eb0e401244c434ea3869630f01b234f39219932d86"
+  },
+  "groups": {
+    "training_side": [
+      "australian_demand",
+      "caltrans_pems",
+      "electricity_uci",
+      "exchange_fx",
+      "jena_station",
+      "oikolab_weather"
+    ],
+    "held_out": [
+      "beijing_air",
+      "nn5_atm",
+      "solar_alabama"
+    ],
+    "counted": [
+      "australian_demand",
+      "beijing_air",
+      "caltrans_pems",
+      "electricity_uci",
+      "jena_station",
+      "nn5_atm",
+      "oikolab_weather",
+      "solar_alabama"
+    ],
+    "control": [
+      "exchange_fx"
+    ]
+  },
+  "never_used": {
+    "etth2_long_ablation": "ETTh1's sister series; out of every RQ3X run, output and claim",
+    "ettm2_long_ablation": "ETTh1's sister series; out of every RQ3X run, output and claim",
+    "tycho_measles_weekly_short": "refused by the missing-data cap in the 5 Dec dry run; the split's excluded list",
+    "tycho_pertussis_weekly_short": "refused by the missing-data cap in the 5 Dec dry run; the split's excluded list",
+    "monash_fred_md": "monthly steps fit neither shape",
+    "solar_AL": "the same data as monash_solar_10min (README decision 11)",
+    "PEMS04": "readable, not proposed",
+    "PEMS07": "readable, not proposed; period unclear"
+  },
+  "family_rule": {
+    "class_order": [
+      [
+        "isolated",
+        "long"
+      ],
+      [
+        "isolated",
+        "short"
+      ],
+      [
+        "not_isolated",
+        "long"
+      ],
+      [
+        "not_isolated",
+        "short"
+      ]
+    ],
+    "tie_break_seed": 20261208,
+    "tie_break": "per group, one fresh numpy.random.default_rng(tie_break_seed); for each non-empty class in class_order, one call permutation(m) over the class's m candidates sorted by name (called also when m is 1); the class order is [sorted[i] for i in permutation]",
+    "build_check": "train-and-validation build passes every guard, the content check and the missing-data cap",
+    "no_isolated_candidate": "first candidate in class order is chosen; its later reading is a registered refusal"
+  },
+  "isolation": {
+    "used_rows": "train and validation rows in source-row coordinates, extended back to the file start after the leading drop when the fill rule is ffill",
+    "same_series_files": {
+      "series": "MPI-BGC Jena roof station",
+      "a": [
+        "raw/weather_jena/weather.csv"
+      ],
+      "b": "every raw/jena_roof_raw/ file listed in configs/external_tasks.json"
+    },
+    "step_minutes": 10,
+    "row_count_tolerance_rows": 144,
+    "widen_days": 1,
+    "different_series_share_no_rows": [
+      "traffic_862 against PEMS03 and PEMS08",
+      "Beijing stations against each other"
+    ]
+  },
+  "later": {
+    "rows": "block rows val_end to block.rows",
+    "halves": "later-1: whole target in the first floor((B - val_end) / 2) later rows; later-2: whole target in the remaining later rows; straddling windows in neither",
+    "store_root": "/Users/diyap/leaguetst_external/later",
+    "scores_root": "/Users/diyap/leaguetst_external/later_scores",
+    "access_log": "results/external/later_access.log",
+    "max_missing_fraction": 0.1,
+    "content_check_refuse_at": 0.98,
+    "min_windows_per_half": 30,
+    "reads": {
+      "scorer": 1,
+      "scorer_relaunch_after_failure": 1,
+      "verifier": 1
+    }
+  },
+  "runs": {
+    "twin_table": {
+      "subset": "s296",
+      "seed": 2021,
+      "epochs": 30,
+      "patience": 10,
+      "record_precedence": [
+        "XT",
+        "XT_PILOT",
+        "RQ3X_S296"
+      ],
+      "pilot_identity_paths": [
+        "leaguetst/table.py",
+        "leaguetst/training/",
+        "leaguetst/models/",
+        "leaguetst/utils/",
+        "leaguetst/external/table.py",
+        "leaguetst/external/tasks.py",
+        "leaguetst/external/readers.py"
+      ]
+    },
+    "yardstick": {
+      "item": "RQ3X_Y16",
+      "pair_draw_seed": 20261207,
+      "n_pairs": 16,
+      "pair_key": [
+        "patch_len",
+        "stride",
+        "n_layers",
+        "d_model",
+        "ff_ratio",
+        "dropout"
+      ],
+      "pair_order": "first appearance in s296 grid order",
+      "seeds": [
+        2022,
+        2023
+      ],
+      "config_ids": [
+        "p8s8l1h4d16f1r2n1i",
+        "p8s8l1h4d16f1r2n0i",
+        "p8s8l2h4d16f2r0n1i",
+        "p8s8l2h4d16f2r0n0i",
+        "p16s8l1h4d16f2r0n1i",
+        "p16s8l1h4d16f2r0n0i",
+        "p16s8l1h4d16f2r2n1i",
+        "p16s8l1h4d16f2r2n0i",
+        "p16s8l2h4d16f4r2n1i",
+        "p16s8l2h4d16f4r2n0i",
+        "p16s8l3h4d16f2r0n1i",
+        "p16s8l3h4d16f2r0n0i",
+        "p16s8l4h4d16f4r0n1i",
+        "p16s8l4h4d16f4r0n0i",
+        "p16s16l1h4d16f2r2n1i",
+        "p16s16l1h4d16f2r2n0i",
+        "p16s16l2h4d16f1r2n1i",
+        "p16s16l2h4d16f1r2n0i",
+        "p16s16l3h4d16f4r0n1i",
+        "p16s16l3h4d16f4r0n0i",
+        "p16s16l3h4d16f4r2n1i",
+        "p16s16l3h4d16f4r2n0i",
+        "p16s16l4h4d16f2r0n1i",
+        "p16s16l4h4d16f2r0n0i",
+        "p24s12l2h4d16f1r0n1i",
+        "p24s12l2h4d16f1r0n0i",
+        "p24s24l1h4d32f4r2n1i",
+        "p24s24l1h4d32f4r2n0i",
+        "p24s24l2h4d32f1r2n1i",
+        "p24s24l2h4d32f1r2n0i",
+        "p24s24l3h4d16f1r0n1i",
+        "p24s24l3h4d16f1r0n0i"
+      ]
+    },
+    "pt42": {
+      "item": "RQ3X_PT42",
+      "seeds": [
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026,
+        2027,
+        2028,
+        2029,
+        2030
+      ],
+      "epochs": 100,
+      "patience": 100,
+      "model_config": {
+        "long": "configs/patchtst42_etth1.yaml",
+        "short": "configs/patchtst42_ili.yaml"
+      },
+      "instance_norm": [
+        true,
+        false
+      ],
+      "keys": {
+        "long": [
+          "patchtst42_long_in1",
+          "patchtst42_long_in0"
+        ],
+        "short": [
+          "patchtst42_short_in1",
+          "patchtst42_short_in0"
+        ]
+      },
+      "runs_per_shard": 20
+    }
+  },
+  "device": {
+    "training": "mig",
+    "later_scoring": "Mac CPU, torch float32"
+  },
+  "statistics": {
+    "bootstrap": {
+      "function": "leaguetst.eval.stats.endpoint_bootstrap",
+      "blocks": "input_len + horizon",
+      "n_resamples": 4000,
+      "seed": 0,
+      "level": 0.95
+    },
+    "sign_flip": "exact two-sided over the seed pairs complete in both arms",
+    "top_n": 30,
+    "zero_sign": "disagreement",
+    "agreement_split_p": 0.05,
+    "cpu_rescore_tolerance": {
+      "absolute": 1e-06,
+      "scale": "max(1, best_val_mse)"
+    }
+  },
+  "refusals": {
+    "relaunches": 1,
+    "max_failed_table_checkpoints": 15,
+    "min_pt42_pairs": 5
+  },
+  "su_cap_booked": 500,
+  "stage_t_gate": "prereg/final_v2.json committed, or a dated owner decision that it will not be committed first",
+  "heldout_release_file": "results/rq3x/heldout_release.json",
+  "outputs": {
+    "families": "results/rq3x/families.json",
+    "later": "results/rq3x/later/<task>.json",
+    "train": "results/rq3x/rq3x_train.json",
+    "heldout": "results/rq3x/rq3x_heldout.json"
+  }
+}
