@@ -1,0 +1,385 @@
+{
+  "note": "Proposed external tasks for the fourth RQ1 attempt (docs/external_tables.md). Owner confirms the list before any build. Chosen from the external-tasks scout shortlist and the files fetched on 2026-12-05 (rounds 1 and 2), never by comparison with the ETTh1 or ILI tables. Not proposed: raw/solar_AL (the Monash copy is used, decision 11), raw/monash_fred_md (monthly steps fit neither shape), raw/PEMS04 and raw/PEMS07 (readable; two PEMS sets are enough beside Traffic). Paths lie outside the repository; scripts/external_table.py make-task --external-root and --tasks-root override them.",
+  "external_root": "/Users/diyap/leaguetst_external",
+  "tasks_root": "/Users/diyap/leaguetst_external/tasks",
+  "tasks": [
+    {
+      "name": "jena_weather_long",
+      "file": "raw/weather_jena/weather.csv",
+      "shape": "long",
+      "aggregate_rows": 6,
+      "missing_values": [
+        -9999
+      ],
+      "fill": "ffill",
+      "channel_seed": 101,
+      "block_seed": 201,
+      "note": "TSLib Jena 2020; 10-minute rows averaged in groups of six (hourly steps)"
+    },
+    {
+      "name": "jena_roof_2010_long",
+      "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+      "append_files": [
+        "raw/jena_roof_raw/mpi_roof_2010b.csv"
+      ],
+      "shape": "long",
+      "encoding": "latin-1",
+      "drop_columns": [
+        "Date Time",
+        "CO2 (ppm)"
+      ],
+      "missing_values": [
+        -9999,
+        -9999.99
+      ],
+      "fill": "ffill",
+      "channel_seed": 110,
+      "block_seed": 210,
+      "note": "MPI-BGC roof station, 2010 (two half-year files), 10-minute steps; CO2 dropped (the column with the most -9999 cells, 10,342 in the manifest), so the pool is the 20 columns of the weekly task; -9999 cells filled forward"
+    },
+    {
+      "name": "electricity_long",
+      "file": "raw/electricity_321/electricity.csv",
+      "shape": "long",
+      "channel_seed": 102,
+      "block_seed": 202
+    },
+    {
+      "name": "traffic_long",
+      "file": "raw/traffic_862/traffic.csv",
+      "shape": "long",
+      "channel_seed": 103,
+      "block_seed": 203
+    },
+    {
+      "name": "oikolab_weather_long",
+      "file": "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf",
+      "shape": "long",
+      "format": "tsf",
+      "channel_seed": 104,
+      "block_seed": 204
+    },
+    {
+      "name": "australian_demand_long",
+      "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+      "shape": "long",
+      "format": "tsf",
+      "aggregate_rows": 2,
+      "channel_seed": 111,
+      "block_seed": 211,
+      "note": "half-hourly rows averaged in pairs (hourly steps); five states, so five channels"
+    },
+    {
+      "name": "beijing_aotizhongxin_long",
+      "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv",
+      "shape": "long",
+      "drop_columns": [
+        "No",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "wd",
+        "station"
+      ],
+      "fill": "ffill",
+      "channel_seed": 112,
+      "block_seed": 212,
+      "note": "one station; calendar, wind-direction and station columns dropped; NA cells filled forward"
+    },
+    {
+      "name": "solar_long",
+      "file": "raw/monash_solar_10min/solar_10_minutes_dataset.tsf",
+      "shape": "long",
+      "format": "tsf",
+      "aggregate_rows": 6,
+      "channel_seed": 113,
+      "block_seed": 213,
+      "note": "Monash CC BY 4.0 copy (decision 11); 10-minute rows averaged in groups of six (hourly steps)"
+    },
+    {
+      "name": "pems03_long",
+      "file": "raw/PEMS03/PEMS03_series.parquet",
+      "shape": "long",
+      "format": "parquet",
+      "drop_columns": [
+        "timestep"
+      ],
+      "channel_seed": 114,
+      "block_seed": 214,
+      "note": "5-minute flow per sensor; make-task needs pyarrow"
+    },
+    {
+      "name": "pems08_long",
+      "file": "raw/PEMS08/PEMS08_series.parquet",
+      "shape": "long",
+      "format": "parquet",
+      "drop_columns": [
+        "timestep",
+        "occupancy",
+        "speed"
+      ],
+      "channel_seed": 115,
+      "block_seed": 215,
+      "note": "5-minute flow per sensor (occupancy and speed dropped); make-task needs pyarrow"
+    },
+    {
+      "name": "nn5_daily_short",
+      "file": "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf",
+      "shape": "short",
+      "format": "tsf",
+      "channel_seed": 105,
+      "block_seed": 205
+    },
+    {
+      "name": "electricity_daily_short",
+      "file": "raw/electricity_321/electricity.csv",
+      "shape": "short",
+      "aggregate_rows": 24,
+      "channel_seed": 106,
+      "block_seed": 206,
+      "note": "hourly rows averaged in groups of 24 (daily steps)"
+    },
+    {
+      "name": "traffic_daily_short",
+      "file": "raw/traffic_862/traffic.csv",
+      "shape": "short",
+      "aggregate_rows": 24,
+      "channel_seed": 107,
+      "block_seed": 207,
+      "note": "hourly rows averaged in groups of 24 (daily steps)"
+    },
+    {
+      "name": "australian_demand_weekly_short",
+      "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+      "shape": "short",
+      "format": "tsf",
+      "aggregate_rows": 336,
+      "channel_seed": 108,
+      "block_seed": 208,
+      "note": "half-hourly rows averaged in groups of 336 (weekly steps)"
+    },
+    {
+      "name": "exchange_daily_short",
+      "file": "raw/exchange_rate/exchange_rate.csv",
+      "shape": "short",
+      "channel_seed": 116,
+      "block_seed": 216,
+      "note": "licence unclear: private research use only (decision 3)"
+    },
+    {
+      "name": "jena_roof_weekly_short",
+      "file": "raw/jena_roof_raw/mpi_roof_2003b.csv",
+      "append_files": [
+        "raw/jena_roof_raw/mpi_roof_2004a.csv",
+        "raw/jena_roof_raw/mpi_roof_2004b.csv",
+        "raw/jena_roof_raw/mpi_roof_2005a.csv",
+        "raw/jena_roof_raw/mpi_roof_2005b.csv",
+        "raw/jena_roof_raw/mpi_roof_2006a.csv",
+        "raw/jena_roof_raw/mpi_roof_2006b.csv",
+        "raw/jena_roof_raw/mpi_roof_2007a.csv",
+        "raw/jena_roof_raw/mpi_roof_2007b.csv",
+        "raw/jena_roof_raw/mpi_roof_2008a.csv",
+        "raw/jena_roof_raw/mpi_roof_2008b.csv",
+        "raw/jena_roof_raw/mpi_roof_2009a.csv",
+        "raw/jena_roof_raw/mpi_roof_2009b.csv",
+        "raw/jena_roof_raw/mpi_roof_2010a.csv",
+        "raw/jena_roof_raw/mpi_roof_2010b.csv",
+        "raw/jena_roof_raw/mpi_roof_2011a.csv",
+        "raw/jena_roof_raw/mpi_roof_2011b.csv",
+        "raw/jena_roof_raw/mpi_roof_2012a.csv",
+        "raw/jena_roof_raw/mpi_roof_2012b.csv",
+        "raw/jena_roof_raw/mpi_roof_2013a.csv",
+        "raw/jena_roof_raw/mpi_roof_2013b.csv",
+        "raw/jena_roof_raw/mpi_roof_2014a.csv",
+        "raw/jena_roof_raw/mpi_roof_2014b.csv",
+        "raw/jena_roof_raw/mpi_roof_2015a.csv",
+        "raw/jena_roof_raw/mpi_roof_2015b.csv",
+        "raw/jena_roof_raw/mpi_roof_2016a.csv",
+        "raw/jena_roof_raw/mpi_roof_2016b.csv",
+        "raw/jena_roof_raw/mpi_roof_2017a.csv",
+        "raw/jena_roof_raw/mpi_roof_2017b.csv",
+        "raw/jena_roof_raw/mpi_roof_2018a.csv",
+        "raw/jena_roof_raw/mpi_roof_2018b.csv",
+        "raw/jena_roof_raw/mpi_roof_2019a.csv",
+        "raw/jena_roof_raw/mpi_roof_2019b.csv",
+        "raw/jena_roof_raw/mpi_roof_2020a.csv",
+        "raw/jena_roof_raw/mpi_roof_2020b.csv",
+        "raw/jena_roof_raw/mpi_roof_2021a.csv",
+        "raw/jena_roof_raw/mpi_roof_2021b.csv",
+        "raw/jena_roof_raw/mpi_roof_2022a.csv",
+        "raw/jena_roof_raw/mpi_roof_2022b.csv",
+        "raw/jena_roof_raw/mpi_roof_2023a.csv",
+        "raw/jena_roof_raw/mpi_roof_2023b.csv",
+        "raw/jena_roof_raw/mpi_roof_2024.csv",
+        "raw/jena_roof_raw/mpi_roof_2025.csv"
+      ],
+      "shape": "short",
+      "encoding": "latin-1",
+      "drop_columns": [
+        "Date Time"
+      ],
+      "missing_values": [
+        -9999,
+        -9999.99
+      ],
+      "fill": "ffill",
+      "aggregate_rows": 1008,
+      "channel_seed": 117,
+      "block_seed": 217,
+      "note": "all 43 roof files 2003-2025 in order; 10-minute rows averaged in groups of 1,008 (weekly steps by row count, so the file seams' few gaps shift group edges slightly); CO2 is absent before 2008, so the pool is the 20 columns every file holds"
+    },
+    {
+      "name": "beijing_changping_daily_short",
+      "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Changping_20130301-20170228.csv",
+      "shape": "short",
+      "drop_columns": [
+        "No",
+        "year",
+        "month",
+        "day",
+        "hour",
+        "wd",
+        "station"
+      ],
+      "fill": "ffill",
+      "aggregate_rows": 24,
+      "channel_seed": 118,
+      "block_seed": 218,
+      "note": "one station; hourly rows averaged in groups of 24 (daily steps)"
+    },
+    {
+      "name": "tycho_measles_weekly_short",
+      "file": "raw/tycho_level1/ProjectTycho_Level1_v1.0.0.csv",
+      "shape": "short",
+      "format": "long_csv",
+      "time_column": "epi_week",
+      "series_column": "loc",
+      "value_column": "cases",
+      "na_strings": [
+        "\\N"
+      ],
+      "fill": "ffill",
+      "filters": {
+        "disease": "MEASLES",
+        "loc_type": "STATE"
+      },
+      "channel_seed": 119,
+      "block_seed": 219,
+      "note": "states as channels; weeks with no record are missing (the file records zero counts explicitly); the pool is the states with a record at 95% or more of the first 70% of weeks",
+      "pool_min_coverage": 0.95
+    },
+    {
+      "name": "tycho_pertussis_weekly_short",
+      "file": "raw/tycho_level1/ProjectTycho_Level1_v1.0.0.csv",
+      "shape": "short",
+      "format": "long_csv",
+      "time_column": "epi_week",
+      "series_column": "loc",
+      "value_column": "cases",
+      "na_strings": [
+        "\\N"
+      ],
+      "fill": "ffill",
+      "filters": {
+        "disease": "PERTUSSIS",
+        "loc_type": "STATE"
+      },
+      "channel_seed": 120,
+      "block_seed": 220,
+      "note": "as tycho_measles_weekly_short",
+      "pool_min_coverage": 0.95
+    },
+    {
+      "name": "etth2_long_ablation",
+      "file": "raw/ETTh2/ETTh2_cut_before_2017-10-24.csv",
+      "shape": "long",
+      "channel_seed": 109,
+      "block_seed": 209,
+      "ablation_only": true,
+      "note": "sister transformer of ETTh1, hourly; needs --allow-ett2-ablation"
+    },
+    {
+      "name": "ettm2_long_ablation",
+      "file": "raw/ETTm2/ETTm2_cut_before_2017-10-24.csv",
+      "shape": "long",
+      "channel_seed": 121,
+      "block_seed": 221,
+      "ablation_only": true,
+      "note": "sister transformer of ETTh1, 15-minute steps; needs --allow-ett2-ablation"
+    }
+  ],
+  "split": {
+    "seed": 20261205,
+    "per_stratum": 1,
+    "rule": "strata = groups keyed by the sorted set of their tasks' shapes; for each stratum in sorted order, numpy.random.default_rng(seed).choice(len(stratum), min(per_stratum, len(stratum) - 1), replace=False) over its sorted groups goes to held_out (one generator for all strata); the rest train",
+    "groups": {
+      "jena_station": [
+        "jena_weather_long",
+        "jena_roof_2010_long",
+        "jena_roof_weekly_short"
+      ],
+      "electricity_uci": [
+        "electricity_long",
+        "electricity_daily_short"
+      ],
+      "caltrans_pems": [
+        "traffic_long",
+        "traffic_daily_short",
+        "pems03_long",
+        "pems08_long"
+      ],
+      "oikolab_weather": [
+        "oikolab_weather_long"
+      ],
+      "australian_demand": [
+        "australian_demand_long",
+        "australian_demand_weekly_short"
+      ],
+      "beijing_air": [
+        "beijing_aotizhongxin_long",
+        "beijing_changping_daily_short"
+      ],
+      "solar_alabama": [
+        "solar_long"
+      ],
+      "nn5_atm": [
+        "nn5_daily_short"
+      ],
+      "exchange_fx": [
+        "exchange_daily_short"
+      ]
+    },
+    "excluded": {
+      "tycho_measles_weekly_short": "refused by the missing-data cap in the 5 Dec dry run (a chosen state is 14.3% unreported in the kept rows; no pertussis state reports at 95% of the first 70% of weeks); the owner may set its rule and redraw the split before any table is built",
+      "tycho_pertussis_weekly_short": "refused by the missing-data cap in the 5 Dec dry run (a chosen state is 14.3% unreported in the kept rows; no pertussis state reports at 95% of the first 70% of weeks); the owner may set its rule and redraw the split before any table is built"
+    },
+    "ablation": [
+      "etth2_long_ablation",
+      "ettm2_long_ablation"
+    ],
+    "train": [
+      "australian_demand",
+      "caltrans_pems",
+      "electricity_uci",
+      "exchange_fx",
+      "jena_station",
+      "oikolab_weather"
+    ],
+    "held_out": [
+      "beijing_air",
+      "nn5_atm",
+      "solar_alabama"
+    ],
+    "pilot": {
+      "seed": 20261206,
+      "rule": "rng = numpy.random.default_rng(pilot seed); over the sorted training-side tasks: one long task, then one short task from another group, then one task of either shape from a third group, each by rng.integers over the candidates",
+      "tasks": [
+        "pems08_long",
+        "jena_roof_weekly_short",
+        "electricity_daily_short"
+      ]
+    },
+    "note": "Groups are source families (one station, city or sensor network per group; Jena 2020 and the roof files are one station; Traffic and PEMS are one network). Drawn on 2026-12-05 before any external table was built; never changed once a spec or table exists (job specs pin its digest)."
+  }
+}
