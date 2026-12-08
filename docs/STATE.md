@@ -2,6 +2,29 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-08, afternoon (attempt-4 registration accepted; RQ1 training data built; engineering smoke)
+
+* Owner decisions for attempt 4 committed (cfeac514): Nexus sponsor approval in ISSUES (no cap beyond 4 GPUs at
+  once), rule-10 venue lines in CLAUDE.md, the rule-5 reading for attempt-4 result files, the critic's dates (G-RL by
+  2027-01-10, kill 2027-02-26; not aimed at ICML 2027), first public push 2026-10-29.
+* A42 (RQ1 fourth attempt) and A43 (RQ1-T) drafted, critic REVISE with E1 to E23, then ACCEPT on both once E1 to E23
+  and two small changes were applied (code-gap labels CG1 to CG25; the two-step commit rule moved into A42). Not
+  committed yet: the commit waits for the code gaps due before commit (CG1 to CG14, each with its test) and the
+  [COMPUTE] values. Text in ~/leaguetst_sessions/work/registration_RQ1_attempt4_final.md.
+* RQ1 training data v1 (outside the repo, ~/leaguetst_external/tables/v1/): 253 Tier A tables kept (HPO-B 199, LCBench
+  35, PD1 19; validation or cross-validation metrics only; FCNet and XGBoost refused for unstated splits, NAS-Bench-201
+  and icml-deepar for test metrics; every HPO-B table on a task the HPO-B meta-test holds is refused, 484 tables),
+  a train / meta-validation split by family, a 3,150-entry Tier B surrogate recipe, all regenerating exactly. The
+  2,000 TPE teacher episodes were generated before A42's commit, so they are set aside unused and will be regenerated
+  between A42's two commits as A42 requires (ISSUES).
+* LCBench was read briefly before A41's commit; the exact list is disclosed in ISSUES under A41's item 4.
+* Engineering, disclosed by A42.18 item 20: a Qwen2.5-1.5B smoke of the attempt-4 trainer on the Mac GPU (MPS, Hugging
+  Face generation, synthetic timing tables, no table of any tier): one update at 4 tables x 4 searches took about 2.3
+  hours at about 12 decode tokens per second, which is why A42 requires vLLM on Nexus; logs in
+  ~/leaguetst_artifacts/engineering_2026-12-08/.
+* RQ3X and RQ2-LCB code (A40, A41) and the attempt-4 integration are being written in worktrees; each gets an
+  independent code verifier before any registered run. Usage limits paused the agents several times today.
+
 ## 2026-12-08 (pilot PASS, scratch cleanup, RQ3X and RQ2-LCB registered; owner's session)
 
 * External-table pilot (Slurm 24461447, 3 MIG tasks, code 4f88ef56): zrun fetch verification PASS (222 records, 444
