@@ -367,7 +367,7 @@ def test_teacher_episodes(built):
     rows = BT.trajectory_steps(records[0])
     assert rows[0]["observation"]["history"] == [] and rows[-1]["step"] == len(records[0]["steps"]) - 1
     # The critic's ruling: tables x 4 TPE searches, distinct tables, one budget per table, best 2 kept per table.
-    assert all(rec["teacher"] == "tpe" for rec in records)
+    assert all(rec["teacher"] == "tpe" and rec["git"] == m["teachers"]["git"] for rec in records)
     by_table = {}
     for rec in records:
         by_table.setdefault(rec["table_id"], []).append(rec)

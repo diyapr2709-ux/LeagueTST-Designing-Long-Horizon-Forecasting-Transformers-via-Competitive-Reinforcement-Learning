@@ -995,7 +995,7 @@ def stage_tier_b(args: argparse.Namespace) -> dict:
     held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"], "rule": held["rule"]}
     entries = _map(check_slot, slots, args.workers, (guard_args, held_args, str(out)), chunksize=8)
     manifest["tier_b"] = {
-        "generator": "leaguetst.rl4.tables.surrogate_table", "prior": asdict(PRIOR), "counts":
+        "git": git_label(), "generator": "leaguetst.rl4.tables.surrogate_table", "prior": asdict(PRIOR), "counts":
             {f"{k}:{s}": n for (k, s), n in sorted(counts.items())},
         "attempts_per_slot": TIER_B_ATTEMPTS, "seed_rule": "seed of slot (kind, split, i), attempt a = "
                                                           "derive_seed('tier_b:<kind>:<split>:<i>:seed:<a>')",
@@ -1206,6 +1206,9 @@ def stage_teachers(args: argparse.Namespace) -> dict:
                 if i % 25 == 0 or i == len(plan):
                     print(f"[teachers] {i}/{len(plan)} groups ({time.time() - start:.0f} s)", flush=True)
     records = [rec for group in results for rec in group]
+    label = git_label()
+    for rec in records:
+        rec["git"] = label
     mark_selected(records)
     path = out / "episodes" / "teacher_episodes.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1217,6 +1220,7 @@ def stage_teachers(args: argparse.Namespace) -> dict:
         key = f"{rec['teacher']}:b{int(rec['budget'])}:{rec['tier']}{':selected' if rec['selected'] else ''}"
         counts[key] = counts.get(key, 0) + 1
     manifest["teachers"] = {
+        "git": label, "rl4_sha256": rl4_digests(),
         "file": str(path.relative_to(out)), "sha256": sha256_file(path), "bytes": path.stat().st_size,
         "selected_file": str(chosen.relative_to(out)), "selected_sha256": sha256_file(chosen),
         "selected_bytes": chosen.stat().st_size, "selected": sum(r["selected"] for r in records),
@@ -1279,7 +1283,8 @@ def stage_verify(args: argparse.Namespace) -> dict:
         problems.append("teacher episodes: file sha256 differs")
     if teachers and sha256_file(out / teachers["selected_file"]) != teachers["selected_sha256"]:
         problems.append("selected teacher episodes: file sha256 differs")
-    manifest["verify"] = {"tier_a_tables": len(kept), "tier_b_entries": len(entries), "problems": problems,
+    manifest["verify"] = {"git": git_label(), "tier_a_tables": len(kept), "tier_b_entries": len(entries),
+                          "problems": problems,
                           "passed": not problems, "seconds": round(time.time() - start, 1)}
     write_manifest(out, manifest)
     print(f"[verify] {len(kept)} Tier A tables, {len(entries)} Tier B entries: "
