@@ -37,13 +37,13 @@ def _hpob_space(rng, n, dims, onehot=0):
 def write_external(root: Path, lcb_tasks=("alpha", "beta", "gamma", "covid-like", "flu_cases"),
                    lcbench: bool = False) -> Path:
     """Synthetic files in each benchmark's layout. Without ``lcbench`` the LCBench file is a tripwire that fails
-    any parse, so a build that opens it (LCBench is deferred until RQ2-LCB is committed) cannot pass."""
+    any parse, so a build that opens it while its registration gate is closed cannot pass."""
     rng = np.random.default_rng(0)
     files = []
     hp = root / BT.HPOB_DIR
     hp.mkdir(parents=True)
     train = {"5970": {"31": _hpob_space(rng, 500, 5, 1), "3": _hpob_space(rng, 450, 5), "257": _hpob_space(rng, 450, 5)},
-             "4796": {"31": _hpob_space(rng, 300, 2)}}
+             "4796": {"31": _hpob_space(rng, 300, 2)}, "7607": {"9983": _hpob_space(rng, 450, 5)}}
     val = {"5970": {"6": _hpob_space(rng, 500, 5)}}
     test = {"5970": {"9983": _hpob_space(rng, 400, 5)}, "4796": {"10101": _hpob_space(rng, 300, 2)}}
     for name, body in (("meta-train-dataset.json", train), ("meta-validation-dataset.json", val),
@@ -113,20 +113,27 @@ def write_external(root: Path, lcb_tasks=("alpha", "beta", "gamma", "covid-like"
     return root
 
 
+def open_gate(family):
+    return {**BT.GATES[family], "passed": True, "commit_time": "2026-12-08T12:58:24-05:00"}
+
+
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """The whole pipeline, run twice into two folders (determinism), on the synthetic external folder."""
+    """The whole pipeline, run twice into two folders (determinism), on the synthetic external folder, with the
+    LCBench registration gate open."""
     base = tmp_path_factory.mktemp("rl4build")
-    ext = write_external(base / "external")
+    ext = write_external(base / "external", lcbench=True)
     outs = []
-    for name in ("out1", "out2"):
-        out = base / name
-        argv = ["--external", str(ext), "--out", str(out), "--workers", "1"]
-        BT.main(["tier-a", *argv])
-        BT.main(["tier-b", *argv, "--tier-b-scale", "0.004"])
-        BT.main(["teachers", *argv, "--teacher-groups", "6"])
-        BT.main(["verify", *argv])
-        outs.append(out)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(BT, "gate_status", open_gate)
+        for name in ("out1", "out2"):
+            out = base / name
+            argv = ["--external", str(ext), "--out", str(out), "--workers", "1"]
+            BT.main(["tier-a", *argv, "--note", "synthetic fixture"])
+            BT.main(["tier-b", *argv, "--tier-b-scale", "0.004"])
+            BT.main(["teachers", *argv, "--teacher-groups", "6"])
+            BT.main(["verify", *argv])
+            outs.append(out)
     return ext, outs
 
 
@@ -225,6 +232,10 @@ def test_hpob_meta_test_refusal_rule():
     assert "RQ1-T" in held.reason(t)
     t2 = T.Table("x", "d", space, obs, replace_sha(prov, "a" * 64), 1)
     assert "meta-test file" in held.reason(t2)
+    other = T.Table("hpob-7607-9983", "d", space, obs, prov, 1, params={"hpob_space": "7607", "hpob_task": "9983"})
+    assert "another search space" in held.reason(other)
+    assert BT.HeldOutTests({"5970": ["9983"]}, "a" * 64, rule="pairs").reason(other) is None
+    assert "RQ1-T" in BT.HeldOutTests({"5970": ["9983"]}, "a" * 64, rule="pairs").reason(t)
 
 
 def replace_sha(prov, sha):
@@ -242,15 +253,28 @@ def test_tier_a_refusals_drops_and_kept(built):
     assert rows["hpob-5970-31"]["status"] == "kept" and rows["hpob-5970-31"]["metric_kind"] == "cv"
     assert rows["hpob-5970-257"]["reason_class"] == "metric_unstated"
     assert rows["hpob-4796-31"]["status"] == "dropped" and rows["hpob-4796-31"]["reason_class"].startswith("size_")
-    assert not any(r["id"].endswith("-9983") or r["id"].endswith("-10101") for r in m["tier_a"])
-    assert m["held_out"]["hpob_meta_test"]["tasks"] == ["9983", "10101"]
+    assert not any(r["id"] in ("hpob-5970-9983", "hpob-4796-10101") for r in m["tier_a"])
+    held = m["held_out"]["hpob_meta_test"]
+    assert held["tasks"] == ["9983", "10101"] and held["rule"] == "tasks"
+    shared = rows["hpob-7607-9983"]
+    assert shared["status"] == "refused" and shared["reason_class"] == "hpob_meta_test" and shared["shares_meta_test_task"]
+    assert "configs" not in shared  # refused before its values were converted
+    assert held["train_val_tables_on_test_task_ids"] == 1
     for family, cls in (("nb201", "metric_test"), ("deepar", "metric_test"), ("fcnet", "metric_unstated"),
                         ("xgboost", "metric_unstated")):
         fam = [r for r in m["tier_a"] if r["family"] == family]
         assert fam and all(r["status"] == "refused" and r["reason_class"] == cls for r in fam)
-    lcb = [r for r in m["tier_a"] if r["family"] == "lcbench"]
-    assert lcb == [rows["lcbench:*"]] and lcb[0]["status"] == "deferred" and lcb[0]["files_opened"] == []
-    assert m["summary"]["deferred_families"] == ["lcbench"] and "lcbench" in m["deferred"]
+    gate = m["gates"]["lcbench"]
+    assert gate["passed"] and gate["first_read_after_commit"] and gate["first_read"] and gate["commit"].startswith("78ebde3e")
+    assert m["notes"] == ["synthetic fixture"] and m["summary"]["deferred_families"] == []
+    assert rows["lcb-flu_cases"]["reason_class"] == "id_word"
+    assert rows["lcb-covid-like"]["reason_class"] == "name"
+    lcb = rows["lcb-alpha"]
+    assert lcb["status"] == "kept" and lcb["has_curves"] and lcb["charge_unit"] == "epoch"
+    assert lcb["full_run_epochs"] == 11 and lcb["merged"] == 0 and lcb["deduplicated"] >= 0
+    assert "optimizer" in lcb["constant_fields_dropped"]
+    table = BT.load_table(out / lcb["file"])
+    assert table.has_curves and all(len(o.val_curve) == 11 for v in table.obs.values() for o in v.values())
     pd1 = rows["pd1-cifar10-wide_resnet-256"]
     assert pd1["status"] == "kept" and pd1["configs"] >= 200 and pd1["n_diverged"] > 0
     for r in m["tier_a"]:
@@ -258,7 +282,7 @@ def test_tier_a_refusals_drops_and_kept(built):
             assert r["configs"] >= BT.MIN_CONFIGS and len(r["fields"]) >= BT.MIN_FIELDS
             assert BT.id_reason(r["id"]) is None
     s = m["summary"]
-    assert s["refusals_by_reason"]["metric_test"] == 4 and s["candidates"] == len(m["tier_a"]) - 1
+    assert s["refusals_by_reason"]["metric_test"] == 4 and s["candidates"] == len(m["tier_a"])
 
 
 def test_tables_load_and_pass_the_guard(built):
@@ -278,34 +302,32 @@ def test_split_drawn_and_recorded(built):
     rows = rows_by_id(m)
     assert rows["hpob-5970-6"]["split"] == "meta_val" and rows["hpob-5970-31"]["split"] == "train"
     assert m["split"]["draws"]["pd1"]["meta_val"]
-    deferred = m["split"]["draws"]["lcbench"]
-    assert deferred["status"] == "deferred" and deferred["meta_val"] == []
-    assert deferred["seed"] == BT.derive_seed("split:lcbench")
-
-
-def test_admitted_lcbench_path(tmp_path):
-    """Only after RQ2-LCB is committed: --include-deferred lcbench converts LCBench (synthetic here) with curves,
-    epochs as the charge, constant fields dropped, cells deduplicated, the id and name rules, and two meta-validation
-    tasks drawn by the recorded seed; the other families' draws do not move."""
-    ext = write_external(tmp_path / "ext", lcbench=True)
-    argv = ["--external", str(ext), "--workers", "1", "--families", "pd1", "lcbench"]
-    BT.main(["tier-a", *argv, "--out", str(tmp_path / "a"), "--include-deferred", "lcbench"])
-    BT.main(["tier-a", *argv, "--out", str(tmp_path / "b")])
-    with_lcb = json.loads((tmp_path / "a" / "MANIFEST.json").read_text())
-    without = json.loads((tmp_path / "b" / "MANIFEST.json").read_text())
-    rows = rows_by_id(with_lcb)
-    assert rows["lcb-flu_cases"]["reason_class"] == "id_word"
-    assert rows["lcb-covid-like"]["reason_class"] == "name"
-    lcb = rows["lcb-alpha"]
-    assert lcb["status"] == "kept" and lcb["has_curves"] and lcb["charge_unit"] == "epoch"
-    assert lcb["full_run_epochs"] == 11 and lcb["merged"] == 0 and lcb["deduplicated"] >= 0
-    assert "optimizer" in lcb["constant_fields_dropped"]
-    table = BT.load_table(tmp_path / "a" / lcb["file"])
-    assert table.has_curves and all(len(o.val_curve) == 11 for s in table.obs.values() for o in s.values())
-    kept = [r for r in with_lcb["tier_a"] if r["family"] == "lcbench" and r["status"] == "kept"]
+    kept = [r for r in m["tier_a"] if r["family"] == "lcbench" and r["status"] == "kept"]
     assert sum(r["split"] == "meta_val" for r in kept) == 2
-    assert with_lcb["split"]["draws"]["lcbench"]["seed"] == BT.derive_seed("split:lcbench")
-    assert with_lcb["split"]["draws"]["pd1"] == without["split"]["draws"]["pd1"]
+    assert m["split"]["draws"]["lcbench"]["seed"] == BT.derive_seed("split:lcbench")
+
+
+def test_lcbench_stays_closed_without_its_registration_commit(tmp_path, monkeypatch, built):
+    """With the RQ2-LCB commit absent from the checkout, no LCBench file is opened (the file is a tripwire), the
+    family is one deferred row, its split draw waits with its seed recorded, and the other draws do not move."""
+    monkeypatch.setitem(BT.GATES, "lcbench", {**BT.GATES["lcbench"], "commit": "0" * 40})
+    ext = write_external(tmp_path / "ext", lcbench=False)
+    BT.main(["tier-a", "--external", str(ext), "--out", str(tmp_path / "out"), "--workers", "1",
+             "--families", "pd1", "lcbench"])
+    m = json.loads((tmp_path / "out" / "MANIFEST.json").read_text())
+    lcb = [r for r in m["tier_a"] if r["family"] == "lcbench"]
+    assert len(lcb) == 1 and lcb[0]["status"] == "deferred" and lcb[0]["files_opened"] == []
+    assert "not in this checkout" in lcb[0]["reason"] and not m["gates"]["lcbench"]["passed"]
+    assert m["summary"]["deferred_families"] == ["lcbench"]
+    draw = m["split"]["draws"]["lcbench"]
+    assert draw["status"] == "deferred" and draw["meta_val"] == [] and draw["seed"] == BT.derive_seed("split:lcbench")
+    full = json.loads((built[1][0] / "MANIFEST.json").read_text())
+    assert m["split"]["draws"]["pd1"] == full["split"]["draws"]["pd1"]
+
+
+def test_gate_reads_only_the_commit():
+    status = BT.gate_status("lcbench")
+    assert status["passed"] or "not in this checkout" in status["reason"]
 
 
 def test_tier_b_recipe_regenerates(built):

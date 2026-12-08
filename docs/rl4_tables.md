@@ -12,23 +12,32 @@ opens `data/`, `results/final/` or `results/revalidation/`; the guard's pinned f
 
 ## Stages
 
-1. **tier-a.** Every lookup benchmark in `/Users/diyap/leaguetst_external/raw/lookup/` except the deferred one
-   (LCBench, below) becomes candidate tables
+1. **tier-a.** Every lookup benchmark in `/Users/diyap/leaguetst_external/raw/lookup/` becomes candidate tables
    through `tables.from_records` (numeric fields with more than 4 values binned at quantiles into 4 codes; constant
    fields dropped; scores to maximise flipped). Per family:
    * HPO-B v3: meta-train and meta-validation only, one table per (search space, OpenML task), metric accuracy. The
      metric is labelled `cv` when the task's OpenML estimation procedure is a cross-validation (procedures 1, 2, 3,
      from the OpenML task list the plan verifier cached on 5 Dec) and `unstated` otherwise (refused by default).
      The meta-test file is read for its object keys only (space and task ids, never X or y); its ids are written
-     into the manifest, its sha256 is removed from the guard's allowlist, and any table on a meta-test task id is
-     refused. The augmented meta-train file is not used.
-   * LCBench: **deferred until the RQ2-LCB registration is committed** (a separate registered study uses LCBench,
-     and no LCBench value may be read before that commit). By default no LCBench file is opened; the manifest and
-     summary carry one `deferred` row. When admitted (`--include-deferred lcbench`), `data_2k_lw` (all 35 tasks)
-     becomes tables of validation cross-entropy per epoch (epoch labels 1 onward), value = best epoch, charged in
-     epochs, curves kept for partial lookups; configs that fall into one binned cell are reduced to the first in
-     LCBench's own config order (binning redone until no cell holds two) so the curves survive; test curves are
-     discarded while parsing. The synthetic tests cover that path; it has not been run on the real file.
+     into the manifest and its sha256 is removed from the guard's allowlist. HPO-B v3 splits (search space, task)
+     pairs: no meta-train or meta-validation table is a meta-test pair, but many sit on a task id that the
+     meta-test holds under another search space. Default rule `tasks`: every such table is refused before its
+     values are converted, so no OpenML task of the meta-test reaches training, selection or checkpoint choice in
+     any space. Rule `pairs` (HPO-B's official protocol, `--hpob-heldout pairs`) refuses the meta-test pairs only
+     and is for a dated decision; the manifest counts the tables it would add back. The augmented meta-train file
+     is not used.
+   * LCBench `data_2k_lw` (all 35 tasks), **gated on the RQ2-LCB registration** (A41, main commit 78ebde3e): a
+     separate registered study uses LCBench, so the builder opens no LCBench file unless that commit is in the
+     checkout and its commit time has passed; the manifest's `gates.lcbench` records the commit, its time and the
+     build's first LCBench read time. Without the commit the family is one `deferred` row and its split draw waits.
+     Tables: validation cross-entropy per epoch (epoch labels 1 onward), value = best epoch, charged in epochs,
+     curves kept for partial lookups; configs that fall into one binned cell are reduced to the first in LCBench's
+     own config order (binning redone until no cell holds two) so the curves survive; test curves are discarded
+     while parsing. The 3-seed LCBench set is not used.
+   * Disclosure: before the RQ2-LCB commit, while this builder was being written on 8 Dec, LCBench was opened for
+     format inspection (the stats file, the first config record of `data_2k_lw`, the first record of the 3-seed
+     zip) and a three-task smoke conversion was run and then deleted on the coordinator's instruction. The manifest's
+     `notes` carry the same record.
    * PD1: one table per (dataset, model, batch size), the four files combined (the PD1 README: safe to combine
      phases); value `best_valid/error_rate`; trials in one binned cell are averaged (from_records' rule), a
      non-finite trial makes its cell diverged. Provenance names the unmatched phase-1 file; all four files and
@@ -46,12 +55,10 @@ opens `data/`, `results/final/` or `results/revalidation/`; the guard's pinned f
    pickle) that `load_table` turns back into a `tables.Table`, checked against its content digest.
 
 2. **Split** (same stage, before any training stage can run). Per benchmark family, by a seed fixed per family
-   (`derive_seed("split:<family>")`) over ids sorted by name: HPO-B keeps its own meta-validation split; every other
-   family gives max(1, round(10%)) of its kept tables. LCBench's two meta-validation tasks are not drawn yet: the
-   manifest records the rule and its seed (`derive_seed("split:lcbench")`, two tasks without replacement over the
-   sorted kept LCBench ids), applied when LCBench is admitted; the per-family seeds leave every other family's draw
-   unchanged. Admitting LCBench is a new build: the Tier B recipe and the teacher plan draw among the families in
-   the manifest they read. Meta-validation tables are never trained on and never searched by a teacher.
+   (`derive_seed("split:<family>")`) over ids sorted by name: HPO-B keeps its own meta-validation split; LCBench
+   gives two tasks (two without replacement over the sorted kept LCBench ids); every other family gives
+   max(1, round(10%)) of its kept tables. Per-family seeds mean one family's presence never moves another's draw.
+   Meta-validation tables are never trained on and never searched by a teacher.
 
 3. **tier-b.** A recipe, not tables: per slot the seed, the space and `tables.SurrogatePrior`'s fixed defaults
    (never fitted to ETTh1 or ILI). Counts: 2,000 training and 100 validation surrogates over the PatchTST feasible

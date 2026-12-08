@@ -8,8 +8,9 @@ Every stage writes outside the repository, by default into /Users/diyap/leaguets
               meta-test is refused outright (its ids are read from the file's keys, never its values). A table is
               kept with at least 200 configs and at least 3 fields after binning. The train / meta-validation split
               is drawn by a fixed seed per benchmark family and written into MANIFEST.json in the same stage, before
-              any training stage can read it. LCBench is deferred: no LCBench file is opened until the RQ2-LCB
-              registration is committed (then --include-deferred lcbench; see DEFERRED).
+              any training stage can read it. LCBench is gated (GATES): it is opened only when the RQ2-LCB
+              registration commit exists in this checkout and its commit time has passed; the first read time is
+              recorded. Without the commit, LCBench stays a "deferred" row.
     tier-b    the Tier B recipe: seeds and generator parameters of surrogate tables over the PatchTST feasible space
               and over Tier A spaces (training spaces for training entries, meta-validation spaces for validation
               entries). Each entry is generated once here, guarded and digested, so it regenerates exactly later.
@@ -327,23 +328,40 @@ def hpob_test_ids(path: str | Path) -> dict[str, list[str]]:
     return {s: sorted(ds, key=lambda x: (len(x), x)) for s, ds in sorted(out.items(), key=lambda kv: (len(kv[0]), kv[0]))}
 
 
-class HeldOutTests:
-    """HPO-B's meta-test, held out of all training, selection and checkpoint choice (RQ1-T)."""
+HPOB_RULES = ("tasks", "pairs")
 
-    def __init__(self, test_ids: Mapping[str, Sequence[str]], test_sha256: str):
+
+class HeldOutTests:
+    """HPO-B's meta-test, held out of all training, selection and checkpoint choice (RQ1-T).
+
+    HPO-B v3 splits (search space, OpenML task) pairs, so a meta-test task id also appears in meta-train and
+    meta-validation under other search spaces. Rule "tasks" (the default) refuses every table on a meta-test task
+    id, in any space; rule "pairs" (HPO-B's official protocol, only by a dated decision) refuses the meta-test pairs
+    alone. Either way a table from the meta-test file itself is refused.
+    """
+
+    def __init__(self, test_ids: Mapping[str, Sequence[str]], test_sha256: str, rule: str = "tasks"):
+        if rule not in HPOB_RULES:
+            raise ValueError(f"unknown HPO-B held-out rule {rule!r}")
         self.pairs = {(str(s), str(d)) for s, ds in test_ids.items() for d in ds}
         self.tasks = {str(d) for ds in test_ids.values() for d in ds}
         self.sha256 = test_sha256
+        self.rule = rule
+
+    def task_reason(self, space: str, task: str) -> str | None:
+        if (str(space), str(task)) in self.pairs:
+            return f"HPO-B pair {space}/{task} is in the meta-test (held out for RQ1-T)"
+        if self.rule == "tasks" and str(task) in self.tasks:
+            return (f"HPO-B task {task} is in the meta-test under another search space (held out for RQ1-T, "
+                    "rule 'tasks')")
+        return None
 
     def reason(self, table: T.Table) -> str | None:
         prov = table.provenance
         if prov.root_sha256 and prov.root_sha256 == self.sha256:
             return "built from HPO-B's meta-test file (held out for RQ1-T)"
         task = str(table.params.get("hpob_task", ""))
-        space = str(table.params.get("hpob_space", ""))
-        if task and (task in self.tasks or (space, task) in self.pairs):
-            return f"HPO-B task {task} is in the meta-test (held out for RQ1-T)"
-        return None
+        return self.task_reason(str(table.params.get("hpob_space", "")), task) if task else None
 
 
 def make_guard(external_manifest: str | Path, refuse_sha256: Iterable[str] = (), allow_unstated: bool = False,
@@ -408,8 +426,8 @@ def read_hpob(root: Path, side: str, shas: set[str], held: HeldOutTests, limit: 
     specs = []
     for space in sorted(data, key=lambda s: (len(s), s)):
         for task in sorted(data[space], key=lambda d: (len(d), d)):
-            if (space, task) in held.pairs or task in held.tasks:
-                raise SystemExit(f"HPO-B {side} holds meta-test task {task}: refusing to build")
+            if (space, task) in held.pairs:
+                raise SystemExit(f"HPO-B {side} holds the meta-test pair {space}/{task}: refusing to build")
             X, y = data[space][task]
             if not (np.all(np.isfinite(X)) and len(X) == len(y)):
                 raise SystemExit(f"HPO-B {space}/{task}: non-finite X or a length mismatch")
@@ -570,15 +588,40 @@ def read_csv_family(root: Path, family: str, shas: set[str], limit: int = 0) -> 
 
 FAMILIES = ("hpob", "lcbench", "pd1", "fcnet", "xgboost", "nb201", "deepar")
 
-# Families that are not opened at all by default. LCBench: a separate registered study (RQ2-LCB) uses it, and no
-# LCBench value may be read before that registration is committed (coordinator, 8 Dec). Admit it later with
-# --include-deferred lcbench; its two meta-validation tasks are then drawn by derive_seed("split:lcbench") over the
-# sorted kept LCBench ids (draw_split), which leaves every other family's draw unchanged.
-DEFERRED = {"lcbench": "deferred until RQ2-LCB is committed: no LCBench file is opened before that registration"}
+# Families opened only after a registration commit. LCBench: a separate registered study (RQ2-LCB, A41) uses it,
+# and no LCBench value may be read before that registration is committed (coordinator, 8 Dec; committed on main as
+# 78ebde3e). Without the commit the family stays a "deferred" row, and its meta-validation draw (two tasks by
+# derive_seed("split:lcbench") over the sorted kept ids, draw_split) waits; per-family seeds leave the other
+# families' draws unchanged either way.
+GATES = {"lcbench": {"commit": "78ebde3ed0a8ab525f8f165a8ef3b2363afa7df4",
+                     "what": "RQ2-LCB (A41) registration on main",
+                     "why": "a separate registered study uses LCBench; no LCBench value is read before its commit"}}
 
 
-def deferred_row(family: str) -> dict:
-    return {"id": f"{family}:*", "family": family, "status": "deferred", "reason": DEFERRED[family],
+def gate_status(family: str) -> dict:
+    """Whether a gated family may be opened: its registration commit exists in this checkout and its commit time
+    is in the past. Never opens a data file."""
+    import subprocess
+    from datetime import datetime, timezone
+
+    gate = dict(GATES[family])
+    try:
+        got = subprocess.run(["git", "log", "-1", "--format=%cI", gate["commit"]], cwd=ROOT, capture_output=True,
+                             text=True)
+    except OSError as error:
+        return {**gate, "passed": False, "reason": f"git unavailable ({error}); {family} stays deferred"}
+    stamp = got.stdout.strip()
+    if got.returncode != 0 or not stamp:
+        return {**gate, "passed": False,
+                "reason": f"{gate['what']} commit {gate['commit'][:8]} is not in this checkout; {family} stays deferred"}
+    commit_time = datetime.fromisoformat(stamp)
+    if datetime.now(timezone.utc) <= commit_time:
+        return {**gate, "passed": False, "commit_time": stamp, "reason": "the clock is before the commit time"}
+    return {**gate, "passed": True, "commit_time": stamp}
+
+
+def deferred_row(family: str, reason: str) -> dict:
+    return {"id": f"{family}:*", "family": family, "status": "deferred", "reason": reason,
             "reason_class": "deferred", "files_opened": []}
 
 
@@ -662,6 +705,12 @@ def check_candidate(spec: Mapping[str, Any]) -> dict:
     reason = id_reason(spec["table_id"])
     if reason:
         return {**row, "status": "refused", "reason": reason, "reason_class": "id_word"}
+    extra = spec.get("extra", {})
+    if "hpob_task" in extra:
+        row["shares_meta_test_task"] = str(extra["hpob_task"]) in held.tasks
+        reason = held.task_reason(extra["hpob_space"], extra["hpob_task"])
+        if reason:  # refused before its values are converted
+            return {**row, "status": "refused", "reason": reason, "reason_class": "hpob_meta_test"}
     try:
         table, making = build_table(spec)
     except ValueError as error:
@@ -738,18 +787,26 @@ def stage_tier_a(args: argparse.Namespace) -> dict:
     shas = manifest_shas(ext_manifest)
     test_src = _source(root, HPOB_TEST_FILE, shas)
     test_ids = hpob_test_ids(root / test_src["path"])
-    held_args = {"test_ids": test_ids, "test_sha256": test_src["sha256"]}
+    held_args = {"test_ids": test_ids, "test_sha256": test_src["sha256"], "rule": args.hpob_heldout}
     held = HeldOutTests(**held_args)
     guard_args = {"external_manifest": str(ext_manifest), "refuse_sha256": [test_src["sha256"]],
                   "allow_unstated": bool(args.allow_unstated_metric)}
     families = args.families or list(FAMILIES)
-    admitted = set(args.include_deferred or ())
+    gates: dict[str, dict] = {}
     rows: list[dict] = []
     for family in families:
-        if family in DEFERRED and family not in admitted:
-            rows.append(deferred_row(family))
-            print(f"[tier-a] {family}: {DEFERRED[family]}", flush=True)
-            continue
+        if family in GATES:
+            gates[family] = gate_status(family)
+            if not gates[family]["passed"]:
+                rows.append(deferred_row(family, gates[family]["reason"]))
+                print(f"[tier-a] {family}: {gates[family]['reason']}", flush=True)
+                continue
+            from datetime import datetime
+
+            gates[family]["first_read"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            gates[family]["first_read_after_commit"] = True
+            print(f"[tier-a] {family}: gate passed (commit {GATES[family]['commit'][:8]} at "
+                  f"{gates[family]['commit_time']}); first read {gates[family]['first_read']}", flush=True)
         t0 = time.time()
         specs = read_family(family, root, shas, held, args.limit)
         results = _map(check_candidate, specs, args.workers, (guard_args, held_args))
@@ -767,8 +824,8 @@ def stage_tier_a(args: argparse.Namespace) -> dict:
     split = draw_split(kept)
     for r in rows:
         r["split"] = split["sides"].get(r["id"]) if r["status"] == "kept" else None
-    for family in sorted(DEFERRED):
-        if family in families and family not in admitted:
+    for family in sorted(gates):
+        if not gates[family]["passed"]:
             split["draws"][family] = {
                 "status": "deferred", "meta_val": [], "seed": derive_seed(f"split:{family}"),
                 "rule": "when admitted: two tasks drawn by numpy default_rng(seed).choice over the sorted kept ids, "
@@ -784,11 +841,20 @@ def stage_tier_a(args: argparse.Namespace) -> dict:
                                         "n_tables": sum(len(v) for v in test_ids.values()),
                                         "tasks": sorted(held.tasks, key=lambda x: (len(x), x)),
                                         "space_tasks": test_ids,
-                                        "rule": "never built; any table on these task ids or from this file is refused"},
+                                        "rule": args.hpob_heldout,
+                                        "rule_text": ("tasks: every table on a meta-test task id is refused, in any "
+                                                      "search space" if args.hpob_heldout == "tasks" else
+                                                      "pairs: the meta-test (space, task) pairs are refused (HPO-B's "
+                                                      "official protocol)") + "; the meta-test file is never built",
+                                        "train_val_tables_on_test_task_ids": sum(
+                                            bool(r.get("shares_meta_test_task")) for r in rows),
+                                        "train_val_tables_on_test_task_ids_by_side": {
+                                            side: sum(bool(r.get("shares_meta_test_task")) and
+                                                      r.get("official_side") == side for r in rows)
+                                            for side in ("train", "meta_val")}},
                      "guard": "leaguetst.rl4.guard (ETTh1_T336, ILI_T24 fingerprints, pinned sha256)"},
-        "families": families, "limit_per_family": args.limit, "deferred": {f: DEFERRED[f] for f in DEFERRED
-                                                                          if f in families and f not in admitted},
-        "admitted_deferred": sorted(admitted),
+        "families": families, "limit_per_family": args.limit, "gates": gates,
+        "notes": list(args.note or []),
         "tier_a": sorted(rows, key=lambda r: (r["family"], r["id"])),
         "split": {"seed_label": "split", "draws": split["draws"],
                   "written": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -925,7 +991,7 @@ def stage_tier_b(args: argparse.Namespace) -> dict:
     held = manifest["held_out"]["hpob_meta_test"]
     guard_args = {"external_manifest": str(Path(args.external) / "MANIFEST.json"), "refuse_sha256": [held["sha256"]],
                   "allow_unstated": bool(manifest["rules"]["allow_unstated_metric"])}
-    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"]}
+    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"], "rule": held["rule"]}
     entries = _map(check_slot, slots, args.workers, (guard_args, held_args, str(out)), chunksize=8)
     manifest["tier_b"] = {
         "generator": "leaguetst.rl4.tables.surrogate_table", "prior": asdict(PRIOR), "counts":
@@ -1116,7 +1182,7 @@ def stage_teachers(args: argparse.Namespace) -> dict:
     held = manifest["held_out"]["hpob_meta_test"]
     guard_args = {"external_manifest": str(Path(args.external) / "MANIFEST.json"), "refuse_sha256": [held["sha256"]],
                   "allow_unstated": bool(manifest["rules"]["allow_unstated_metric"])}
-    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"]}
+    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"], "rule": held["rule"]}
     init = (guard_args, held_args, str(out), lookup)
     if args.workers <= 1:
         _init_teacher_worker(*init)
@@ -1176,7 +1242,7 @@ def stage_verify(args: argparse.Namespace) -> dict:
     held = manifest["held_out"]["hpob_meta_test"]
     guard_args = {"external_manifest": str(Path(args.external) / "MANIFEST.json"), "refuse_sha256": [held["sha256"]],
                   "allow_unstated": bool(manifest["rules"]["allow_unstated_metric"])}
-    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"]}
+    held_args = {"test_ids": held["space_tasks"], "test_sha256": held["sha256"], "rule": held["rule"]}
     kept = [r for r in manifest["tier_a"] if r["status"] == "kept"]
     problems = []
     for r in kept:
@@ -1238,8 +1304,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, default=0, help="at most N candidates per file (smoke runs)")
     parser.add_argument("--tier-b-scale", type=float, default=0.0, help="scale the recipe counts (smoke runs)")
     parser.add_argument("--teacher-groups", type=int, default=0, help="teacher groups (default 500)")
-    parser.add_argument("--include-deferred", nargs="*", choices=sorted(DEFERRED), default=[],
-                        help="open a deferred family (LCBench only after RQ2-LCB is committed)")
+    parser.add_argument("--note", action="append", default=[],
+                        help="a disclosure or decision to record verbatim in the manifest's notes (repeatable)")
+    parser.add_argument("--hpob-heldout", choices=HPOB_RULES, default="tasks",
+                        help="tasks (default): refuse every table on a meta-test task id; pairs: HPO-B's official "
+                             "pair split (only by a dated decision)")
     parser.add_argument("--allow-unstated-metric", action="store_true",
                         help="admit tables whose metric split is unstated (only by a dated decision)")
     args = parser.parse_args(argv)
