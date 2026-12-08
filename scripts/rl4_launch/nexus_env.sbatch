@@ -24,8 +24,8 @@ pip install -r "$CODE/requirements-rl4-gpu.txt"
 export HF_HOME=$RL4/hf
 python - <<'EOF'
 from huggingface_hub import snapshot_download
-from leaguetst.rl4.llm.models import MODELS
-for key in ("qwen3-8b", "qwen2.5-7b", "qwen2.5-1.5b"):
+from leaguetst.rl4.llm.models import MODELS, REGISTERED
+for key in REGISTERED:
     spec = MODELS[key]
     path = snapshot_download(spec.hf_id, revision=spec.revision,
                              allow_patterns=["*.json", "*.safetensors", "*.txt", "merges.txt", "tokenizer*"])

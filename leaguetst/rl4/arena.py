@@ -36,6 +36,24 @@ from leaguetst.rl4.rewards import Truth
 from leaguetst.rl4.tables import Table
 
 
+KINDS = ("classical", "llm")
+
+
+def step_rules(kind: str, preset: Any = None) -> dict[str, int | None]:
+    """The registered step rules of a search by policy kind (A42.3, A42.9), from the preset (MAIN_V4 by default): an
+    LLM search ends after idle_limit steps without a charge or at Preset.max_steps steps; a classical search after
+    classical_idle_limit idle steps, with no step cap."""
+    from leaguetst.rl4.objective import MAIN_V4
+
+    if kind not in KINDS:
+        raise ValueError(f"unknown policy kind {kind}; kinds are {KINDS}")
+    preset = preset or MAIN_V4
+    t = preset.trainer
+    if kind == "llm":
+        return {"idle_limit": t.idle_limit, "max_steps": preset.max_steps, "k": t.llm_proposals_per_step}
+    return {"idle_limit": t.classical_idle_limit, "max_steps": None, "k": t.classical_proposals_per_step}
+
+
 @dataclass
 class Arm:
     name: str
@@ -44,6 +62,8 @@ class Arm:
     k: int = 1
     adapters: Sequence[str] = ()
     """Adapter folders, one per policy, for the deployment manifest (LLM arms)."""
+    kind: str = "classical"
+    """"llm" or "classical": which step rules (step_rules) its searches run under."""
 
 
 @dataclass
@@ -127,11 +147,12 @@ def _check_deployment(arms: Sequence[Arm], manifest_path: str | Path | None, rep
 
 def run_arena(arms: Sequence[Arm], tables: Sequence[Table], search_seeds: Sequence[int], pick_budgets: Sequence[float] = (25.0, 50.0),
               *, first: Mapping[str, Mapping[str, Any]] | None = None, guard=None, manifest_path: str | Path | None = None,
-              repo: str | Path | None = None, view_seed: int = 0) -> ArenaResult:
+              repo: str | Path | None = None, view_seed: int = 0, preset: Any = None) -> ArenaResult:
     """Run every arm on every (table, search seed) to the largest pick budget; see the module docstring.
 
     ``first`` maps a table id to its registered common first configuration (in the table's labels). ``guard``,
-    when given, checks every non-target table (validation tables used for checkpoint choice must pass it).
+    when given, checks every non-target table (validation tables used for checkpoint choice must pass it). Each
+    arm's searches run under step_rules(arm.kind, preset).
     """
     targets = [t for t in tables if t.provenance.tier == "target"]
     manifest = _check_deployment(arms, manifest_path, repo) if targets else None
@@ -147,8 +168,11 @@ def run_arena(arms: Sequence[Arm], tables: Sequence[Table], search_seeds: Sequen
         for index, seed in enumerate(search_seeds):
             for arm in arms:
                 p = assign_policy(index, len(search_seeds), len(arm.policies))
-                episode = Episode(table, budget, seed, make_view(arm.view, table.space, view_seed), first=start)
-                trajectory = run_search(arm.policies[p], episode, arm.k, step_seed(seed, 31_337))
+                rules = step_rules(arm.kind, preset)
+                episode = Episode(table, budget, seed, make_view(arm.view, table.space, view_seed), first=start,
+                                  idle_limit=rules["idle_limit"])
+                trajectory = run_search(arm.policies[p], episode, arm.k, step_seed(seed, 31_337),
+                                        **({"max_steps": rules["max_steps"]} if rules["max_steps"] else {}))
                 statuses: dict[str, int] = {}
                 for record in episode.records:
                     for s in record.statuses:

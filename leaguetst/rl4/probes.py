@@ -49,9 +49,15 @@ def _refuse_targets(tables: Sequence[Table]) -> None:
 
 def feedback_permutation_gate(policy: SearchPolicy, tables: Sequence[Table], search_seeds: Sequence[int],
                               spec: RewardSpec, k: int = 1, delta: float = 0.0, view: str = "named",
-                              first: Mapping[str, Mapping[str, Any]] | None = None, resamples: int = 4000) -> GateResult:
-    """Real minus permuted-feedback terminal return, paired by (table, search seed)."""
+                              first: Mapping[str, Mapping[str, Any]] | None = None, resamples: int = 4000,
+                              kind: str = "classical", preset: Any = None) -> GateResult:
+    """Real minus permuted-feedback terminal return, paired by (table, search seed); searches run under
+    arena.step_rules(kind, preset)."""
+    from leaguetst.rl4.arena import step_rules
+
     _refuse_targets(tables)
+    rules = step_rules(kind, preset)
+    cap = {"max_steps": rules["max_steps"]} if rules["max_steps"] else {}
     real, permuted, blocks = [], [], []
     for t in tables:
         scorer = Scorer(t, spec.score, spec.regret_clip)
@@ -60,8 +66,8 @@ def feedback_permutation_gate(policy: SearchPolicy, tables: Sequence[Table], sea
             out = []
             for feedback in (None, step_seed(seed, 777)):
                 episode = Episode(t, spec.search_budget, seed, make_view(view, t.space), feedback_seed=feedback,
-                                  first=(first or {}).get(t.table_id))
-                run_search(policy, episode, k, step_seed(seed, 1))
+                                  first=(first or {}).get(t.table_id), idle_limit=rules["idle_limit"])
+                run_search(policy, episode, k, step_seed(seed, 1), **cap)
                 out.append(score_search(episode, spec, scorer).terminal)
             real.append(out[0])
             permuted.append(out[1])

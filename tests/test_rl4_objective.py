@@ -162,6 +162,36 @@ def test_main_v4_is_explicit_and_arms_differ_in_one_field():
     assert replace(O.MAIN_V4, trainer=replace(trainer, llm_proposals_per_step=1)).max_steps == 2 * 200 + 8
 
 
+A42_6 = {
+    "updates": 150, "tables_per_update": 32, "tables_drawn": 40, "draw_rounds": 1, "group_size": 16, "k": 8,
+    "max_steps": 58, "train_fraction": 1.0, "peak_lr": 2e-5, "max_grad_norm": 1.0, "is_cap": 2.0,
+}
+"""A42.6's registered training values (critic E5), as TrainConfig fields."""
+A42_6_LEAGUE = {"league_rivals": 3, "snapshot_every": 10, "pool_size": 8}
+
+
+@pytest.mark.parametrize("arm", ["grpo_v3", "league_v3", "uniform_v3", "shuffled_v3"])
+def test_each_arm_trains_with_a42_6_values(arm):
+    from leaguetst.rl4.llm import artifacts
+    from leaguetst.rl4.llm.generate import DecodeSpec
+    from leaguetst.rl4.llm.trainer import TrainConfig
+
+    preset = getattr(O, artifacts.ARM_PRESETS[arm])
+    cfg = TrainConfig.from_preset(preset, arm)
+    for name, value in {**A42_6, **(A42_6_LEAGUE if arm in artifacts.LEAGUE_ARMS else {})}.items():
+        assert getattr(cfg, name) == value, name
+    assert cfg.league == (arm in artifacts.LEAGUE_ARMS)
+    t = preset.trainer
+    assert (t.llm_proposals_per_step, t.classical_proposals_per_step, t.idle_limit, t.classical_idle_limit) == (8, 1, 8, 50)
+    assert t.max_new_tokens == preset.algo.token_sum_constant == 296 and preset.max_steps == 58
+    assert (t.lora_rank, t.lora_alpha, t.policies_per_arm, t.oversample_tables) == (32, 64, 5, 8)
+    assert preset.algo == O.MAIN_V4.algo and preset.reward == O.MAIN_V4.reward
+    if preset.league is not None:
+        assert (preset.league.snapshot_rivals, preset.league.classical_rivals) == (3, 1)
+    decode = DecodeSpec.capped(t.max_new_tokens, 96, t.temperature)
+    assert (decode.reasoning_tokens, decode.answer_tokens, decode.max_tokens) == (96, 192, 296)
+
+
 def test_every_algo_switch_is_live():
     rng = np.random.default_rng(1)
     new = rng.normal(-1, 0.3, (3, 4))

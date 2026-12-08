@@ -136,3 +136,40 @@ def test_the_verifiers_paired_toy_rerun_through_the_harness():
         values.setdefault(r.arm, []).append(float(np.mean([scorer.score(t.true_value(c)) for c in r.picks.values()])))
     assert paired_bootstrap(values["tpe"], values["trained"])["mean_diff"] > 0
     assert abs(paired_bootstrap(values["trained"], values["shuffled"])["mean_diff"]) < 0.1
+
+
+class _Sparse:
+    """Proposes one unseen config every ``every`` steps and nothing otherwise."""
+
+    name = "sparse"
+
+    def __init__(self, every: int):
+        self.every, self.calls = every, 0
+
+    def step(self, obs, k, rng_seed):
+        from leaguetst.rl4.interfaces import StepOutput
+
+        self.calls += 1
+        if self.every == 0 or self.calls % self.every:
+            return StepOutput([])
+        seen = {repr(sorted(c.items())) for c, _, _ in obs.history}
+        return StepOutput([next(c for c in obs.configs if repr(sorted(c.items())) not in seen)])
+
+
+def test_deployment_step_rules_follow_the_policy_kind():
+    from leaguetst.rl4.arena import step_rules
+    from leaguetst.rl4.probes import feedback_permutation_gate
+
+    assert step_rules("llm") == {"idle_limit": 8, "max_steps": O.MAIN_V4.max_steps, "k": 8}
+    assert step_rules("classical") == {"idle_limit": 50, "max_steps": None, "k": 1}
+    with pytest.raises(ValueError):
+        step_rules("claude")
+    table = surrogate(95)
+    res = run_arena([Arm("llm_idle", [_Sparse(0)], kind="llm"), Arm("classical_idle", [_Sparse(0)]),
+                     Arm("llm_capped", [_Sparse(7)], kind="llm")], [table], [1], (50.0, 100.0))
+    steps = {r.arm: r.steps for r in res.runs}
+    assert steps == {"llm_idle": 8, "classical_idle": 50, "llm_capped": 58}
+    spec = replace(O.MAIN_V4.reward, pick_budgets=(50.0, 100.0))
+    probe = _Sparse(0)
+    feedback_permutation_gate(probe, [table], [1], spec, kind="llm", resamples=10)
+    assert probe.calls == 2 * 8

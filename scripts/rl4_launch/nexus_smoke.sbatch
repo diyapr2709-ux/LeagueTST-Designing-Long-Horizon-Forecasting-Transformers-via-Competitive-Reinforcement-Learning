@@ -1,13 +1,13 @@
 #!/bin/bash -l
 # Template (do not submit until the owner approves): the smoke run that measures seconds per update and decode
-# tokens per second at 8B (and 1.5B) before any cost is registered. Full-size updates of the arm's preset
+# tokens per second at 8B (or the 7B fallback) before any cost is registered. Full-size updates of the arm's preset
 # (MAIN_V4: 40 tables drawn (32 + 8) x 16 searches, 8 proposals per step, budget 50, completions capped at 296
 # tokens) on the RL core's Tier B surrogates (leaguetst.rl4.core:make_core); writes
 # $OUT/smoke/<model>_<arm>/smoke.json with the K-V3-1 checks, peak memory checked against the card's own memory as
 # the device reports it (A6000 48 GB, A5000 24 GB).
 #   sbatch --export=ALL,KILL_DATE=2026-12-31,VENUE_CAP_GPU_HOURS=<cap>,COMMIT=<sha>,MODEL=qwen3-8b \
 #       scripts/rl4_launch/nexus_smoke.sbatch
-# MODEL=qwen2.5-1.5b fits an A5000 (change --gres to gpu:rtxa5000:1 and GPU_TYPE). Host memory: vLLM's sleep
+# MODEL=qwen2.5-7b is the registered fallback; the continuity model cannot be selected. Host memory: vLLM's sleep
 # level 1 parks the 16.4 GB of 8B weights in host RAM while the trainer runs; if the job dies of host OOM at
 # 32 GB, record it (the smoke's purpose) and ask the owner about a QoS with more memory.
 #SBATCH --job-name=rl4-smoke

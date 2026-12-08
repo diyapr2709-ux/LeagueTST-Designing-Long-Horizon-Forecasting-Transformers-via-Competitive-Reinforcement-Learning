@@ -71,6 +71,8 @@ MODELS: dict[str, ModelSpec] = {
                       architecture="Qwen3ForCausalLM", layers=2, kv_heads=2, head_dim=8),
 }
 MAIN, FALLBACK, CONTINUITY = "qwen3-8b", "qwen2.5-7b", "qwen2.5-1.5b"
+REGISTERED = (MAIN, FALLBACK)
+"""The bases a registered launch may select (scripts/rl4_launch); the continuity entry is not one of them."""
 
 LORA = {"r": 32, "alpha": 64, "dropout": 0.0}
 

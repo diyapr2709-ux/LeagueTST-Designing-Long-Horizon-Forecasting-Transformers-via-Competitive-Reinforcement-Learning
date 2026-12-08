@@ -13,7 +13,7 @@ from rl4_fixtures import SPACE4, make_table, surrogate
 from leaguetst.rl4 import guard as G
 from leaguetst.rl4 import objective
 from leaguetst.rl4 import tables as T
-from leaguetst.rl4.core import Core, StreamingFilter, TableSampler, prompt_safe
+from leaguetst.rl4.core import Core, StreamingFilter, TableSampler, group_step_advantages, prompt_safe
 from leaguetst.rl4.interfaces import StepOutput, Trajectory
 from leaguetst.rl4.objective import MAIN_V4, MAIN_V4_LEAGUE
 from leaguetst.rl4.toy import ToyPolicy
@@ -212,23 +212,21 @@ def test_held_out_tables_never_leave_the_core(guard):
 
 
 def test_check_config_refuses_a_trainer_config_unlike_the_preset(guard):
-    from types import SimpleNamespace
+    from leaguetst.rl4.llm.trainer import TrainConfig
 
     def cfg(preset, **changes):
-        values = dict(group_size=preset.reward.group_size, k=preset.trainer.llm_proposals_per_step, peak_lr=preset.algo.lr,
-                      is_cap=preset.algo.sampler_ratio_cap, league=preset.league is not None)
-        if preset.league is not None:
-            values.update(league_rivals=3, snapshot_every=10, pool_size=8)
-        values.update(changes)
-        return SimpleNamespace(**values)
+        arm = "league_v3" if preset.league is not None else "grpo_v3"
+        return replace(TrainConfig.from_preset(preset, arm), **changes)
 
     plain, league = _core(guard), _core(guard, preset=LEAGUE)
     plain.check_config(cfg(PRESET), PRESET.algo)
     league.check_config(cfg(LEAGUE), LEAGUE.algo)
-    for bad in (dict(group_size=8), dict(k=1), dict(peak_lr=1e-4), dict(is_cap=None), dict(league=True)):
+    for bad in (dict(group_size=8), dict(k=1), dict(peak_lr=1e-4), dict(is_cap=None), dict(league=True),
+                dict(max_steps=64), dict(draw_rounds=2), dict(train_fraction=0.5), dict(tables_drawn=48),
+                dict(updates=100), dict(max_grad_norm=0.5)):
         with pytest.raises(ValueError):
             plain.check_config(cfg(PRESET, **bad))
-    for bad in (dict(league_rivals=4), dict(snapshot_every=1), dict(pool_size=4), dict(league=False)):
+    for bad in (dict(league_rivals=4), dict(snapshot_every=1), dict(pool_size=4)):
         with pytest.raises(ValueError):
             league.check_config(cfg(LEAGUE, **bad))
     with pytest.raises(ValueError, match="AlgoSpec"):
@@ -245,19 +243,47 @@ def _groups(core, n):
     return out
 
 
-def test_batch_advantages_are_the_registered_batch_rule_and_the_shuffled_arm_permutes_across_tables(guard):
-    from leaguetst.rl4.rewards import batch_advantages
+def _fake_group(core, sd, pair=None, mean=0.5):
+    """Trajectories of one group whose own returns have SD ``sd``, registered with the core as finish_group would."""
+    from leaguetst.rl4.rewards import Group, SearchScore
 
+    n = core.spec.group_size
+    returns = mean + sd * (np.arange(n) - (n - 1) / 2) / np.std(np.arange(n)) if sd else np.full(n, mean)
+    scores = [SearchScore(float(r), [0.0], [0.0], [frozenset()]) for r in returns]
+    trajectories = [Trajectory("tabfake", [(None, StepOutput([]))], float(r), [0.0], 30.0) for r in returns]
+    core._groups[id(trajectories[0])] = Group("fake", scores, [], pair)
+    return trajectories
+
+
+def test_the_streaming_filter_keeps_antithetic_twins_together_and_the_cap_counts_pairs(guard):
+    core = _core(guard, preset=replace(PRESET, trainer=replace(PRESET.trainer, tables_per_update=4)))
+    core.filter.recent.extend(np.linspace(0.1, 0.2, 64))
+    draw = [_fake_group(core, 0.30, "p1"), _fake_group(core, 0.01, "p1"),
+            _fake_group(core, 0.20, "p2"), _fake_group(core, 0.01, "p2"),
+            _fake_group(core, 0.30, "p3"), _fake_group(core, 0.0, "p3"),
+            _fake_group(core, 0.40, "p4"), _fake_group(core, 0.40, "p4"),
+            _fake_group(core, 0.40)]
+    kept = [a is not None for a in core.batch_advantages(draw, objective.MAIN)]
+    # p1: one twin below the quantile, pair mean above it: both kept; p2: pair mean below: both dropped although one
+    # twin is above; p3: the flat twin is dropped, its partner kept; p4 would make 3 + 2 > 4: dropped whole; the
+    # single still fits.
+    assert kept == [True, True, False, False, True, False, False, False, True]
+    stats = core.update_stats()
+    assert (stats["groups"], stats["kept"], stats["flat"]) == (9, 4, 1)
+    assert stats["ratio_final_max"] is None or stats["ratio_final_max"] <= PRESET.reward.max_step_ratio + 1e-9
+
+
+def test_batch_advantages_use_the_registered_rule_and_the_shuffled_arm_permutes_across_tables(guard):
     plain = _core(guard)
     trajectories = _groups(plain, 8)
-    expected = batch_advantages([plain._groups[id(t[0])] for t in trajectories], PRESET.reward)
     got = plain.batch_advantages(trajectories, objective.MAIN)
-    assert [g is not None for g in got] == expected.kept
-    assert 0 < sum(expected.kept) <= math.ceil(PRESET.reward.keep_fraction * 8) < 8
-    assert all(g == e for g, e, k in zip(got, expected.advantages, expected.kept) if k)
+    assert sum(g is not None for g in got) >= 1
+    for g, t in zip(got, trajectories):
+        if g is not None:
+            group = plain._groups[id(t[0])]
+            assert g == group_step_advantages(group, PRESET.reward)[0]
     stats = plain.update_stats()
-    assert stats["groups"] == 8 and stats["kept"] == sum(expected.kept)
-    assert stats["max_step_ratio"] == PRESET.reward.max_step_ratio
+    assert stats["groups"] == 8 and stats["kept"] == sum(g is not None for g in got)
     assert stats["ratio_final_max"] is not None and stats["ratio_final_max"] <= PRESET.reward.max_step_ratio + 1e-9
     assert 0.0 <= stats["anchor_hit_rate_mean"] <= 1.0
     assert plain.update_stats()["groups"] == 0
@@ -267,7 +293,7 @@ def test_batch_advantages_are_the_registered_batch_rule_and_the_shuffled_arm_per
     mixed = shuffled.batch_advantages(mixed_input, objective.MAIN)
     assert [m is None for m in mixed] != [g is None for g in got] or any(
         not np.allclose(np.concatenate(m), np.concatenate(g)) for m, g in zip(mixed, got) if m and g)
-    with pytest.raises(ValueError, match="batch"):
+    with pytest.raises(ValueError, match="draw"):
         shuffled.advantages(mixed_input[0], objective.MAIN)
 
 
@@ -280,3 +306,22 @@ def test_make_core_builds_a_guarded_core_from_a_preset_name():
     tables = core.training_tables(4, 0, np.random.default_rng(0))
     assert len(tables) == 4 and all(_b_id_ok(core.table_id(t)) for t in tables)
     assert {t.provenance.tier for t in tables} == {"B"}
+
+
+def test_training_validation_and_v_seeds_are_disjoint(guard):
+    from leaguetst.rl4.core import M_SEED_BASE, TRAIN_SEED_LIMIT, V_SEEDS, make_core, surrogate_seed
+
+    core = make_core("MAIN_V4", validation=3, seed=2, space={"a": [0, 1, 2], "b": [0, 1, 2]})
+    m = [surrogate_seed(t) for t in core.validation_tables()]
+    assert m == [M_SEED_BASE + 2000 + i for i in range(3)]
+    assert TRAIN_SEED_LIMIT <= min(m) and max(m) < V_SEEDS.start and len(V_SEEDS) == 100
+    sampler = TableSampler([SPACE4], prior=T.SurrogatePrior(seeds=(1, 2), epochs=(10, 30)))
+    drawn = [surrogate_seed(t) for u in range(5) for t in sampler(8, u, np.random.default_rng(u))]
+    assert drawn and all(s is not None and 0 <= s < TRAIN_SEED_LIMIT for s in drawn)
+    for seed in (m[0], V_SEEDS.start, V_SEEDS.stop - 1):
+        bad = _core(guard, preset=PRESET)
+        bad.sampler = lambda n, update, rng, s=seed: [surrogate(5), surrogate(s)]
+        with pytest.raises(ValueError, match="M or V"):
+            bad.training_tables(2, 0, np.random.default_rng(0))
+    with pytest.raises(ValueError):
+        make_core("MAIN_V4", validation=1001)

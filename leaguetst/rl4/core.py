@@ -13,14 +13,15 @@ rival_names), record_league(row), check_config(cfg, algo) and update_stats().
 * finish_group returns one Trajectory per search with the terminal reward (rewards.score_search) and one step
   reward per submitted step: the step credit, already weighted and capped relative to the group's search
   advantage (B adds it to its group advantage of the terminal returns).
-* The ``batch_advantages`` hook gives B the registered advantages of one draw's groups at once:
-  rewards.batch_advantages with the preset's transform and baseline (league2's pooled ranks with rivals), the
-  variance filter over the batch (groups below ``min_return_sd`` dropped, then the top ``keep_fraction`` of the
-  batch by return SD, antithetic twins kept or dropped together), and step credit scaled by the batch's
-  search-advantage SD and capped; in the shuffled-reward arm (preset.shuffle_rewards) rewards.shuffle_rewards
-  permutes the returns and step rewards across the batch's tables first. A dropped group comes back as None and
-  B's trainer keeps exactly the groups the core keeps. ``advantages`` is the one-group form (a streaming filter)
-  for callers that score one group at a time.
+* The ``batch_advantages`` hook gives B the registered advantages of one draw's groups at once (A42.6): in the
+  shuffled-reward arm (preset.shuffle_rewards) rewards.shuffle_rewards first permutes returns and step rewards
+  across the draw's tables; each group's advantages are the preset's transform and baseline (league2's pooled ranks
+  with rivals) plus its capped step credit; a group whose return SD is below ``min_return_sd`` is dropped; the
+  rest pass the streaming variance filter (StreamingFilter, window 64) applied to antithetic pairs, a pair kept when
+  the mean of its two return SDs reaches the (1 - keep_fraction) quantile of the last 64 pairs' means, both twins
+  kept or dropped together (S47's top-75% rule in streaming form); in draw order the kept groups are used up to
+  ``tables_per_update`` (32), a pair counting as two and never split. A dropped group comes back as None and B's
+  trainer keeps exactly the groups the core keeps; ``advantages`` is the same rule for one group.
 * In league mode B runs the checkpoint rivals it chose through ``select_rivals`` (strength-weighted from the
   core's records); finish_league_group adds the classical rivals the core runs itself on the same table and seed
   (at the preset's classical proposals per step), scores every rival's search, and puts their returns inside the
@@ -56,6 +57,23 @@ from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin,
                                   reversible_fields, subsample, surrogate_table)
 
 IDLE_LIMIT = IDLE_STEPS
+TRAIN_SEED_LIMIT = 10**9
+"""Tier B training surrogates are drawn with seeds below this; the seed ranges below are never trained on."""
+M_SEED_BASE = 10**9
+"""Meta-validation surrogates (make_core): M_SEED_BASE + 1000 * core seed + i, i < 1000."""
+V_SEEDS = range(2 * 10**9, 2 * 10**9 + 100)
+"""The registered validation set V's surrogate seeds."""
+
+
+def surrogate_seed(table: Table) -> int | None:
+    """The generator seed of a Tier B table and of tables derived from one, else None."""
+    source = str(table.provenance.source)
+    return int(source[5:]) if table.provenance.root_builder == "generator.surrogate" and source.startswith("seed:") else None
+
+
+def held_seed(seed: int | None) -> bool:
+    """Whether a generator seed belongs to M or V (at or above TRAIN_SEED_LIMIT)."""
+    return seed is not None and seed >= TRAIN_SEED_LIMIT
 DIAGNOSTICS = ("ratio_unscaled", "ratio_final", "ratio_final_first", "anchor_hit_rate", "anchor_hit_rate_later")
 
 
@@ -162,7 +180,7 @@ class TableSampler:
     subsample_share: float = 0.5
 
     def _base(self, kind: str, update: int, index: int, rng: np.random.Generator) -> Table:
-        seed = int(rng.integers(2**31 - 1))
+        seed = int(rng.integers(TRAIN_SEED_LIMIT))
         if kind == "surrogate" or not self.pool:
             space = self.spaces[int(rng.integers(len(self.spaces)))]
             return surrogate_table(space, seed, f"sur-u{update}-{index}-{seed}", self.prior)
@@ -223,6 +241,9 @@ class Core:
 
     def training_tables(self, n: int, update: int, rng: np.random.Generator) -> list[Table]:
         tables = list(self.sampler(n, update, rng))
+        held = [t.table_id for t in tables if held_seed(surrogate_seed(t))]
+        if held:
+            raise ValueError(f"tables {held} come from M or V seeds (at or above {TRAIN_SEED_LIMIT}); never trained on")
         self.guard.check(tables)
         self._groups.clear()
         for t in tables:
@@ -234,9 +255,13 @@ class Core:
 
     def check_config(self, cfg: Any, algo: AlgoSpec | None = None) -> None:
         """Refuse a trainer config (B's TrainConfig) or update rule that disagrees with this core's preset."""
-        p = self.preset
-        want: dict[str, Any] = {"group_size": p.reward.group_size, "k": p.trainer.llm_proposals_per_step,
-                                "peak_lr": p.algo.lr, "is_cap": p.algo.sampler_ratio_cap, "league": p.league is not None}
+        p, t = self.preset, self.preset.trainer
+        want: dict[str, Any] = {
+            "group_size": p.reward.group_size, "k": t.llm_proposals_per_step, "max_steps": p.max_steps,
+            "peak_lr": p.algo.lr, "is_cap": p.algo.sampler_ratio_cap, "max_grad_norm": t.grad_clip,
+            "updates": t.updates, "tables_per_update": t.tables_per_update,
+            "tables_drawn": t.tables_per_update + t.oversample_tables, "draw_rounds": t.draw_rounds,
+            "train_fraction": t.train_fraction, "league": p.league is not None}
         if p.league is not None:
             want.update(league_rivals=p.league.snapshot_rivals, snapshot_every=p.league.checkpoint_every,
                         pool_size=p.league.max_checkpoints)
@@ -362,32 +387,36 @@ class Core:
     def batch_advantages(self, groups: Sequence[Sequence[Trajectory]],
                          algo: AlgoSpec | Any = None) -> list[list[list[float]] | None]:
         """The registered advantages of one draw's groups (see the module docstring): per group, one advantage per
-        search and step, or None for a group the variance filter drops."""
+        search and step, or None for a group that is flat, filtered, or past the cap."""
         scored = [self._group_of(t) for t in groups]
         if self.preset.shuffle_rewards:
             scored = shuffle_rewards(scored, int(self.rng.integers(2**31 - 1)))
-        out = batch_advantages(scored, self.spec)
-        d = out.diagnostics
-        self._diagnostics.append({"groups": len(scored), "kept": int(sum(out.kept)),
-                                  "flat": sum(is_flat([s.terminal for s in g.own], 1e-9) for g in scored),
-                                  **{k: float(d[k]) for k in DIAGNOSTICS if k in d}})
-        return [adv if keep else None for adv, keep in zip(out.advantages, out.kept)]
+        units: dict[str, list[int]] = {}
+        for i, g in enumerate(scored):
+            units.setdefault(g.pair if g.pair is not None else f"#{i}", []).append(i)
+        out: list[list[list[float]] | None] = [None] * len(scored)
+        cap, taken = self.preset.trainer.tables_per_update, 0
+        for members in units.values():
+            sds = [float(np.std([s.terminal for s in scored[i].own])) for i in members]
+            live = [i for i, sd in zip(members, sds) if sd >= self.spec.min_return_sd]
+            keep = bool(live) and self.filter.keep(float(np.mean(sds)))
+            fits = keep and taken + len(live) <= cap
+            for i, sd in zip(members, sds):
+                adv, _, diag = group_step_advantages(scored[i], self.spec)
+                used = fits and i in live
+                if used:
+                    out[i] = adv
+                self._diagnostics.append({"groups": 1, "kept": int(used), "flat": int(i not in live),
+                                          **({k: float(diag[k]) for k in DIAGNOSTICS if k in diag} if used else {})})
+            taken += len(live) if fits else 0
+        return out
 
     def advantages(self, trajectories: Sequence[Trajectory], algo: AlgoSpec | Any = None) -> list[list[float]]:
-        """The advantages of one group with the streaming filter (the one-group form; the trainer calls
-        batch_advantages); zeros for a flat or filtered group."""
-        group = self._group_of(trajectories)
+        """batch_advantages for one group, zeros when it is dropped; the shuffled control needs a draw."""
         if self.preset.shuffle_rewards:
-            raise ValueError("the shuffled-reward control permutes across a batch; use batch_advantages")
-        returns = [s.terminal for s in group.own]
-        adv, credit, diag = group_step_advantages(group, self.spec)
-        no_credit = all(abs(c) <= 1e-12 for row in credit for c in row)
-        flat = bool(getattr(algo, "dynamic_sampling", True)) and no_credit and is_flat(
-            returns, float(getattr(algo, "flat_threshold", 1e-9)))
-        keep = self.filter.keep(float(np.std(returns))) and not flat
-        self._diagnostics.append({"groups": 1, "kept": int(keep), "flat": int(flat),
-                                  **{k: float(diag[k]) for k in DIAGNOSTICS if k in diag}})
-        return adv if keep else [[0.0] * len(row) for row in adv]
+            raise ValueError("the shuffled-reward control permutes across a draw's tables; use batch_advantages")
+        adv = self.batch_advantages([trajectories], algo)[0]
+        return adv if adv is not None else [[0.0] * len(t.steps) for t in trajectories]
 
     def update_stats(self) -> dict[str, Any]:
         """What was scored since the last call: groups, kept and flat counts, the largest and mean step-credit ratio
@@ -420,7 +449,9 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     surrogate_prior = SurrogatePrior(**{k: tuple(v) if isinstance(v, list) else v for k, v in dict(prior or {}).items()})
     allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
     guard = HeldOutGuard.default(allowlist)
-    held = [surrogate_table(grid, 1_000_000_000 + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
+    if not 0 <= validation <= 1000:
+        raise ValueError("at most 1000 meta-validation tables per core seed")
+    held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
             for i in range(validation)]
     return Core(TableSampler([grid], prior=surrogate_prior), held, guard, preset, anonymise_share=anonymise_share,
                 seed=seed)

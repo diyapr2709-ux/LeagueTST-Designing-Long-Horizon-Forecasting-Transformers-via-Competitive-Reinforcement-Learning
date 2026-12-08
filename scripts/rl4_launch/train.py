@@ -29,6 +29,7 @@ import argparse
 import importlib
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,7 @@ def parse(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("sft", "grpo"):
         s = sub.add_parser(name)
-        s.add_argument("--model", default=models.MAIN, choices=sorted(models.MODELS))
+        s.add_argument("--model", default=models.MAIN, choices=models.REGISTERED)
         s.add_argument("--root", required=True)
         s.add_argument("--device", default="cuda")
         s.add_argument("--reasoning", type=int, default=96,
@@ -65,7 +66,7 @@ def parse(argv=None):
                    help="module:factory(preset=..., **core_kwargs) returning a trainer.RLCore")
     g.add_argument("--core-kwargs", default="{}")
     g.add_argument("--objective", default="leaguetst.rl4.objective")
-    g.add_argument("--updates", type=int, default=None, help="default: the preset's")
+    g.add_argument("--updates", type=int, default=None, help="default: the preset's; fewer only by the cut ladder")
     g.add_argument("--micro-batch", type=int, default=4)
     g.add_argument("--eval-every", type=int, default=10)
     g.add_argument("--checkpoint-every", type=int, default=10)
@@ -114,6 +115,8 @@ def run_grpo(args) -> dict:
     spec = models.get(args.model)
     objective = importlib.import_module(args.objective)
     preset = preset_for(objective, args.arm)
+    if args.updates is not None:
+        preset = replace(preset, trainer=replace(preset.trainer, updates=args.updates))
     algo = preset.algo
     student = artifacts.sft_dir(args.root, args.policy_index)
     if not artifacts.verify_checkpoint(student):
@@ -133,12 +136,9 @@ def run_grpo(args) -> dict:
                                ref_adapter=ref, speed_log=out_dir / "speed.jsonl",
                                vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization},
                                feasible=getattr(core, "feasible", None))
-    run = {"policy_index": args.policy_index, "micro_batch": args.micro_batch, "eval_every": args.eval_every,
-           "checkpoint_every": args.checkpoint_every, "patience": args.patience, "seed": args.seed,
-           "rerun_tag": args.rerun_tag}
-    if args.updates is not None:
-        run["updates"] = args.updates
-    cfg = TrainConfig.from_preset(preset, args.arm, **run)
+    cfg = TrainConfig.from_preset(preset, args.arm, policy_index=args.policy_index, micro_batch=args.micro_batch,
+                                  eval_every=args.eval_every, checkpoint_every=args.checkpoint_every,
+                                  patience=args.patience, seed=args.seed, rerun_tag=args.rerun_tag)
     trainer = GRPOTrainer(model, tok, policy, core, cfg, args.root, spec, algo=algo, objective=objective,
                           ref_adapter="ref" if ref is not None else None, device=args.device,
                           extra_config={"core": args.core, "core_kwargs": core_kwargs,

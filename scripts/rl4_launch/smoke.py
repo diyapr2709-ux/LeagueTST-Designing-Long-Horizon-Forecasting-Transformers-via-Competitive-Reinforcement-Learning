@@ -19,7 +19,7 @@ the trainer use: timings only, never a registered size. --out must be
 an attempt4 folder (artifacts.check_root). Examples (Nexus, one A6000;
 nexus_smoke.sbatch calls these):
     python scripts/rl4_launch/smoke.py --model qwen3-8b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/qwen3-8b
-    python scripts/rl4_launch/smoke.py --model qwen2.5-1.5b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/q15
+    python scripts/rl4_launch/smoke.py --model qwen2.5-7b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/q7
 CPU check of the plumbing (tiny random model, seconds):
     python scripts/rl4_launch/smoke.py --model tiny --backend hf --device cpu --tables 2 --drawn 2 --group 2 \
         --budget 4 --reasoning 6 --updates 1 --core-kwargs '{"space": {"a": [0, 1, 2], "b": [0, 1, 2]},
@@ -47,7 +47,8 @@ from leaguetst.rl4.llm.trainer import MIN_TABLES, GRPOTrainer, TrainConfig  # no
 
 def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--model", default="qwen3-8b", choices=sorted(models.MODELS))
+    p.add_argument("--model", default=models.MAIN, choices=models.REGISTERED + ("tiny",),
+                   help="a registered base, or the tiny random model for the CPU check")
     p.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
     p.add_argument("--device", default="cuda")
     p.add_argument("--arm", default="grpo_v3", choices=artifacts.TRAINED_ARMS)
@@ -110,9 +111,10 @@ def main(argv=None) -> dict:
     if args.cap is not None:
         trainer_spec = replace(trainer_spec, max_new_tokens=args.cap)
         algo = replace(algo, token_sum_constant=float(args.cap))
-    preset = replace(preset, reward=reward, trainer=trainer_spec, algo=algo)
     tables = args.tables if args.tables is not None else trainer_spec.tables_per_update
-    drawn = args.drawn if args.drawn is not None else tables + trainer_spec.oversample_tables
+    drawn = max(args.drawn if args.drawn is not None else tables + trainer_spec.oversample_tables, tables)
+    trainer_spec = replace(trainer_spec, updates=args.updates, tables_per_update=tables, oversample_tables=drawn - tables)
+    preset = replace(preset, reward=reward, trainer=trainer_spec, algo=algo)
     prompt = PromptSpec(reasoning_tokens=args.reasoning)
     decode = DecodeSpec.capped(trainer_spec.max_new_tokens, args.reasoning, trainer_spec.temperature)
     factory = load_object(args.core)
@@ -127,10 +129,9 @@ def main(argv=None) -> dict:
                                speed_log=out / "speed.jsonl", vllm_kwargs=vllm_kwargs,
                                feasible=None if synthetic else getattr(core, "feasible", None))
     loaded = time.perf_counter() - start
-    cfg = TrainConfig.from_preset(preset, args.arm, updates=args.updates, tables_per_update=tables,
-                                  tables_drawn=max(drawn, tables), min_tables=min(MIN_TABLES, tables),
-                                  smoke=tables < MIN_TABLES, micro_batch=args.micro_batch, eval_every=args.updates,
-                                  eval_searches=1, checkpoint_every=args.updates)
+    cfg = TrainConfig.from_preset(preset, args.arm, min_tables=min(MIN_TABLES, tables), smoke=tables < MIN_TABLES,
+                                  micro_batch=args.micro_batch, eval_every=args.updates, eval_searches=1,
+                                  checkpoint_every=args.updates)
     trainer = GRPOTrainer(model, tok, policy, core, cfg, out, models.get(args.model), algo=preset.algo,
                           objective=objective, device=args.device,
                           extra_config={"smoke": True, "core": args.core, "core_kwargs": core_kwargs,

@@ -156,6 +156,27 @@ def test_smoke_template_runs_the_registered_preset_on_the_rl_core():
     assert args.budget is None and args.tables is None and args.cap is None and args.reasoning == 96
 
 
+def test_no_registered_launch_can_select_the_continuity_model():
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import smoke
+        import train
+    finally:
+        sys.path.remove(str(LAUNCH))
+    from leaguetst.rl4.llm import models
+
+    assert models.CONTINUITY not in models.REGISTERED and models.REGISTERED == (models.MAIN, models.FALLBACK)
+    with pytest.raises(SystemExit):
+        train.parse(["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", "x", "--model", models.CONTINUITY])
+    with pytest.raises(SystemExit):
+        train.parse(["sft", "--student", "0", "--rows", "r", "--root", "x", "--model", models.CONTINUITY])
+    with pytest.raises(SystemExit):
+        smoke.parse(["--model", models.CONTINUITY, "--out", "x"])
+    assert train.parse(["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", "x"]).model == models.MAIN
+    for path in NEXUS:
+        assert models.CONTINUITY not in path.read_text(), path.name
+
+
 def test_rerun_comparison_reports_the_spread(tmp_path):
     sys.path.insert(0, str(LAUNCH))
     try:
