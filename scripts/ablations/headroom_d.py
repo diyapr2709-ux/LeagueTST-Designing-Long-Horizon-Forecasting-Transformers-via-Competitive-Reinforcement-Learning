@@ -439,9 +439,17 @@ def summary(result: dict[str, Any]) -> str:
         for reading in X_READINGS:
             g = t["readings"][reading]["grid"]
             lines.append(f"| {name} | {reading} | " + " | ".join(f"{g[str(pi)]['power']['all_four']:.2f}" for pi in X_PI) + " |")
-    lines += ["", "Comparator means (pooled seed SD, 30 E3 search seeds): " + "; ".join(
-        f"{name}: " + ", ".join(f"{m} {t['comparators'][m]['mean']:.2f} (SD {t['comparators'][m]['sd']:.2f})"
-                                for m in X_COMPARATORS) for name, t in x["tables"].items()), ""]
+    lines += ["", "Each comparator's mean minus random search's (pooled seed SD, 30 E3 search seeds; negative is better "
+              "than random search), its per-seed SD, and the near-oracle's advantage over it at pi = 1:", "",
+              "| table | comparator | minus random | per-seed SD | near-oracle advantage, primary | sensitivity |",
+              "|---|---|---|---|---|---|"]
+    for name, t in x["tables"].items():
+        for m in X_COMPARATORS:
+            c = t["comparators"]
+            adv = [t["readings"][r]["grid"]["1.0"]["expected_advantage_sd"][m] for r in X_READINGS]
+            lines.append(f"| {name} | {m} | {c[m]['mean'] - c['random']['mean']:+.2f} | {c[m]['sd']:.2f} | "
+                         f"{adv[0]:.2f} | {adv[1]:.2f} |")
+    lines.append("")
     return "\n".join(lines)
 
 
