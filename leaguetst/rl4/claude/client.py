@@ -17,9 +17,12 @@ stored on this object or written to a transcript. Tests pass a fake
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from leaguetst.rl4.claude.budget import EFFORTS, PRICES, Reservation
 
@@ -40,6 +43,22 @@ def load_api_key(path: str | Path = KEY_FILE) -> str:
             if name.strip() == KEY_NAME and value:
                 return value
     raise KeyError(f"{KEY_NAME} is not set in the key file")
+
+
+def record_created_at(clients: Sequence["ClaudeClient"], path: str | Path, first_public_push: str) -> dict[str, Any]:
+    """Write each model's created_at and whether it may teach (created on or before the repository's first public
+    push, an owner-recorded date) to ``path`` as JSON with its sha256; returns the record (A42.15)."""
+    push = date.fromisoformat(first_public_push)
+    models = {}
+    for client in clients:
+        created = client.created_at()
+        models[client.model] = {"created_at": created,
+                                "teacher_allowed": date.fromisoformat(created[:10]) <= push}
+    body = {"first_public_push": first_public_push, "models": models}
+    text = json.dumps(body, indent=1, sort_keys=True) + "\n"
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(text)
+    return {**body, "sha256": hashlib.sha256(text.encode()).hexdigest()}
 
 
 def token_bound(*texts: str) -> int:
@@ -113,6 +132,11 @@ class ClaudeClient:
                     {"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
                     {"type": "text", "text": tail}]}],
                 "thinking": {"type": "adaptive"}, "output_config": {"effort": self.effort}}
+
+    def created_at(self) -> str:
+        """The model's created_at from the Models API (GET /v1/models/{id}; not billed), as ISO text."""
+        value = self._sdk().models.retrieve(self.model).created_at
+        return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
     def complete(self, system: str, prefix: str, tail: str, reservation: Reservation, **meta: Any) -> ClaudeReply:
         """One guarded call; raises what the SDK raises after the guard has recorded it."""

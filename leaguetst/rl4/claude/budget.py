@@ -46,6 +46,8 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 TOTAL_CAP = 200.0
+MAX_TOKENS = 8192
+"""max_tokens of every registered call: adaptive thinking and the answer together (A42.15)."""
 CACHE_WRITE = 1.25
 CACHE_WRITE_1H = 2.0
 NOT_BILLED_STATUS = frozenset({400, 401, 403, 404, 413, 422, 429})
@@ -99,13 +101,13 @@ class Phase:
 
 
 PHASES: dict[str, Phase] = {
-    "pilot": Phase("pilot", 35.0, "medium", 4000, (HAIKU, SONNET, OPUS)),
-    "teacher": Phase("teacher", 90.0, "medium", 4000, (HAIKU, SONNET, OPUS)),
-    "comparator": Phase("comparator", 45.0, "medium", 4000, (HAIKU, SONNET, OPUS), held_out_allowed=True,
+    "pilot": Phase("pilot", 35.0, "medium", MAX_TOKENS, (HAIKU, SONNET, OPUS)),
+    "teacher": Phase("teacher", 90.0, "medium", MAX_TOKENS, (HAIKU, SONNET, OPUS)),
+    "comparator": Phase("comparator", 45.0, "medium", MAX_TOKENS, (HAIKU, SONNET, OPUS), held_out_allowed=True,
                         needs_freeze=True),
-    "fable": Phase("fable", 45.0, "medium", 4000, (FABLE,), held_out_allowed=True, needs_freeze=True,
+    "fable": Phase("fable", 45.0, "medium", MAX_TOKENS, (FABLE,), held_out_allowed=True, needs_freeze=True,
                    funded_from="teacher"),
-    "reserve": Phase("reserve", 25.0, "medium", 4000, (HAIKU, SONNET, OPUS)),
+    "reserve": Phase("reserve", 25.0, "medium", MAX_TOKENS, (HAIKU, SONNET, OPUS)),
 }
 assert sum(p.cap for p in PHASES.values() if p.funded_from is None) <= TOTAL_CAP
 

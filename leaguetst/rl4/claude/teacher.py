@@ -17,7 +17,12 @@ student step see the same text. Controls (critic, section 5.2):
 run_search reserves the whole search's worst case before the first call
 (budget.BudgetGuard.reserve), steps the env, releases what was not spent,
 and writes the full transcript (requests, responses, parse results) as JSONL
-with its sha256.
+with its sha256. Registered limits (A42.15): max_tokens 8,192 per call, the
+LLM step rules (Preset.max_steps steps, idle_limit steps without a charge),
+and a reply that stops at max_tokens or has no parsable answer is a
+malformed answer (no proposal, nothing charged, an idle step), never a
+failed search. Comparator searches take seeds in comparator_seeds' order, one
+per policy block in turn.
 """
 
 from __future__ import annotations
@@ -29,12 +34,26 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from leaguetst.rl4.claude.budget import BudgetGuard, Phase, Reservation
+from leaguetst.rl4.claude.budget import MAX_TOKENS, BudgetGuard, Phase, Reservation
 from leaguetst.rl4.claude.client import ClaudeClient, token_bound
 from leaguetst.rl4.interfaces import Observation, StepOutput
 from leaguetst.rl4.llm.artifacts import sha256_file
 from leaguetst.rl4.llm.prompt import PromptSpec, encode_config, parse_completion, render, value_text
 from leaguetst.rl4.llm.screens import refuse_held_out
+from leaguetst.rl4.objective import MAIN_V4
+
+STEP_CAP = MAIN_V4.max_steps
+IDLE_LIMIT = MAIN_V4.trainer.idle_limit
+
+
+def comparator_seeds(n: int, seeds: int = 100, policies: int = 5) -> list[int]:
+    """The first ``n`` of the order 0, 20, 40, 60, 80, 1, 21, ... over ``seeds`` search seeds in ``policies``
+    contiguous blocks: one seed per policy block in turn (A42.15; Fable's five are comparator_seeds(5))."""
+    block = seeds // policies
+    order = [b * block + j for j in range(block) for b in range(policies)]
+    if not 0 <= n <= len(order):
+        raise ValueError(f"n must lie in 0..{len(order)}")
+    return order[:n]
 
 
 class SearchFailed(RuntimeError):
@@ -103,6 +122,10 @@ class ClaudePolicy:
         if reply.model != self.client.model:
             entry["failed"] = "served_model_mismatch"
             raise SearchFailed(f"served {reply.model}, requested {self.client.model}")
+        if reply.stop_reason == "max_tokens":
+            entry["parse"] = {"accepted": 0, "rejected": [], "error": "max_tokens"}
+            return ClaudeStepOutput(proposals=[], text=reply.text, k=k, error="max_tokens", cost=entry["cost"],
+                                    served=reply.model)
         feasible = (lambda c: self.feasible(obs, c)) if self.feasible else None
         parsed = parse_completion(reply.text, obs, k, self.prompt_spec, feasible)
         entry["parse"] = parsed.record()
@@ -110,9 +133,12 @@ class ClaudePolicy:
                                 error=parsed.error, cost=entry["cost"], served=reply.model)
 
 
-def run_search(policy: ClaudePolicy, guard: BudgetGuard, env, search_id: str, k: int, max_steps: int,
-               transcript_dir: str | Path, rng_seed: int = 0) -> dict[str, Any]:
-    """One complete Claude search on a trainer.SearchEnv, inside one whole-search reservation."""
+def run_search(policy: ClaudePolicy, guard: BudgetGuard, env, search_id: str, k: int, max_steps: int = STEP_CAP,
+               transcript_dir: str | Path = ".", rng_seed: int = 0, idle_limit: int = IDLE_LIMIT) -> dict[str, Any]:
+    """One complete Claude search on a trainer.SearchEnv, inside one whole-search reservation; it ends with the env,
+    at ``max_steps`` steps, or after ``idle_limit`` steps in a row that charged nothing."""
+    if policy.client.max_tokens != MAX_TOKENS:
+        raise ValueError(f"registered Claude calls use max_tokens {MAX_TOKENS}, not {policy.client.max_tokens}")
     first = env.observation()
     policy.check(first)
     lookups = math.ceil(first.budget_total - first.budget_used) + k
@@ -120,16 +146,20 @@ def run_search(policy: ClaudePolicy, guard: BudgetGuard, env, search_id: str, k:
     reservation = guard.reserve(policy.phase.name, policy.client.model, max_steps, bound, policy.client.max_tokens,
                                 search_id)
     policy.reservation, policy.transcript = reservation, []
-    status, error, steps = "complete", None, 0
+    status, error, steps, idle = "complete", None, 0, 0
     try:
         while not env.done:
             if steps >= max_steps:
                 status = "step_cap"
                 break
+            if idle >= idle_limit:
+                status = "idle_limit"
+                break
             obs = env.observation()
             want = max(1, min(k, math.ceil(obs.budget_total - obs.budget_used)))
             env.submit(policy.step(obs, want, rng_seed))
             steps += 1
+            idle = 0 if env.observation().budget_used > obs.budget_used else idle + 1
     except SearchFailed as failure:
         status, error = "failed", str(failure)
     finally:

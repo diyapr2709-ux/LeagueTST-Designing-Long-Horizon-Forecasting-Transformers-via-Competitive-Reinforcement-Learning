@@ -351,3 +351,72 @@ def test_search_input_bound_covers_the_last_prompt(tmp_path):
     full = Observation(first.table_id, first.fields, [(c, 0.123456789, 1.0) for c in combos], 6.0, 6.0, True)
     last = render(full, 2, PromptSpec(reasoning_tokens=0))
     assert token_bound(last.system, last.user) <= bound
+
+
+def test_registered_request_limits_max_tokens_step_cap_and_idle(tmp_path):
+    import inspect
+
+    from leaguetst.rl4.claude.teacher import IDLE_LIMIT, STEP_CAP
+    from leaguetst.rl4.objective import MAIN_V4
+
+    assert budget.MAX_TOKENS == 8192 and all(p.max_tokens == 8192 for p in budget.PHASES.values())
+    params = inspect.signature(run_search).parameters
+    assert params["max_steps"].default == STEP_CAP == MAIN_V4.max_steps == 58
+    assert params["idle_limit"].default == IDLE_LIMIT == MAIN_V4.trainer.idle_limit == 8
+    env, sdk, _, client, guard = setup(tmp_path)
+    small = ClaudeClient(SONNET, "medium", 4000, key_file=tmp_path / "anthropic.env", sdk_factory=sdk)
+    with pytest.raises(ValueError, match="8192"):
+        run_search(ClaudePolicy(small, budget.PHASES["teacher"]), guard, env, "x", 2, transcript_dir=tmp_path / "tx")
+    assert guard.rows() == [] and sdk.bodies == []
+    assert all(body["max_tokens"] == 8192 for body in sdk.bodies)
+
+
+def test_a_reply_at_max_tokens_is_a_malformed_answer_and_counts_toward_the_idle_limit(tmp_path):
+    env, sdk, keys, client, guard = setup(tmp_path)
+    env = SyntheticEnv(make_table(5, anonymised=True, n_fields=3), budget=4, search_seed=1, max_wasted=100)
+    sdk.env, sdk.stop_reason = env, "max_tokens"
+    result = run_search(ClaudePolicy(client, budget.PHASES["teacher"]), guard, env, "mt", 2,
+                        transcript_dir=tmp_path / "tx")
+    assert result["status"] == "idle_limit" and result["steps"] == 8 and result["error"] is None
+    assert env.used == 0 and len(sdk.bodies) == 8 and all(b["max_tokens"] == 8192 for b in sdk.bodies)
+    entries = [json.loads(x) for x in (tmp_path / "tx" / "mt.jsonl").read_text().splitlines()[1:]]
+    assert all(e["parse"] == {"accepted": 0, "rejected": [], "error": "max_tokens"} for e in entries)
+    env2 = SyntheticEnv(make_table(6, anonymised=True, n_fields=3), budget=40, search_seed=1, max_wasted=100)
+    sdk.env, sdk.stop_reason = env2, "end_turn"
+    capped = run_search(ClaudePolicy(client, budget.PHASES["teacher"]), guard, env2, "cap", 1, max_steps=3,
+                        transcript_dir=tmp_path / "tx")
+    assert capped["status"] == "step_cap" and capped["steps"] == 3
+
+
+def test_comparator_seeds_take_one_seed_per_policy_block_in_turn():
+    from leaguetst.rl4.claude.teacher import comparator_seeds
+
+    assert comparator_seeds(10) == [0, 20, 40, 60, 80, 1, 21, 41, 61, 81]
+    assert comparator_seeds(5) == [0, 20, 40, 60, 80]
+    assert sorted(comparator_seeds(100)) == list(range(100))
+    with pytest.raises(ValueError):
+        comparator_seeds(101)
+
+
+def test_created_at_is_recorded_from_the_models_api_and_bars_late_models(tmp_path):
+    from datetime import datetime, timezone
+
+    from leaguetst.rl4.claude.client import record_created_at
+
+    created = {SONNET: datetime(2026, 9, 30, tzinfo=timezone.utc), OPUS: datetime(2026, 11, 2, tzinfo=timezone.utc)}
+    calls = []
+
+    def factory(key):
+        def retrieve(model):
+            calls.append(model)
+            return types.SimpleNamespace(created_at=created[model])
+        return types.SimpleNamespace(models=types.SimpleNamespace(retrieve=retrieve))
+
+    key_file = tmp_path / "anthropic.env"
+    key_file.write_text(f"ANTHROPIC_API_KEY={KEY}\n")
+    clients = [ClaudeClient(m, "medium", budget.MAX_TOKENS, key_file=key_file, sdk_factory=factory) for m in created]
+    record = record_created_at(clients, tmp_path / "dates.json", "2026-10-29")
+    assert calls == [SONNET, OPUS]
+    assert record["models"][SONNET]["teacher_allowed"] and not record["models"][OPUS]["teacher_allowed"]
+    assert hashlib.sha256((tmp_path / "dates.json").read_bytes()).hexdigest() == record["sha256"]
+    assert KEY not in (tmp_path / "dates.json").read_text()
