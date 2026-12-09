@@ -1403,6 +1403,147 @@ def test_section(final_dir: Path | None = None, prereg_id: str = "final_v1") -> 
     return lines
 
 
+RQ3X_MARKERS = {"train": ("rq3x_train_verified", "critic_accept_train"),
+                "heldout": ("rq3x_heldout_verified", "critic_accept_heldout")}
+RQ3X_SCOPE = "external datasets, {what}; says nothing about ETTh1's test period"
+
+
+def rq3x_state(verify_dir: Path, stage: str) -> tuple[bool, bool]:
+    """(verified, released) for an RQ3X stage: its verifier marker, and that marker plus the critic's ACCEPT marker."""
+    verifier, critic = RQ3X_MARKERS[stage]
+    folder = verify_dir / "RQ3X"
+    verified = (folder / verifier).exists()
+    return verified, verified and (folder / critic).exists()
+
+
+def _span(values: list, fmt: str = "{}") -> str:
+    values = sorted(values)
+    if not values:
+        return "n/a"
+    return fmt.format(values[0]) if values[0] == values[-1] else f"{fmt.format(values[0])} to {fmt.format(values[-1])}"
+
+
+def _num(value, digits: int = 3, signed: bool = False) -> str:
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return "n/a"
+    return f"{value:+.{digits}f}" if signed else f"{value:.{digits}f}"
+
+
+def rq3x_table(doc: dict) -> list[str]:
+    """The full per-family table of one stage (the only place per-family values appear; A40, May not write)."""
+    lines = ["| group | task | role | PatchTST/42 pairs | d (on - off) | r | 95% interval | rotation | sign-flip p | "
+             "twin share off lower | instance_norm share | later rows | sign agreement | Spearman val to later | "
+             "top-10% overlap | later rank of val-best | split-half Spearman | shift | refusals |",
+             "|" + "---|" * 19]
+    for group, f in sorted(doc["families"].items()):
+        pt, twin, later = f.get("pt42", {}), f.get("twin", {}), f.get("later", {})
+        whole = (later.get("table") or {}).get("whole") if "refused" not in later else None
+        lpt = later.get("pt42", {}) if "refused" not in later else {}
+        lines.append(" | ".join([
+            f"| {group}", f["task"], f["role"], str(pt.get("pairs", "refused")), _num(pt.get("d"), 4, True),
+            _num(pt.get("r"), 3, True),
+            f"[{_num(pt.get('low'), 4, True)}, {_num(pt.get('high'), 4, True)}]" if "low" in pt else "n/a",
+            "yes" if pt.get("rotation") else ("no" if "low" in pt else "n/a"), _num(pt.get("sign_flip_p"), 4),
+            _num(twin.get("share_off_lower")), _num(twin.get("anova_instance_norm_share")),
+            str(later.get("rows", "refused")),
+            ("yes" if lpt.get("agreement") else "no") if "agreement" in lpt else "n/a",
+            _num(whole["spearman"]) if whole else "n/a", _num(whole["top_overlap"]) if whole else "n/a",
+            f"{whole['validation_best']['rank']} of {whole['validation_best']['of']}" if whole else "n/a",
+            _num(f.get("split_half", {}).get("spearman")), _num(f.get("shift")),
+            "; ".join(f.get("refusals", [])) or "none"]) + " |")
+    for group, reason in sorted(doc.get("refused_families", {}).items()):
+        lines.append(f"| {group} | refused | | | | | | | | | | | | | | | | | {reason} |")
+    return lines
+
+
+def rq3x_sentences(doc: dict, label: str, earlier: dict | None = None) -> list[str]:
+    """A40's "May write" sentences, filled from one stage's output only (stage H's across-family statistics cover the
+    training-side families too, whose per-family values are stage T's committed output, ``earlier``)."""
+    across = doc["across"]
+    sec, prim = across["secondary"], across["primary_a"]
+    families = {**((earlier or {}).get("families") or {}), **doc["families"]}
+    counted = {g: f for g, f in families.items() if f.get("counted")}
+    out = []
+    n = sec["n"]
+    if n:
+        test = f"needs {n} of {n}" if 2 / 2 ** n < 0.05 else "cannot reach 0.05"
+        pairs = _span([f["pt42"]["pairs"] for f in counted.values()])
+        out.append(f"In {sec['d_above_0']} of {n} external source families (one task per family by a rule fixed before "
+                   f"any value; validation; PatchTST/42's shape and recipe for the family's horizon, {pairs} seed pairs), "
+                   "PatchTST/42 had lower validation MSE without instance normalisation (RevIN without affine) than with "
+                   f"it; {sec['intervals_above_0']} intervals of on minus off lay above 0 (off lower), "
+                   f"{sec['intervals_below_0']} below 0 and {sec['intervals_include_0']} included 0. Descriptive; at {n} "
+                   f"families a two-sided sign test {test}. ({label}; {RQ3X_SCOPE.format(what='validation')}.)")
+    if prim["n_l"]:
+        rows = _span([counted[g]["later"]["rows"] for g in prim["families"]])
+        lo, hi = prim["clopper_pearson_95"]
+        out.append(f"In {prim['a']} of {prim['n_l']} families, the sign of PatchTST/42's instance-normalisation contrast "
+                   f"on validation was the same on the segment that follows validation ({rows} rows; inference on saved "
+                   f"checkpoints; never used for training, selection or RL); Clopper-Pearson 95% interval [{lo:.2f}, "
+                   f"{hi:.2f}]. A base rate on other datasets, not a statement about ETTh1's test period. ({label}; "
+                   f"{RQ3X_SCOPE.format(what='validation and the segment that follows validation')}.)")
+    twins = [f for f in counted.values() if "share_off_lower" in f.get("twin", {})]
+    if twins:
+        k = sum(f["twin"]["share_off_lower"] > 0.5 for f in twins)
+        out.append(f"In {k} of {len(twins)} external families, the RevIN-off twin had the lower validation MSE in more "
+                   "than half of the 148 twin pairs (validation, one seed, 30-epoch cap, the A10 grid's widths, s296 "
+                   f"sub-grid). ({label}; {RQ3X_SCOPE.format(what='validation')}.)")
+    wholes = [f["later"]["table"]["whole"] for f in counted.values()
+              if "refused" not in f["later"] and "whole" in (f["later"].get("table") or {})]
+    if wholes:
+        rhos = sorted(w["spearman"] for w in wholes)
+        of = _span([w["validation_best"]["of"] for w in wholes])
+        out.append(f"From validation to the later segment, the 296-config tables had Spearman from {rhos[0]:.2f} to "
+                   f"{rhos[-1]:.2f} across families (median {float(np.median(rhos)):.2f}; one seed, 30-epoch cap); the "
+                   f"validation-best config ranked {_span([w['validation_best']['rank'] for w in wholes])} of {of} on "
+                   f"the later segment. ({label}; "
+                   f"{RQ3X_SCOPE.format(what='validation and the segment that follows validation')}.)")
+    traffic = doc["families"].get("caltrans_pems")
+    if traffic and traffic["task"] in ("traffic_long", "traffic_daily_short") and "d" in traffic.get("pt42", {}):
+        pt = traffic["pt42"]
+        word = {"above 0": "lower", "below 0": "higher"}.get(pt["interval"], "not different")
+        out.append(f"On a seven-sensor Traffic task, this project's recipe gave PatchTST/42 {word} validation MSE without "
+                   f"instance normalisation ({pt['d']:+.4f} [{pt['low']:+.4f}, {pt['high']:+.4f}], {pt['pairs']} seeds); "
+                   "the published direction on the public Traffic test split favours instance normalisation (Nie et al., "
+                   "arXiv 2211.14730, Table 11); the protocols differ. "
+                   f"({RQ3X_SCOPE.format(what='validation')}.)")
+    return out
+
+
+def rq3x_section(folder: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A40 (RQ3X), under RQ3 generality after the test section; no reference to A23 or RQ3C outcomes.
+
+    A stage's values print only after its verifier marker, and its registered sentences only after the verifier's
+    and the critic's markers (results/verify/RQ3X/); until then the stage carries "pending verifier re-score".
+    """
+    folder = folder or ROOT / "results" / "rq3x"
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    docs = {stage: load(folder / f"rq3x_{stage}.json") for stage in RQ3X_MARKERS}
+    lines = ["", "## RQ3 generality: RQ3X (A40)", "",
+             "External source families, one task per family by a rule fixed before any value; PatchTST/42's instance-"
+             "normalisation contrast (RevIN without affine, on minus off) on validation and on the segment that follows "
+             "validation (never used for training, selection or RL). Descriptive throughout; "
+             + RQ3X_SCOPE.format(what="validation and the segment that follows validation") + "."]
+    for stage, label in (("train", "training-side families only (interim)"), ("heldout", "all counted families")):
+        doc = docs[stage]
+        if not doc:
+            lines += ["", f"Stage {'T' if stage == 'train' else 'H'}: not run."]
+            continue
+        verified, released = rq3x_state(verify_dir, stage)
+        lines += ["", f"### Stage {'T' if stage == 'train' else 'H'} ({label})", ""]
+        if not verified:
+            lines.append(f"Pending verifier re-score (results/verify/RQ3X/{RQ3X_MARKERS[stage][0]}); no value or sentence "
+                         "is shown.")
+            continue
+        lines += rq3x_table(doc)
+        if not released:
+            lines += ["", f"Sentences withheld until the verifier's re-score (results/verify/RQ3X/{RQ3X_MARKERS[stage][0]}) "
+                          f"and the critic's ACCEPT (results/verify/RQ3X/{RQ3X_MARKERS[stage][1]}) both exist."]
+            continue
+        lines += [""] + rq3x_sentences(doc, label, docs["train"] if stage == "heldout" else None)
+    return lines
+
+
 def main() -> int:
     rows = list(read_rows(ROOT / "results" / "ledger.jsonl"))
     lines = ["# Report draft (generated)", "", "Generated by scripts/report.py from results/ledger.jsonl and the result files the",
@@ -1418,6 +1559,8 @@ def main() -> int:
         e6 = arms_section(rows)
         lines += e6 + (selection_optimism_section() if e6 else []) + rq3c_section(rows)
         lines += test_section()
+        rq3x = rq3x_section()
+        lines += rq3x if any((ROOT / "results" / "rq3x" / f"rq3x_{s}.json").exists() for s in RQ3X_MARKERS) else []
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT} from {len(rows)} ledger rows")
     return 0
