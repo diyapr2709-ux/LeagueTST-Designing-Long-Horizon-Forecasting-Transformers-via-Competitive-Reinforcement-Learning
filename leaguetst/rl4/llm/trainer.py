@@ -68,7 +68,7 @@ import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol, Sequence
+from typing import Any, Mapping, Protocol, Sequence
 
 import numpy as np
 
@@ -137,6 +137,37 @@ def _preset_values(preset: Any) -> dict[str, Any]:
         values.update(league_rivals=league.snapshot_rivals, snapshot_every=league.checkpoint_every,
                       pool_size=league.max_checkpoints)
     return values
+
+
+REGISTERED_REASONING = 96
+REGISTERED_ENCODING = "values"
+LADDER_UPDATES = 100
+"""Step 5 of A42.14's cut ladder: the only update count besides the preset's that a registered run may use."""
+
+
+def run_contract_problems(cfg: Any, policy: Any, lora: Mapping[str, Any], preset: Any) -> list[str]:
+    """What a registered (non-smoke) run may not change (A42.4, A42.6): early stopping, the 96-token reasoning span and
+    192 answer tokens, the values encoding, the preset's temperature and LoRA, and the update count (150, or 100 after
+    ladder step 5)."""
+    t = preset.trainer
+    spec, decode = policy.prompt_spec, policy.generator.spec
+    problems = []
+    if cfg.patience is not None:
+        problems.append("early stopping (patience) is not registered")
+    if spec.reasoning_tokens != REGISTERED_REASONING or decode.reasoning_tokens != REGISTERED_REASONING:
+        problems.append(f"the reasoning span must be {REGISTERED_REASONING} tokens")
+    if decode.max_tokens != t.max_new_tokens:
+        problems.append(f"completions must be capped at {t.max_new_tokens} tokens (answer {decode.answer_tokens})")
+    if spec.encoding != REGISTERED_ENCODING:
+        problems.append(f"the prompt encoding must be {REGISTERED_ENCODING!r}")
+    if decode.temperature != t.temperature:
+        problems.append(f"temperature {decode.temperature} is not the preset's {t.temperature}")
+    want = {"r": t.lora_rank, "lora_alpha": t.lora_alpha, "lora_dropout": t.lora_dropout}
+    if any(lora.get(k) != v for k, v in want.items()):
+        problems.append(f"LoRA {({k: lora.get(k) for k in want})} is not the preset's {want}")
+    if cfg.updates not in (t.updates, LADDER_UPDATES):
+        problems.append(f"updates {cfg.updates} is neither the preset's {t.updates} nor the ladder's {LADDER_UPDATES}")
+    return problems
 
 
 _MAIN = _preset_values(MAIN_V4)
@@ -306,6 +337,9 @@ class GRPOTrainer:
         if self._spec("aggregation", "token_sum") == "token_sum" and policy.generator.spec.max_tokens > self.constant:
             problems.append(f"completions may run to {policy.generator.spec.max_tokens} tokens, above the "
                             f"token_sum_constant {self.constant:g} (the registered completion cap)")
+        if not self.cfg.smoke:
+            preset = getattr(self.core, "preset", None) or MAIN_V4
+            problems += run_contract_problems(self.cfg, policy, self._lora_record(), preset)
         if problems:
             raise ValueError("; ".join(problems))
         check = getattr(self.core, "check_config", None)

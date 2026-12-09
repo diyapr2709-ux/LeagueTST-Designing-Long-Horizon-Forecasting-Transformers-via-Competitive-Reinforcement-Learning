@@ -321,6 +321,29 @@ def test_the_trainer_keeps_exactly_the_groups_the_core_keeps(tmp_path, keep):
         assert advantages == [[1.0 - 2.0 * (i % 2)] * len(r.steps) for i, r in enumerate(runs)]
 
 
+def test_a_registered_run_refuses_every_unregistered_setting():
+    from types import SimpleNamespace
+
+    from leaguetst.rl4.llm.trainer import run_contract_problems
+
+    good_policy = SimpleNamespace(prompt_spec=PromptSpec(), generator=SimpleNamespace(spec=DecodeSpec()))
+    lora = {"r": 32, "lora_alpha": 64, "lora_dropout": 0.0}
+    cfg = TrainConfig()
+    assert run_contract_problems(cfg, good_policy, lora, objective.MAIN_V4) == []
+    assert run_contract_problems(replace(cfg, updates=100), good_policy, lora, objective.MAIN_V4) == []
+    bad = [(replace(cfg, patience=5), good_policy, lora), (replace(cfg, updates=120), good_policy, lora),
+           (cfg, SimpleNamespace(prompt_spec=PromptSpec(reasoning_tokens=64),
+                                 generator=SimpleNamespace(spec=DecodeSpec.capped(296, 64))), lora),
+           (cfg, SimpleNamespace(prompt_spec=PromptSpec(encoding="index"), generator=good_policy.generator), lora),
+           (cfg, SimpleNamespace(prompt_spec=PromptSpec(), generator=SimpleNamespace(
+               spec=DecodeSpec(temperature=0.7))), lora),
+           (cfg, SimpleNamespace(prompt_spec=PromptSpec(), generator=SimpleNamespace(
+               spec=DecodeSpec(answer_tokens=100))), lora),
+           (cfg, good_policy, {**lora, "r": 16})]
+    for c, policy, l in bad:
+        assert run_contract_problems(c, policy, l, objective.MAIN_V4), (c, policy, l)
+
+
 def test_the_trainer_refuses_a_config_that_disagrees_with_the_update_rule(tmp_path):
     with pytest.raises(ValueError, match="peak_lr"):
         build(tmp_path / "a", algo=small_algo(2e-5, None))

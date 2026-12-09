@@ -1,31 +1,18 @@
-"""RQ1's primary family for attempt 4 (critic 2.3), the league family, and the rules for where records live.
+"""Gate G4 of attempt 4 (A42.10 and A42.11 with the critic's E9 and E10), and the rules for where records live.
 
-Primary family: one fixed sequence at alpha 0.0125 (Bonferroni over four attempts) for a trained arm (grpo, and
-separately the league arm), against sft (the same LLM without RL), then random search, TPE warm-started from the
-training tables, TPE, RE and ASHA. Each test is a two-sided paired sign-flip test over search seeds
-(leaguetst.eval.paired); lower values are better. A test is credited only if it rejects with the trained arm
-lower, every earlier test was credited, and three co-conditions hold:
-
-* the same test on the order-preserving anonymised copy rejects at the same level in the same direction;
-* each policy's mean paired difference is on the win side;
-* the hierarchical 95% interval (policies resampled, then search seeds within each) lies below 0.
-
-The first test that is not credited stops the sequence; later tests are reported "not reached" and never credited,
-whatever their p. "RQ1: yes" needs all six credited.
-
-League family (caveat audit C1): league vs no league and league vs uniform rivals, Holm at 0.05; "competitive" is
-allowed only when both reject in the league's favour (A5).
-
-Gate G4 as registered in A42.10 and A42.11 with the critic's texts (E9, E10) is ``primary_family``: two fixed
-sequences, S_L for league_v3 and S_G for grpo_v3, each against sft_v3, random, tpe_warm, tpe, re and asha, each
-starting at 0.00625; a test's credited p-value is p* = max(p_main, p_worst, p_anon) when the trained arm's mean
-paired difference is below 0 in all three, every policy's mean is below 0 and the hierarchical interval lies below
-0 (main analysis), else 1; a test is credited when p* is at most its sequence's current level and every earlier
-test was credited; a sequence whose six tests are all credited passes its level to the other, which resumes at its
-first non-credited test at 0.0125; a sequence stopped at G-ID passes nothing. The worst case is E4b's rule D5. A
-trained arm whose values lack a policy index for a registered seed, or whose blocks are not the registered ones
-(five policies of 20 seeds; three of 20 for shuffled_v3), is refused. Family L: league_v3 against grpo_v3 and
-against uniform_v3, Holm at 0.025 on p*.
+``primary_sequence_from_files`` is G4's entry (the function A42.10 names): from committed inputs only, it runs two
+fixed sequences, S_L for league_v3 and S_G for grpo_v3, each against sft_v3, random, tpe_warm, tpe, re and asha
+(``primary_family``). Each test is a two-sided paired sign-flip test over search seeds (leaguetst.eval.paired);
+lower values are better. Its credited p-value is p* = max(p_main, p_worst, p_anon) when the trained arm's mean
+paired difference is below 0 in all three, every policy's mean is below 0 and the hierarchical 95% interval
+(policies, then seeds) lies below 0 in the main analysis; otherwise 1. Each sequence starts at 0.00625; a test is
+credited when p* is at most its sequence's level and every earlier test was credited; the first non-credit stops
+the sequence and later tests are "not reached". A sequence whose six tests are all credited passes its level to the
+other, which resumes at its first non-credited test at 0.0125; a sequence stopped at G-ID passes nothing. The worst
+case is E4b's rule D5. A trained arm whose values lack a policy index for a registered seed, or whose blocks are not
+the registered ones (five policies of 20 seeds; three for shuffled_v3, and for uniform_v3 after ladder step 1), is
+refused. Family L: league_v3 against grpo_v3 and against uniform_v3, Holm at 0.025 on p*; with uniform_v3 at three
+policies its test is descriptive and "competitive" is never written.
 
 Inputs are read only from committed files listed, with their sha256, in a committed input manifest
 (``load_committed_inputs``). Records of attempt 4 live under results/attempt4/; results/search/ (read by picks.py
@@ -46,7 +33,6 @@ import numpy as np
 from leaguetst.eval.paired import paired_bootstrap, paired_permutation_test
 
 ALPHA = 0.0125
-SEQUENCE = ("sft", "random", "tpe_warm", "tpe", "re", "asha")
 RESULTS_ROOT = Path("results") / "attempt4"
 FORBIDDEN_ROOTS = (Path("results") / "search",)
 
@@ -183,29 +169,6 @@ def compare(test: ArmValues, comparator: ArmValues, alpha: float = ALPHA, resamp
             "policy_interval_excludes_0": bool(high < 0), "negative_pairs": int((d < 0).sum())}
 
 
-def primary_sequence(arms: Mapping[str, ArmValues], test_arm: str, anonymised: Mapping[str, ArmValues] | None,
-                     sequence: Sequence[str] = SEQUENCE, alpha: float = ALPHA, resamples: int = 4000,
-                     permutations: int = 200_000) -> dict[str, Any]:
-    """The fixed sequence with its co-conditions; see the module docstring."""
-    tests, stopped = [], False
-    for comparator in sequence:
-        main = compare(arms[test_arm], arms[comparator], alpha, resamples, permutations)
-        anon = compare(anonymised[test_arm], anonymised[comparator], alpha, resamples, permutations) if anonymised else None
-        co = {"anonymised_copy": bool(anon is not None and anon["rejected"]),
-              "all_policies_win_side": main["all_policies_win_side"],
-              "policy_interval_excludes_0": main["policy_interval_excludes_0"]}
-        if stopped:
-            status, credited = "not reached", False
-        else:
-            credited = main["rejected"] and all(co.values())
-            status = "credited" if credited else ("rejected, co-condition failed" if main["rejected"] else "not rejected")
-            stopped = not credited
-        tests.append({"comparator": comparator, "status": status, "credited": credited, "co_conditions": co,
-                      "main": main, "anonymised": anon})
-    answer = "yes" if all(t["credited"] for t in tests) and len(tests) == len(sequence) else "no"
-    return {"test_arm": test_arm, "alpha": alpha, "sequence": list(sequence), "tests": tests, "rq1": answer}
-
-
 def holm(p_values: Mapping[str, float], alpha: float = 0.05) -> dict[str, dict[str, Any]]:
     order = sorted(p_values, key=lambda k: p_values[k])
     m, running, stop, out = len(order), 0.0, False, {}
@@ -215,19 +178,6 @@ def holm(p_values: Mapping[str, float], alpha: float = 0.05) -> dict[str, dict[s
         stop = stop or not reject
         out[name] = {"p": float(p_values[name]), "p_holm": float(running), "reject": reject}
     return out
-
-
-def league_family(arms: Mapping[str, ArmValues], league: str = "grpo_league", none: str = "grpo",
-                  uniform: str = "grpo_uniform", alpha: float = 0.05, resamples: int = 4000,
-                  permutations: int = 200_000) -> dict[str, Any]:
-    """League vs no league and vs uniform rivals (Holm); "competitive" only if both reject with the league lower."""
-    comps = {"vs_none": compare(arms[league], arms[none], 1.0, resamples, permutations),
-             "vs_uniform": compare(arms[league], arms[uniform], 1.0, resamples, permutations)}
-    adjusted = holm({k: v["p"] for k, v in comps.items()}, alpha)
-    for k in comps:
-        comps[k]["holm"] = adjusted[k]
-        comps[k]["rejected"] = adjusted[k]["reject"] and comps[k]["mean_diff"] < 0
-    return {"tests": comps, "competitive": all(c["rejected"] for c in comps.values()), "alpha": alpha}
 
 
 def arms_from_inputs(inputs: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str, ArmValues], dict[str, ArmValues]]:
@@ -245,16 +195,6 @@ def arms_from_inputs(inputs: Mapping[str, Mapping[str, Any]]) -> tuple[dict[str,
             raise ValueError(f"arm {record['arm']} listed twice for copy {record['copy']}")
         target[record["arm"]] = arm
     return named, anon
-
-
-def primary_sequence_from_files(manifest_path: str | Path, repo: str | Path, test_arm: str,
-                                sequence: Sequence[str] = SEQUENCE, alpha: float = ALPHA, resamples: int = 4000,
-                                permutations: int = 200_000) -> dict[str, Any]:
-    """The primary family from committed inputs only (gate G4's entry point)."""
-    named, anon = arms_from_inputs(load_committed_inputs(manifest_path, repo))
-    result = primary_sequence(named, test_arm, anon or None, sequence, alpha, resamples, permutations)
-    result["inputs"] = json.loads(Path(manifest_path).read_text())["digest"]
-    return result
 
 
 # Attempt 4's registered G4 (A42.10, A42.11; critic E9, E10).
@@ -365,10 +305,13 @@ def sequence_procedure(p_stars: Mapping[str, Sequence[float]], alpha: float = AL
 
 def primary_family(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] | None,
                    deployed: Mapping[str, bool] | None = None, alpha: float = ALPHA, resamples: int = 4000,
-                   permutations: int = 200_000) -> dict[str, Any]:
-    """Gate G4: both sequences with their statuses, family L and the answer (see the module docstring)."""
+                   permutations: int = 200_000, uniform_policies: int = 5) -> dict[str, Any]:
+    """Gate G4: both sequences with their statuses, family L and the answer (see the module docstring).
+    ``uniform_policies`` is 3 when A42-M applied ladder step 1."""
+    if uniform_policies not in (3, 5):
+        raise ValueError("uniform_v3 has 5 policies, or 3 after ladder step 1")
     deployed = dict(deployed or {})
-    for name, n in POLICY_BLOCKS.items():
+    for name, n in {**POLICY_BLOCKS, "uniform_v3": uniform_policies}.items():
         for copy in (arms, anon or {}):
             if name in copy:
                 check_policy_map(name, copy[name], n)
@@ -390,7 +333,7 @@ def primary_family(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] 
             else:
                 e["status"] = "not reached"
             e["credited"] = e["status"] == "credited"
-    family_l = league_family_v4(arms, anon, deployed, resamples, permutations)
+    family_l = league_family_v4(arms, anon, deployed, resamples, permutations, uniform_policies)
     family_l["competitive"] = family_l["competitive"] and bool(entries["S_L"][0].get("credited"))
     full = {s: proc[s]["credited"] == len(SEQUENCE_V4) for s in entries}
     first = {s: next((e["comparator"] for e in entries[s] if not e["credited"]), None) for s in entries}
@@ -407,10 +350,11 @@ def primary_family(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] 
 
 def league_family_v4(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues] | None,
                      deployed: Mapping[str, bool] | None = None, resamples: int = 4000,
-                     permutations: int = 200_000) -> dict[str, Any]:
+                     permutations: int = 200_000, uniform_policies: int = 5) -> dict[str, Any]:
     """Family L: league_v3 against grpo_v3 and against uniform_v3, Holm at 0.025 on p* (league_v3 as the arm under
-    test); a comparison with an undeployed arm enters at p 1. "Competitive" also needs uniform_v3 at five policies
-    (and, in primary_family, test 1 of S_L credited)."""
+    test); a comparison with an undeployed arm enters at p 1. With uniform_v3 at three policies (ladder step 1) the
+    league-against-uniform test is descriptive and "competitive" is never written (in primary_family it also needs
+    test 1 of S_L credited)."""
     deployed = dict(deployed or {})
     tests = {}
     for other in ("grpo_v3", "uniform_v3"):
@@ -419,18 +363,21 @@ def league_family_v4(arms: Mapping[str, ArmValues], anon: Mapping[str, ArmValues
         else:
             tests[other] = {"comparator": other, "p_star": 1.0}
     adjusted = holm({k: v["p_star"] for k, v in tests.items()}, LEAGUE_ALPHA)
-    uniform_policies = len({p for p in arms["uniform_v3"].policy.values()}) if "uniform_v3" in arms else 0
     for k in tests:
         tests[k]["holm"] = adjusted[k]
         tests[k]["rejected"] = adjusted[k]["reject"]
-    competitive = all(t["rejected"] for t in tests.values()) and uniform_policies >= 5
+    descriptive = uniform_policies < 5
+    tests["uniform_v3"]["descriptive"] = descriptive
+    competitive = all(t["rejected"] for t in tests.values()) and not descriptive
     return {"alpha": LEAGUE_ALPHA, "tests": tests, "competitive": competitive, "uniform_policies": uniform_policies}
 
 
-def primary_family_from_files(manifest_path: str | Path, repo: str | Path, deployed: Mapping[str, bool] | None = None,
-                              resamples: int = 4000, permutations: int = 200_000) -> dict[str, Any]:
-    """Gate G4 from committed inputs only."""
+def primary_sequence_from_files(manifest_path: str | Path, repo: str | Path, deployed: Mapping[str, bool] | None = None,
+                                resamples: int = 4000, permutations: int = 200_000,
+                                uniform_policies: int = 5) -> dict[str, Any]:
+    """Gate G4 from committed inputs only (the entry A42.10 names): both sequences with level passing, the worst case,
+    the anonymised copy and family L."""
     named, anon = arms_from_inputs(load_committed_inputs(manifest_path, repo))
-    result = primary_family(named, anon or None, deployed, ALPHA, resamples, permutations)
+    result = primary_family(named, anon or None, deployed, ALPHA, resamples, permutations, uniform_policies)
     result["inputs"] = json.loads(Path(manifest_path).read_text())["digest"]
     return result
