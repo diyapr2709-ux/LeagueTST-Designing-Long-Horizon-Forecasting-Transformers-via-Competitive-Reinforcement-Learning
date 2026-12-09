@@ -247,6 +247,24 @@ def test_row_counts_beyond_144_stop_and_smaller_ones_are_printed():
     assert len(stops) == 1 and "mpi_roof_2021a.csv" in stops[0]
 
 
+def test_whole_file_fallback_when_only_the_readers_count_crosses_144():
+    """Amendment A40, note 1 (J1): recorded count 100 rows off the timestamps, reader's 200 off, 100 apart."""
+    roof = {"mpi_roof_2021a.csv": {"first": "2021-01-02 00:00:00", "last": "2021-01-11 23:50:00", "rows": 1440 + 100}}
+    times = iso.jena_times(jena_manifest(), ["raw/jena_roof_raw/mpi_roof_2021a.csv"], roof, "s" * 64)
+    t = times["raw/jena_roof_raw/mpi_roof_2021a.csv"]
+    assert t["expected_rows"] == 1440 and not t["whole_file"]  # the recorded count alone stays within 144
+    stops, notes = iso.row_count_problems(times, {"raw/jena_roof_raw/mpi_roof_2021a.csv": 1440 + 200})
+    assert stops == [] and len(notes) == 1  # the two counts are 100 apart: no stop
+    assert t["whole_file"] and t["rows"] == 1540 and t["reader_rows"] == 1640 and t["whole_file_rule"] == iso.WHOLE_FILE_RULE
+    assert iso.interval_span(t, 0, 1) == (datetime(2021, 1, 2), datetime(2021, 1, 11, 23, 50))  # the whole span
+    within = iso.jena_times(jena_manifest(), ["raw/jena_roof_raw/mpi_roof_2021a.csv"], roof, "s" * 64)
+    iso.row_count_problems(within, {"raw/jena_roof_raw/mpi_roof_2021a.csv": 1440 + 144})
+    assert not within["raw/jena_roof_raw/mpi_roof_2021a.csv"]["whole_file"]  # 144 off is not more than 144
+    weather = iso.jena_times(jena_manifest(), ["raw/weather_jena/weather.csv"])
+    stops, _ = iso.row_count_problems(weather, {"raw/weather_jena/weather.csv": 52696 + 145})
+    assert stops and "MANIFEST entry" in stops[0]  # the 144-row stop covers weather.csv against its MANIFEST entry
+
+
 def test_isolation_uses_the_jena_pair_across_files():
     m = jena_manifest()
     roof = fields(task="roof", files=("raw/jena_roof_raw/mpi_roof_2021a.csv",), rows_per_file=(1440,), rows=1440,

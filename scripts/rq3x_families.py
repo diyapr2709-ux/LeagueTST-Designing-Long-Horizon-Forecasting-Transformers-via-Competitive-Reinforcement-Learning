@@ -13,7 +13,7 @@ The rule (A40, Families, with the critic's E1 and E2):
    ablation tasks are never read and no block field of theirs is written (code verifier F2). A task whose fields are
    needed but cannot be derived stops the script.
 3. Rows map to source-row coordinates per file as E2 states (isolation.source_intervals).
-4. For the Jena pair (the note on A40 of 8 Dec 2026): a raw/jena_roof_raw file's first and last timestamps and row
+4. For the Jena pair (Amendment A40, note 1): a raw/jena_roof_raw file's first and last timestamps and row
    count come from per_file of logs/jena_roof_raw.inspect.json, read only at the SHA-256 configs/rq3x.json pins;
    weather.csv's from its one-file MANIFEST entry. Rows map to times (10 minutes a row; the whole file when the count
    is off by more than 144 rows); spans are widened by a day. A missing name or field, another digest, or a file

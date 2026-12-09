@@ -240,6 +240,26 @@ def test_main_stops_when_a_log_row_count_is_off_the_reader_by_more_than_144(tmp_
     assert "within 144 rows" in capsys.readouterr().out
 
 
+def test_main_records_both_counts_and_the_fallback_when_only_the_readers_count_crosses_144(tmp_path, reference_dir):
+    """Amendment A40, note 1 (J1), end to end: r1's timestamps imply 250 rows; the log says 350, the reader counts 450."""
+    per_file = {"r1.csv": {"first": "2003-01-01 00:00:00", "last": "2003-01-02 17:30:00", "rows": 350},
+                "r2.csv": {"first": "2003-01-04 03:00:00", "last": "2003-01-07 05:50:00", "rows": 450}}
+    root, _ = jena_world(tmp_path, reference_dir, per_file=per_file)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 0
+    times = json.loads((root / rc.FAMILIES).read_text())["jena_times"]
+    r1, r2 = times["raw/jena_roof_raw/r1.csv"], times["raw/jena_roof_raw/r2.csv"]
+    assert (r1["expected_rows"], r1["rows"], r1["reader_rows"], r1["whole_file"]) == (250, 350, 450, True)
+    assert (r2["rows"], r2["reader_rows"], r2["whole_file"]) == (450, 450, False)
+
+
+def test_main_stops_on_a_timestamp_in_another_form(tmp_path, reference_dir, capsys):
+    per_file = {"r1.csv": {"first": "01.01.2003 00:00:00", "last": "2003-01-04 02:50:00", "rows": 450},
+                "r2.csv": {"first": "2003-01-04 03:00:00", "last": "2003-01-07 05:50:00", "rows": 450}}
+    root, _ = jena_world(tmp_path, reference_dir, per_file=per_file)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 1
+    assert "is not %Y-%m-%d %H:%M:%S" in capsys.readouterr().err and not (root / rc.FAMILIES).exists()
+
+
 def test_ablation_tasks_are_never_read_and_have_no_block_fields(tmp_path, reference_dir, monkeypatch):
     from leaguetst.external import isolation
 

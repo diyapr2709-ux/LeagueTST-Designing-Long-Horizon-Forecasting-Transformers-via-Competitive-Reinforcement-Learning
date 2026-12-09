@@ -19,9 +19,9 @@ given per file in that file's own row numbers.
 Isolation (A40, Later segment, Isolated). (i) Tasks that read a common file share rows when their
 intervals in that file intersect. (ii) For the Jena same-series pair, weather_jena/weather.csv against
 the jena_roof_raw files, each source row maps to its file's first timestamp plus 10 minutes times its row
-offset (the note on A40 of 8 Dec 2026: a jena_roof_raw file's first and last timestamps and row count come
+offset (Amendment A40, note 1: a jena_roof_raw file's first and last timestamps and row count come
 from per_file of logs/jena_roof_raw.inspect.json at the SHA-256 configs/rq3x.json pins; weather.csv's from
-its one-file MANIFEST entry); a file whose row count differs from
+its one-file MANIFEST entry); a file whose recorded row count or the reader's (note 1, J1) differs from
 (last - first) / 10 minutes + 1 by more than 144 rows maps every row to the file's whole [first, last]
 span. A row set's span runs from its earliest to its latest mapped time; two row sets share rows when
 their spans, each widened by one day on both sides, intersect. No timestamp column is read.
@@ -58,7 +58,7 @@ JENA_SIDE_B_FOLDER = "raw/jena_roof_raw/"
 STEP = timedelta(minutes=10)
 ROW_TOLERANCE = 144
 WIDEN = timedelta(days=1)
-TIME_FORMAT = "%Y-%m-%d %H:%M:%S"  # the note on A40 (8 Dec 2026): timestamps are read as YYYY-MM-DD HH:MM:SS
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"  # Amendment A40, note 1: timestamps are read as YYYY-MM-DD HH:MM:SS
 DATASET_TIME_KEYS = ("first_timestamp_kept", "last_timestamp_kept", "rows")
 LOG_TIME_KEYS = ("first", "last", "rows")
 
@@ -339,13 +339,24 @@ def reader_rows(fields: Iterable[BlockFields]) -> dict[str, int]:
     return out
 
 
+WHOLE_FILE_RULE = "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+
+
 def row_count_problems(times: dict[str, dict[str, Any]], counted: dict[str, int]) -> tuple[list[str], list[str]]:
     """(stops, notes): a Jena file whose recorded row count differs from the reader's by more than 144 rows stops the
-    families script; a smaller difference is only printed."""
+    families script; a smaller difference is only printed.
+
+    It also sets each file's whole-file fallback from both counts (Amendment A40, note 1, J1): the file takes its whole
+    [first, last] span when either the recorded count or the reader's differs from (last - first) / 10 minutes + 1 by
+    more than 144 rows. Both counts and the flag are kept in the times families.json records.
+    """
     stops, notes = [], []
     for rel, t in sorted(times.items()):
-        diff = abs(int(t["rows"]) - int(counted[rel]))
-        t["reader_rows"] = int(counted[rel])
+        reader = int(counted[rel])
+        diff = abs(int(t["rows"]) - reader)
+        t["reader_rows"] = reader
+        t["whole_file"] = max(abs(int(t["rows"]) - t["expected_rows"]), abs(reader - t["expected_rows"])) > ROW_TOLERANCE
+        t["whole_file_rule"] = WHOLE_FILE_RULE
         if diff > ROW_TOLERANCE:
             stops.append(f"{rel}: {t['source']} gives {t['rows']} rows, the reader counts {counted[rel]}")
         elif diff:

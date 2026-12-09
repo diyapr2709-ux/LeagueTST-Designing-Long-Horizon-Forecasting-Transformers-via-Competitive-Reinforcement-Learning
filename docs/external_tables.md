@@ -49,7 +49,7 @@ Readings the RQ3X code verifier accepted (results/verify/RQ3X/code_verify.md, se
 * Owner decisions (stage T without final_v2; RQ3X_S296) are one full line (60 characters or more) quoted from a dated
   `## Owner decision...` block of committed docs/PLAN.md, naming final_v2, or RQ3X_S296 and the task.
 * Jena roof files: per-file first and last timestamps and row counts come from per_file of
-  `logs/jena_roof_raw.inspect.json` at the SHA-256 configs/rq3x.json pins (the note on A40 of 8 Dec 2026); weather.csv's
+  `logs/jena_roof_raw.inspect.json` at the SHA-256 configs/rq3x.json pins (Amendment A40, note 1); weather.csv's
   from its one-file MANIFEST entry. families.json records them with the reader's row count; make-task's R8 check reads
   those recorded times and fails closed.
 * ETTh2 and ETTm2: never read by RQ3X code; a task that reads no file a candidate reads and no Jena-pair file shares no
