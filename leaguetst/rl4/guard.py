@@ -744,3 +744,50 @@ class HeldOutGuard:
         if self.series_check is None:
             raise HeldOutTableError("no raw-series checker configured")
         return self.series_check(name, values, step_minutes)
+
+
+# The training side (L1): no fingerprint in a training process.
+
+class BundleGuard:
+    """The guard a training process runs: the name, provenance and metric rules of HeldOutGuard, and, instead of the
+    value rules, the Mac's record of the full guard's pass. A generator table (Tier B surrogate or a table derived from
+    one) passes on its provenance alone; any other table passes only if its content digest is listed in the training
+    bundle's manifest, which write_bundle_manifest writes on the Mac after HeldOutGuard.check. It never opens
+    heldout_fingerprints.json, which the training checkout does not hold."""
+
+    def __init__(self, allowlist: ProvenanceAllowlist, passed: Iterable[str] = (), allow_datasets: Iterable[str] = (),
+                 allow_test_metric: bool = False, allow_unstated_metric: bool = False):
+        self.allowlist, self.passed = allowlist, frozenset(passed)
+        self.allow = {canonical(d) for d in allow_datasets}
+        self.allow_test_metric, self.allow_unstated_metric = allow_test_metric, allow_unstated_metric
+
+    @classmethod
+    def from_manifest(cls, path: str | Path, allowlist: ProvenanceAllowlist, **kwargs) -> "BundleGuard":
+        body = json.loads(Path(path).read_text())
+        return cls(allowlist, (t["content_digest"] for t in body["tables"]), **kwargs)
+
+    name_reason = HeldOutGuard.name_reason
+
+    def reason(self, table: Table) -> str | None:
+        found = (self.name_reason(table) or self.allowlist.reason(table)
+                 or metric_reason(table, self.allow_test_metric, self.allow_unstated_metric))
+        if found:
+            return found
+        if table.provenance.root_builder == "generator.surrogate":
+            return None
+        if table.content_digest() not in self.passed:
+            return "its content is not in the training bundle's guard record"
+        return None
+
+    check = HeldOutGuard.check
+
+
+def write_bundle_manifest(tables: Sequence[Table], guard: HeldOutGuard, path: str | Path) -> dict[str, Any]:
+    """On the Mac, when the training bundle is built: the full guard (fingerprints included) on every pool table, and
+    each table's guard pass recorded by content digest for BundleGuard; returns the record."""
+    guard.check(tables)
+    body = {"fingerprints_sha256": FINGERPRINT_SHA256, "salt": SALT,
+            "tables": [{"table_id": t.table_id, "content_digest": t.content_digest(), "guard": "passed"}
+                       for t in tables]}
+    Path(path).write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
+    return body

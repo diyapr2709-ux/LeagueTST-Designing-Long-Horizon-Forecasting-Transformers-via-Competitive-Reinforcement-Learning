@@ -214,7 +214,7 @@ class Core:
     """trainer.RLCore over guarded tables, with the registered rewards (``preset``) and an optional league."""
 
     def __init__(self, sampler: Callable[[int, int, np.random.Generator], Sequence[Table]], validation: Sequence[Table],
-                 guard: HeldOutGuard, preset: Preset, anonymise_share: float = 0.5,
+                 guard: Any, preset: Preset, anonymise_share: float = 0.5,
                  orders: Sequence[str] = ("keep", "reverse", "shuffle"),
                  first: Mapping[str, Mapping[str, Any]] | None = None, window: int = 64, seed: int = 0):
         self.sampler, self.guard, self.preset = sampler, guard, preset
@@ -454,20 +454,21 @@ class Core:
 
 def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int = 0,
               space: str | Mapping[str, Sequence[Any]] = "patchtst", anonymise_share: float = 0.5,
-              manifest: str | None = None, prior: Mapping[str, Any] | None = None) -> Core:
+              manifest: str | None = None, prior: Mapping[str, Any] | None = None, bundle: str | None = None) -> Core:
     """The core the launch scripts build (scripts/rl4_launch: --core leaguetst.rl4.core:make_core): Tier B
     surrogates over the PatchTST feasible space (or the given field domains), ``validation`` meta-validation
-    surrogates at fixed seeds, and the guard with the committed fingerprints (registered sources from the external
-    MANIFEST when given). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool
+    surrogates at fixed seeds, and the training-side guard (guard.BundleGuard: names, provenance and metric, and the
+    training bundle's record of the Mac's full guard pass for any non-generator table; registered sources from the
+    external MANIFEST when given). A training process never opens the held-out fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool
     tables join through TableSampler(pool=...) once they are built."""
-    from leaguetst.rl4.guard import ProvenanceAllowlist
+    from leaguetst.rl4.guard import BundleGuard, ProvenanceAllowlist
 
     if isinstance(preset, str):
         preset = getattr(objective, preset)
     grid = patchtst_space() if space == "patchtst" else Space.product(dict(space))
     surrogate_prior = SurrogatePrior(**{k: tuple(v) if isinstance(v, list) else v for k, v in dict(prior or {}).items()})
     allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
-    guard = HeldOutGuard.default(allowlist)
+    guard = BundleGuard.from_manifest(bundle, allowlist) if bundle else BundleGuard(allowlist)
     if not 0 <= validation <= 1000:
         raise ValueError("at most 1000 meta-validation tables per core seed")
     held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)

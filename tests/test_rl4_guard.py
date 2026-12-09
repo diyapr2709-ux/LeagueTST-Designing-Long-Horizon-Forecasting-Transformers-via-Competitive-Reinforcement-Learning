@@ -291,3 +291,41 @@ def test_series_check_loads_trainval_and_guard_hook(trainval_dir, series):
     assert not guard.check_series("x", series[0]["OT"], 60).passed
     with pytest.raises(G.HeldOutTableError):
         fixture_guard().check_series("weather", np.arange(10.0), 60)
+
+
+
+def test_a_training_process_never_opens_the_fingerprints(tmp_path):
+    """The training import graph and make_core, run in a fresh interpreter under an audit hook that records every open
+    of heldout_fingerprints.json: none."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    code = (
+        "import sys\n"
+        "hits = []\n"
+        "sys.addaudithook(lambda e, a: hits.append(a) if e == 'open' and 'heldout_fingerprints' in str(a[0]) else None)\n"
+        "import numpy as np\n"
+        "from leaguetst.rl4.core import make_core\n"
+        "import leaguetst.rl4.llm.trainer, leaguetst.rl4.llm.stack, leaguetst.rl4.objective\n"
+        "core = make_core('MAIN_V4_LEAGUE', validation=1, space={'a': [0, 1, 2], 'b': [0, 1]})\n"
+        "core.training_tables(4, 0, np.random.default_rng(0))\n"
+        "print('HITS', len(hits))\n")
+    out = subprocess.run([sys.executable, "-c", code], cwd=repo, capture_output=True, text=True, timeout=300)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert "HITS 0" in out.stdout
+
+
+def test_bundle_guard_accepts_generators_and_recorded_tables_only(tmp_path):
+    full = fixture_guard()
+    pool = [surrogate(41), relabel(surrogate(42), 3)]
+    record = G.write_bundle_manifest(pool, full, tmp_path / "bundle.json")
+    assert {t["guard"] for t in record["tables"]} == {"passed"}
+    guard = G.BundleGuard.from_manifest(tmp_path / "bundle.json", fixture_allowlist())
+    guard.check(pool + [surrogate(43)])
+    stranger = fresh_copy(surrogate(44), table_id="hpob_1_2")
+    with pytest.raises(G.HeldOutTableError, match="bundle"):
+        guard.check([stranger])
+    with pytest.raises(G.HeldOutTableError):
+        guard.check([fresh_copy(surrogate(45), table_id="ETTh1_T336")])
