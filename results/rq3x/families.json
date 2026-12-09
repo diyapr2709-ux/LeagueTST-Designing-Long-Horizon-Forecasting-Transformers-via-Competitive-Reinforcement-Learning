@@ -1,0 +1,3088 @@
+{
+  "created_at": "2026-12-09T15:35:23+00:00",
+  "git_hash": "d24056967191300e251ee59fff1c56e5f9021a57",
+  "groups": {
+    "australian_demand": {
+      "block": {
+        "aggregate_rows": 336,
+        "files": [
+          "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf"
+        ],
+        "fill": "none",
+        "horizon": 24,
+        "input_len": 104,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 686,
+        "rows_per_file": [
+          230736
+        ],
+        "shape": "short",
+        "task": "australian_demand_weekly_short",
+        "train_end": 480,
+        "val_end": 549
+      },
+      "candidates": [
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": true,
+              "task": "australian_demand_weekly_short",
+              "used": [
+                {
+                  "end": 184464,
+                  "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": false,
+          "later_rows": [
+            {
+              "end": 60982,
+              "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+              "start": 55202
+            }
+          ],
+          "shape": "long",
+          "shared": [
+            {
+              "common_file_rows": [
+                {
+                  "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+                  "x": [
+                    55202,
+                    60982
+                  ],
+                  "y": [
+                    0,
+                    184464
+                  ]
+                }
+              ],
+              "jena_time_spans": [],
+              "task": "australian_demand_weekly_short"
+            }
+          ],
+          "task": "australian_demand_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": false,
+              "task": "australian_demand_long",
+              "used": [
+                {
+                  "end": 55202,
+                  "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+                  "start": 32076
+                }
+              ]
+            }
+          ],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 230496,
+              "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+              "start": 184464
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "australian_demand_weekly_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "australian_demand_weekly_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "australian_demand_weekly_short"
+          ]
+        },
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "order": [
+            "australian_demand_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "australian_demand_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          549,
+          686
+        ],
+        "jena_span": null,
+        "rows": 137,
+        "source_rows": [
+          {
+            "end": 230496,
+            "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+            "start": 184464
+          }
+        ],
+        "windows": 114
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "train",
+      "task": "australian_demand_weekly_short",
+      "task_specs": {
+        "australian_demand_long": {
+          "entry": {
+            "aggregate_rows": 2,
+            "block_seed": 211,
+            "channel_seed": 111,
+            "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+            "format": "tsf",
+            "name": "australian_demand_long",
+            "note": "half-hourly rows averaged in pairs (hourly steps); five states, so five channels",
+            "shape": "long"
+          },
+          "sha256": "ffb954df7356cb6d83c91e33b1f9f5a832a843dd227e4f92be42367436aa1557"
+        },
+        "australian_demand_weekly_short": {
+          "entry": {
+            "aggregate_rows": 336,
+            "block_seed": 208,
+            "channel_seed": 108,
+            "file": "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf",
+            "format": "tsf",
+            "name": "australian_demand_weekly_short",
+            "note": "half-hourly rows averaged in groups of 336 (weekly steps)",
+            "shape": "short"
+          },
+          "sha256": "fb538169cd8e8fed4d16c4ca615a0425324eeac1c6362b7d169c2c8588b8d1c1"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "australian_demand_weekly_short"
+        }
+      ]
+    },
+    "beijing_air": {
+      "block": {
+        "aggregate_rows": 1,
+        "files": [
+          "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv"
+        ],
+        "fill": "ffill",
+        "horizon": 336,
+        "input_len": 336,
+        "leading_rows_dropped": 0,
+        "offset": 112,
+        "rows": 14453,
+        "rows_per_file": [
+          35064
+        ],
+        "shape": "long",
+        "task": "beijing_aotizhongxin_long",
+        "train_end": 8671,
+        "val_end": 11563
+      },
+      "candidates": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 14565,
+              "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv",
+              "start": 11675
+            }
+          ],
+          "shape": "long",
+          "shared": [],
+          "task": "beijing_aotizhongxin_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 35064,
+              "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Changping_20130301-20170228.csv",
+              "start": 28056
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "beijing_changping_daily_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "order": [
+            "beijing_aotizhongxin_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "beijing_aotizhongxin_long"
+          ]
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "beijing_changping_daily_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "beijing_changping_daily_short"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          11563,
+          14453
+        ],
+        "jena_span": null,
+        "rows": 2890,
+        "source_rows": [
+          {
+            "end": 14565,
+            "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv",
+            "start": 11675
+          }
+        ],
+        "windows": 2555
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "heldout",
+      "task": "beijing_aotizhongxin_long",
+      "task_specs": {
+        "beijing_aotizhongxin_long": {
+          "entry": {
+            "block_seed": 212,
+            "channel_seed": 112,
+            "drop_columns": [
+              "No",
+              "year",
+              "month",
+              "day",
+              "hour",
+              "wd",
+              "station"
+            ],
+            "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv",
+            "fill": "ffill",
+            "name": "beijing_aotizhongxin_long",
+            "note": "one station; calendar, wind-direction and station columns dropped; NA cells filled forward",
+            "shape": "long"
+          },
+          "sha256": "def123eebb5c56137db14d1773b4893b8fdf602b57d9e8b0101224632077987e"
+        },
+        "beijing_changping_daily_short": {
+          "entry": {
+            "aggregate_rows": 24,
+            "block_seed": 218,
+            "channel_seed": 118,
+            "drop_columns": [
+              "No",
+              "year",
+              "month",
+              "day",
+              "hour",
+              "wd",
+              "station"
+            ],
+            "file": "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Changping_20130301-20170228.csv",
+            "fill": "ffill",
+            "name": "beijing_changping_daily_short",
+            "note": "one station; hourly rows averaged in groups of 24 (daily steps)",
+            "shape": "short"
+          },
+          "sha256": "1dd076efd835e78f3e59440ef47ee2dbac45c417211c9f4e83e4185348ef49e8"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "beijing_aotizhongxin_long"
+        }
+      ]
+    },
+    "caltrans_pems": {
+      "block": {
+        "aggregate_rows": 1,
+        "files": [
+          "raw/PEMS08/PEMS08_series.parquet"
+        ],
+        "fill": "none",
+        "horizon": 336,
+        "input_len": 336,
+        "leading_rows_dropped": 0,
+        "offset": 2950,
+        "rows": 14453,
+        "rows_per_file": [
+          17856
+        ],
+        "shape": "long",
+        "task": "pems08_long",
+        "train_end": 8671,
+        "val_end": 11563
+      },
+      "candidates": [
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": true,
+              "task": "traffic_daily_short",
+              "used": [
+                {
+                  "end": 14040,
+                  "file": "raw/traffic_862/traffic.csv",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": false,
+          "later_rows": [
+            {
+              "end": 15435,
+              "file": "raw/traffic_862/traffic.csv",
+              "start": 12545
+            }
+          ],
+          "shape": "long",
+          "shared": [
+            {
+              "common_file_rows": [
+                {
+                  "file": "raw/traffic_862/traffic.csv",
+                  "x": [
+                    12545,
+                    15435
+                  ],
+                  "y": [
+                    0,
+                    14040
+                  ]
+                }
+              ],
+              "jena_time_spans": [],
+              "task": "traffic_daily_short"
+            }
+          ],
+          "task": "traffic_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": false,
+              "task": "traffic_long",
+              "used": [
+                {
+                  "end": 12545,
+                  "file": "raw/traffic_862/traffic.csv",
+                  "start": 982
+                }
+              ]
+            }
+          ],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 17544,
+              "file": "raw/traffic_862/traffic.csv",
+              "start": 14040
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "traffic_daily_short"
+        },
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 14475,
+              "file": "raw/PEMS03/PEMS03_series.parquet",
+              "start": 11585
+            }
+          ],
+          "shape": "long",
+          "shared": [],
+          "task": "pems03_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 17403,
+              "file": "raw/PEMS08/PEMS08_series.parquet",
+              "start": 14513
+            }
+          ],
+          "shape": "long",
+          "shared": [],
+          "task": "pems08_long"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "order": [
+            "pems08_long",
+            "pems03_long"
+          ],
+          "permutation": [
+            1,
+            0
+          ],
+          "sorted": [
+            "pems03_long",
+            "pems08_long"
+          ]
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "traffic_daily_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "traffic_daily_short"
+          ]
+        },
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "order": [
+            "traffic_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "traffic_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          11563,
+          14453
+        ],
+        "jena_span": null,
+        "rows": 2890,
+        "source_rows": [
+          {
+            "end": 17403,
+            "file": "raw/PEMS08/PEMS08_series.parquet",
+            "start": 14513
+          }
+        ],
+        "windows": 2555
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "train",
+      "task": "pems08_long",
+      "task_specs": {
+        "pems03_long": {
+          "entry": {
+            "block_seed": 214,
+            "channel_seed": 114,
+            "drop_columns": [
+              "timestep"
+            ],
+            "file": "raw/PEMS03/PEMS03_series.parquet",
+            "format": "parquet",
+            "name": "pems03_long",
+            "note": "5-minute flow per sensor; make-task needs pyarrow",
+            "shape": "long"
+          },
+          "sha256": "f1ac9dff81b5292c473911d0b3b2e3c3432c8f9678265b4b4dc8d0c61f204c2c"
+        },
+        "pems08_long": {
+          "entry": {
+            "block_seed": 215,
+            "channel_seed": 115,
+            "drop_columns": [
+              "timestep",
+              "occupancy",
+              "speed"
+            ],
+            "file": "raw/PEMS08/PEMS08_series.parquet",
+            "format": "parquet",
+            "name": "pems08_long",
+            "note": "5-minute flow per sensor (occupancy and speed dropped); make-task needs pyarrow",
+            "shape": "long"
+          },
+          "sha256": "adbf0c49b1d401160e6d9a65cdbc59705f9bd6153fd3f9f6da7c6a576e370096"
+        },
+        "traffic_daily_short": {
+          "entry": {
+            "aggregate_rows": 24,
+            "block_seed": 207,
+            "channel_seed": 107,
+            "file": "raw/traffic_862/traffic.csv",
+            "name": "traffic_daily_short",
+            "note": "hourly rows averaged in groups of 24 (daily steps)",
+            "shape": "short"
+          },
+          "sha256": "9149fd11d5dd0e310b5104fa06154d313897a0f2679113ca3a94c4509fb2b64c"
+        },
+        "traffic_long": {
+          "entry": {
+            "block_seed": 203,
+            "channel_seed": 103,
+            "file": "raw/traffic_862/traffic.csv",
+            "name": "traffic_long",
+            "shape": "long"
+          },
+          "sha256": "3f0111515b3a4772b4eea82f07c477fa3f8c20362cbbc6a4dd392b7ec694b5cc"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "pems08_long"
+        }
+      ]
+    },
+    "electricity_uci": {
+      "block": {
+        "aggregate_rows": 24,
+        "files": [
+          "raw/electricity_321/electricity.csv"
+        ],
+        "fill": "none",
+        "horizon": 24,
+        "input_len": 104,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 1096,
+        "rows_per_file": [
+          26304
+        ],
+        "shape": "short",
+        "task": "electricity_daily_short",
+        "train_end": 767,
+        "val_end": 877
+      },
+      "candidates": [
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": true,
+              "task": "electricity_daily_short",
+              "used": [
+                {
+                  "end": 21048,
+                  "file": "raw/electricity_321/electricity.csv",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": false,
+          "later_rows": [
+            {
+              "end": 16658,
+              "file": "raw/electricity_321/electricity.csv",
+              "start": 13768
+            }
+          ],
+          "shape": "long",
+          "shared": [
+            {
+              "common_file_rows": [
+                {
+                  "file": "raw/electricity_321/electricity.csv",
+                  "x": [
+                    13768,
+                    16658
+                  ],
+                  "y": [
+                    0,
+                    21048
+                  ]
+                }
+              ],
+              "jena_time_spans": [],
+              "task": "electricity_daily_short"
+            }
+          ],
+          "task": "electricity_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": false,
+              "task": "electricity_long",
+              "used": [
+                {
+                  "end": 13768,
+                  "file": "raw/electricity_321/electricity.csv",
+                  "start": 2205
+                }
+              ]
+            }
+          ],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 26304,
+              "file": "raw/electricity_321/electricity.csv",
+              "start": 21048
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "electricity_daily_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "electricity_daily_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "electricity_daily_short"
+          ]
+        },
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "order": [
+            "electricity_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "electricity_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          877,
+          1096
+        ],
+        "jena_span": null,
+        "rows": 219,
+        "source_rows": [
+          {
+            "end": 26304,
+            "file": "raw/electricity_321/electricity.csv",
+            "start": 21048
+          }
+        ],
+        "windows": 196
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "train",
+      "task": "electricity_daily_short",
+      "task_specs": {
+        "electricity_daily_short": {
+          "entry": {
+            "aggregate_rows": 24,
+            "block_seed": 206,
+            "channel_seed": 106,
+            "file": "raw/electricity_321/electricity.csv",
+            "name": "electricity_daily_short",
+            "note": "hourly rows averaged in groups of 24 (daily steps)",
+            "shape": "short"
+          },
+          "sha256": "3e1a76b6a83431ca2b688da2c7b8b7555a82234f7c41d5ba67de56896782098e"
+        },
+        "electricity_long": {
+          "entry": {
+            "block_seed": 202,
+            "channel_seed": 102,
+            "file": "raw/electricity_321/electricity.csv",
+            "name": "electricity_long",
+            "shape": "long"
+          },
+          "sha256": "1bcf7e67dffb4eb153ffaf9f2c532580a968309bff51a26e197463ec4b257ede"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "electricity_daily_short"
+        }
+      ]
+    },
+    "exchange_fx": {
+      "block": {
+        "aggregate_rows": 1,
+        "files": [
+          "raw/exchange_rate/exchange_rate.csv"
+        ],
+        "fill": "none",
+        "horizon": 24,
+        "input_len": 104,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 7588,
+        "rows_per_file": [
+          7588
+        ],
+        "shape": "short",
+        "task": "exchange_daily_short",
+        "train_end": 5311,
+        "val_end": 6071
+      },
+      "candidates": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 7588,
+              "file": "raw/exchange_rate/exchange_rate.csv",
+              "start": 6071
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "exchange_daily_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "exchange_daily_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "exchange_daily_short"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          6071,
+          7588
+        ],
+        "jena_span": null,
+        "rows": 1517,
+        "source_rows": [
+          {
+            "end": 7588,
+            "file": "raw/exchange_rate/exchange_rate.csv",
+            "start": 6071
+          }
+        ],
+        "windows": 1494
+      },
+      "refusals": [],
+      "role": "control",
+      "side": "train",
+      "task": "exchange_daily_short",
+      "task_specs": {
+        "exchange_daily_short": {
+          "entry": {
+            "block_seed": 216,
+            "channel_seed": 116,
+            "file": "raw/exchange_rate/exchange_rate.csv",
+            "name": "exchange_daily_short",
+            "note": "licence unclear: private research use only (decision 3)",
+            "shape": "short"
+          },
+          "sha256": "d42a84b460d789161740505a7823201fc81b585905b259c2d9420ddc2202c403"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "exchange_daily_short"
+        }
+      ]
+    },
+    "jena_station": {
+      "block": {
+        "aggregate_rows": 1008,
+        "files": [
+          "raw/jena_roof_raw/mpi_roof_2003b.csv",
+          "raw/jena_roof_raw/mpi_roof_2004a.csv",
+          "raw/jena_roof_raw/mpi_roof_2004b.csv",
+          "raw/jena_roof_raw/mpi_roof_2005a.csv",
+          "raw/jena_roof_raw/mpi_roof_2005b.csv",
+          "raw/jena_roof_raw/mpi_roof_2006a.csv",
+          "raw/jena_roof_raw/mpi_roof_2006b.csv",
+          "raw/jena_roof_raw/mpi_roof_2007a.csv",
+          "raw/jena_roof_raw/mpi_roof_2007b.csv",
+          "raw/jena_roof_raw/mpi_roof_2008a.csv",
+          "raw/jena_roof_raw/mpi_roof_2008b.csv",
+          "raw/jena_roof_raw/mpi_roof_2009a.csv",
+          "raw/jena_roof_raw/mpi_roof_2009b.csv",
+          "raw/jena_roof_raw/mpi_roof_2010a.csv",
+          "raw/jena_roof_raw/mpi_roof_2010b.csv",
+          "raw/jena_roof_raw/mpi_roof_2011a.csv",
+          "raw/jena_roof_raw/mpi_roof_2011b.csv",
+          "raw/jena_roof_raw/mpi_roof_2012a.csv",
+          "raw/jena_roof_raw/mpi_roof_2012b.csv",
+          "raw/jena_roof_raw/mpi_roof_2013a.csv",
+          "raw/jena_roof_raw/mpi_roof_2013b.csv",
+          "raw/jena_roof_raw/mpi_roof_2014a.csv",
+          "raw/jena_roof_raw/mpi_roof_2014b.csv",
+          "raw/jena_roof_raw/mpi_roof_2015a.csv",
+          "raw/jena_roof_raw/mpi_roof_2015b.csv",
+          "raw/jena_roof_raw/mpi_roof_2016a.csv",
+          "raw/jena_roof_raw/mpi_roof_2016b.csv",
+          "raw/jena_roof_raw/mpi_roof_2017a.csv",
+          "raw/jena_roof_raw/mpi_roof_2017b.csv",
+          "raw/jena_roof_raw/mpi_roof_2018a.csv",
+          "raw/jena_roof_raw/mpi_roof_2018b.csv",
+          "raw/jena_roof_raw/mpi_roof_2019a.csv",
+          "raw/jena_roof_raw/mpi_roof_2019b.csv",
+          "raw/jena_roof_raw/mpi_roof_2020a.csv",
+          "raw/jena_roof_raw/mpi_roof_2020b.csv",
+          "raw/jena_roof_raw/mpi_roof_2021a.csv",
+          "raw/jena_roof_raw/mpi_roof_2021b.csv",
+          "raw/jena_roof_raw/mpi_roof_2022a.csv",
+          "raw/jena_roof_raw/mpi_roof_2022b.csv",
+          "raw/jena_roof_raw/mpi_roof_2023a.csv",
+          "raw/jena_roof_raw/mpi_roof_2023b.csv",
+          "raw/jena_roof_raw/mpi_roof_2024.csv",
+          "raw/jena_roof_raw/mpi_roof_2025.csv"
+        ],
+        "fill": "ffill",
+        "horizon": 24,
+        "input_len": 104,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 1153,
+        "rows_per_file": [
+          5377,
+          26208,
+          26497,
+          26065,
+          26496,
+          26064,
+          26496,
+          26064,
+          26496,
+          26208,
+          26496,
+          26064,
+          26494,
+          26208,
+          26496,
+          26064,
+          26496,
+          26208,
+          26496,
+          26063,
+          26496,
+          26247,
+          26400,
+          26064,
+          26496,
+          26208,
+          26051,
+          26064,
+          26496,
+          26064,
+          26453,
+          26064,
+          26496,
+          26200,
+          26496,
+          26064,
+          26496,
+          26070,
+          26415,
+          26061,
+          26639,
+          52704,
+          52560
+        ],
+        "shape": "short",
+        "task": "jena_roof_weekly_short",
+        "train_end": 807,
+        "val_end": 923
+      },
+      "candidates": [
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "compared": [
+            {
+              "common_file": false,
+              "jena_pair": true,
+              "shares_rows": false,
+              "task": "jena_roof_2010_long",
+              "used": [
+                {
+                  "end": 21865,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+                  "start": 0
+                }
+              ]
+            },
+            {
+              "common_file": false,
+              "jena_pair": true,
+              "shares_rows": true,
+              "task": "jena_roof_weekly_short",
+              "used": [
+                {
+                  "end": 5377,
+                  "file": "raw/jena_roof_raw/mpi_roof_2003b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2004a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26497,
+                  "file": "raw/jena_roof_raw/mpi_roof_2004b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26065,
+                  "file": "raw/jena_roof_raw/mpi_roof_2005a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2005b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2006a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2006b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2007a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2007b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2008a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2008b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2009a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26494,
+                  "file": "raw/jena_roof_raw/mpi_roof_2009b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2011a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2011b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2012a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2012b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26063,
+                  "file": "raw/jena_roof_raw/mpi_roof_2013a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2013b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26247,
+                  "file": "raw/jena_roof_raw/mpi_roof_2014a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26400,
+                  "file": "raw/jena_roof_raw/mpi_roof_2014b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2015a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2015b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2016a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26051,
+                  "file": "raw/jena_roof_raw/mpi_roof_2016b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2017a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2017b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2018a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26453,
+                  "file": "raw/jena_roof_raw/mpi_roof_2018b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2019a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2019b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26200,
+                  "file": "raw/jena_roof_raw/mpi_roof_2020a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2020b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2021a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 4969,
+                  "file": "raw/jena_roof_raw/mpi_roof_2021b.csv",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": false,
+          "later_rows": [
+            {
+              "end": 52692,
+              "file": "raw/weather_jena/weather.csv",
+              "start": 42156
+            }
+          ],
+          "shape": "long",
+          "shared": [
+            {
+              "common_file_rows": [],
+              "jena_time_spans": [
+                {
+                  "widened_days": 1,
+                  "x_side": "a",
+                  "x_span": [
+                    "2020-10-19 18:10:00",
+                    "2020-12-31 22:00:00"
+                  ],
+                  "y_span": [
+                    "2003-11-24 16:00:00",
+                    "2021-08-04 12:10:00"
+                  ]
+                }
+              ],
+              "task": "jena_roof_weekly_short"
+            }
+          ],
+          "task": "jena_weather_long"
+        },
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": true,
+              "task": "jena_roof_weekly_short",
+              "used": [
+                {
+                  "end": 5377,
+                  "file": "raw/jena_roof_raw/mpi_roof_2003b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2004a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26497,
+                  "file": "raw/jena_roof_raw/mpi_roof_2004b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26065,
+                  "file": "raw/jena_roof_raw/mpi_roof_2005a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2005b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2006a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2006b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2007a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2007b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2008a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2008b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2009a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26494,
+                  "file": "raw/jena_roof_raw/mpi_roof_2009b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2011a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2011b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2012a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2012b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26063,
+                  "file": "raw/jena_roof_raw/mpi_roof_2013a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2013b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26247,
+                  "file": "raw/jena_roof_raw/mpi_roof_2014a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26400,
+                  "file": "raw/jena_roof_raw/mpi_roof_2014b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2015a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2015b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26208,
+                  "file": "raw/jena_roof_raw/mpi_roof_2016a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26051,
+                  "file": "raw/jena_roof_raw/mpi_roof_2016b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2017a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2017b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2018a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26453,
+                  "file": "raw/jena_roof_raw/mpi_roof_2018b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2019a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2019b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26200,
+                  "file": "raw/jena_roof_raw/mpi_roof_2020a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26496,
+                  "file": "raw/jena_roof_raw/mpi_roof_2020b.csv",
+                  "start": 0
+                },
+                {
+                  "end": 26064,
+                  "file": "raw/jena_roof_raw/mpi_roof_2021a.csv",
+                  "start": 0
+                },
+                {
+                  "end": 4969,
+                  "file": "raw/jena_roof_raw/mpi_roof_2021b.csv",
+                  "start": 0
+                }
+              ]
+            },
+            {
+              "common_file": false,
+              "jena_pair": true,
+              "shares_rows": false,
+              "task": "jena_weather_long",
+              "used": [
+                {
+                  "end": 42156,
+                  "file": "raw/weather_jena/weather.csv",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": false,
+          "later_rows": [
+            {
+              "end": 24755,
+              "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+              "start": 21865
+            }
+          ],
+          "shape": "long",
+          "shared": [
+            {
+              "common_file_rows": [
+                {
+                  "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+                  "x": [
+                    21865,
+                    24755
+                  ],
+                  "y": [
+                    0,
+                    26208
+                  ]
+                }
+              ],
+              "jena_time_spans": [],
+              "task": "jena_roof_weekly_short"
+            }
+          ],
+          "task": "jena_roof_2010_long"
+        },
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [
+            {
+              "common_file": true,
+              "jena_pair": false,
+              "shares_rows": false,
+              "task": "jena_roof_2010_long",
+              "used": [
+                {
+                  "end": 21865,
+                  "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+                  "start": 0
+                }
+              ]
+            },
+            {
+              "common_file": false,
+              "jena_pair": true,
+              "shares_rows": false,
+              "task": "jena_weather_long",
+              "used": [
+                {
+                  "end": 42156,
+                  "file": "raw/weather_jena/weather.csv",
+                  "start": 0
+                }
+              ]
+            }
+          ],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 26496,
+              "file": "raw/jena_roof_raw/mpi_roof_2021b.csv",
+              "start": 4969
+            },
+            {
+              "end": 26070,
+              "file": "raw/jena_roof_raw/mpi_roof_2022a.csv",
+              "start": 0
+            },
+            {
+              "end": 26415,
+              "file": "raw/jena_roof_raw/mpi_roof_2022b.csv",
+              "start": 0
+            },
+            {
+              "end": 26061,
+              "file": "raw/jena_roof_raw/mpi_roof_2023a.csv",
+              "start": 0
+            },
+            {
+              "end": 26639,
+              "file": "raw/jena_roof_raw/mpi_roof_2023b.csv",
+              "start": 0
+            },
+            {
+              "end": 52704,
+              "file": "raw/jena_roof_raw/mpi_roof_2024.csv",
+              "start": 0
+            },
+            {
+              "end": 52424,
+              "file": "raw/jena_roof_raw/mpi_roof_2025.csv",
+              "start": 0
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "jena_roof_weekly_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "jena_roof_weekly_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "jena_roof_weekly_short"
+          ]
+        },
+        {
+          "class": [
+            "not_isolated",
+            "long"
+          ],
+          "order": [
+            "jena_weather_long",
+            "jena_roof_2010_long"
+          ],
+          "permutation": [
+            1,
+            0
+          ],
+          "sorted": [
+            "jena_roof_2010_long",
+            "jena_weather_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          923,
+          1153
+        ],
+        "jena_span": {
+          "b": [
+            "2021-08-04 12:20:00",
+            "2025-12-31 01:20:00"
+          ]
+        },
+        "rows": 230,
+        "source_rows": [
+          {
+            "end": 26496,
+            "file": "raw/jena_roof_raw/mpi_roof_2021b.csv",
+            "start": 4969
+          },
+          {
+            "end": 26070,
+            "file": "raw/jena_roof_raw/mpi_roof_2022a.csv",
+            "start": 0
+          },
+          {
+            "end": 26415,
+            "file": "raw/jena_roof_raw/mpi_roof_2022b.csv",
+            "start": 0
+          },
+          {
+            "end": 26061,
+            "file": "raw/jena_roof_raw/mpi_roof_2023a.csv",
+            "start": 0
+          },
+          {
+            "end": 26639,
+            "file": "raw/jena_roof_raw/mpi_roof_2023b.csv",
+            "start": 0
+          },
+          {
+            "end": 52704,
+            "file": "raw/jena_roof_raw/mpi_roof_2024.csv",
+            "start": 0
+          },
+          {
+            "end": 52424,
+            "file": "raw/jena_roof_raw/mpi_roof_2025.csv",
+            "start": 0
+          }
+        ],
+        "windows": 207
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "train",
+      "task": "jena_roof_weekly_short",
+      "task_specs": {
+        "jena_roof_2010_long": {
+          "entry": {
+            "append_files": [
+              "raw/jena_roof_raw/mpi_roof_2010b.csv"
+            ],
+            "block_seed": 210,
+            "channel_seed": 110,
+            "drop_columns": [
+              "Date Time",
+              "CO2 (ppm)"
+            ],
+            "encoding": "latin-1",
+            "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+            "fill": "ffill",
+            "missing_values": [
+              -9999,
+              -9999.99
+            ],
+            "name": "jena_roof_2010_long",
+            "note": "MPI-BGC roof station, 2010 (two half-year files), 10-minute steps; CO2 dropped (the column with the most -9999 cells, 10,342 in the manifest), so the pool is the 20 columns of the weekly task; -9999 cells filled forward",
+            "shape": "long"
+          },
+          "sha256": "f8a1f9837abf3f7aaf4291b82492db11c8d40835996ec272b68b0bcb579996ed"
+        },
+        "jena_roof_weekly_short": {
+          "entry": {
+            "aggregate_rows": 1008,
+            "append_files": [
+              "raw/jena_roof_raw/mpi_roof_2004a.csv",
+              "raw/jena_roof_raw/mpi_roof_2004b.csv",
+              "raw/jena_roof_raw/mpi_roof_2005a.csv",
+              "raw/jena_roof_raw/mpi_roof_2005b.csv",
+              "raw/jena_roof_raw/mpi_roof_2006a.csv",
+              "raw/jena_roof_raw/mpi_roof_2006b.csv",
+              "raw/jena_roof_raw/mpi_roof_2007a.csv",
+              "raw/jena_roof_raw/mpi_roof_2007b.csv",
+              "raw/jena_roof_raw/mpi_roof_2008a.csv",
+              "raw/jena_roof_raw/mpi_roof_2008b.csv",
+              "raw/jena_roof_raw/mpi_roof_2009a.csv",
+              "raw/jena_roof_raw/mpi_roof_2009b.csv",
+              "raw/jena_roof_raw/mpi_roof_2010a.csv",
+              "raw/jena_roof_raw/mpi_roof_2010b.csv",
+              "raw/jena_roof_raw/mpi_roof_2011a.csv",
+              "raw/jena_roof_raw/mpi_roof_2011b.csv",
+              "raw/jena_roof_raw/mpi_roof_2012a.csv",
+              "raw/jena_roof_raw/mpi_roof_2012b.csv",
+              "raw/jena_roof_raw/mpi_roof_2013a.csv",
+              "raw/jena_roof_raw/mpi_roof_2013b.csv",
+              "raw/jena_roof_raw/mpi_roof_2014a.csv",
+              "raw/jena_roof_raw/mpi_roof_2014b.csv",
+              "raw/jena_roof_raw/mpi_roof_2015a.csv",
+              "raw/jena_roof_raw/mpi_roof_2015b.csv",
+              "raw/jena_roof_raw/mpi_roof_2016a.csv",
+              "raw/jena_roof_raw/mpi_roof_2016b.csv",
+              "raw/jena_roof_raw/mpi_roof_2017a.csv",
+              "raw/jena_roof_raw/mpi_roof_2017b.csv",
+              "raw/jena_roof_raw/mpi_roof_2018a.csv",
+              "raw/jena_roof_raw/mpi_roof_2018b.csv",
+              "raw/jena_roof_raw/mpi_roof_2019a.csv",
+              "raw/jena_roof_raw/mpi_roof_2019b.csv",
+              "raw/jena_roof_raw/mpi_roof_2020a.csv",
+              "raw/jena_roof_raw/mpi_roof_2020b.csv",
+              "raw/jena_roof_raw/mpi_roof_2021a.csv",
+              "raw/jena_roof_raw/mpi_roof_2021b.csv",
+              "raw/jena_roof_raw/mpi_roof_2022a.csv",
+              "raw/jena_roof_raw/mpi_roof_2022b.csv",
+              "raw/jena_roof_raw/mpi_roof_2023a.csv",
+              "raw/jena_roof_raw/mpi_roof_2023b.csv",
+              "raw/jena_roof_raw/mpi_roof_2024.csv",
+              "raw/jena_roof_raw/mpi_roof_2025.csv"
+            ],
+            "block_seed": 217,
+            "channel_seed": 117,
+            "drop_columns": [
+              "Date Time"
+            ],
+            "encoding": "latin-1",
+            "file": "raw/jena_roof_raw/mpi_roof_2003b.csv",
+            "fill": "ffill",
+            "missing_values": [
+              -9999,
+              -9999.99
+            ],
+            "name": "jena_roof_weekly_short",
+            "note": "all 43 roof files 2003-2025 in order; 10-minute rows averaged in groups of 1,008 (weekly steps by row count, so the file seams' few gaps shift group edges slightly); CO2 is absent before 2008, so the pool is the 20 columns every file holds",
+            "shape": "short"
+          },
+          "sha256": "b5dc50cba1d89d397ce0feed69cf60fbded9861fad2e92af495ac59333b506e8"
+        },
+        "jena_weather_long": {
+          "entry": {
+            "aggregate_rows": 6,
+            "block_seed": 201,
+            "channel_seed": 101,
+            "file": "raw/weather_jena/weather.csv",
+            "fill": "ffill",
+            "missing_values": [
+              -9999
+            ],
+            "name": "jena_weather_long",
+            "note": "TSLib Jena 2020; 10-minute rows averaged in groups of six (hourly steps)",
+            "shape": "long"
+          },
+          "sha256": "3ebed0e8e2349259e930b385792e6ba79bbafeb554ebde116852e170ba41a60b"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "jena_roof_weekly_short"
+        }
+      ]
+    },
+    "nn5_atm": {
+      "block": {
+        "aggregate_rows": 1,
+        "files": [
+          "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf"
+        ],
+        "fill": "none",
+        "horizon": 24,
+        "input_len": 104,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 791,
+        "rows_per_file": [
+          791
+        ],
+        "shape": "short",
+        "task": "nn5_daily_short",
+        "train_end": 553,
+        "val_end": 633
+      },
+      "candidates": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 791,
+              "file": "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf",
+              "start": 633
+            }
+          ],
+          "shape": "short",
+          "shared": [],
+          "task": "nn5_daily_short"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "short"
+          ],
+          "order": [
+            "nn5_daily_short"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "nn5_daily_short"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          633,
+          791
+        ],
+        "jena_span": null,
+        "rows": 158,
+        "source_rows": [
+          {
+            "end": 791,
+            "file": "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf",
+            "start": 633
+          }
+        ],
+        "windows": 135
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "heldout",
+      "task": "nn5_daily_short",
+      "task_specs": {
+        "nn5_daily_short": {
+          "entry": {
+            "block_seed": 205,
+            "channel_seed": 105,
+            "file": "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf",
+            "format": "tsf",
+            "name": "nn5_daily_short",
+            "shape": "short"
+          },
+          "sha256": "82a37581810507624f91a7dd6a2f88f79bb293f9ad0db991d92d26599d8997ce"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "nn5_daily_short"
+        }
+      ]
+    },
+    "oikolab_weather": {
+      "block": {
+        "aggregate_rows": 1,
+        "files": [
+          "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf"
+        ],
+        "fill": "none",
+        "horizon": 336,
+        "input_len": 336,
+        "leading_rows_dropped": 0,
+        "offset": 63477,
+        "rows": 14453,
+        "rows_per_file": [
+          100057
+        ],
+        "shape": "long",
+        "task": "oikolab_weather_long",
+        "train_end": 8671,
+        "val_end": 11563
+      },
+      "candidates": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 77930,
+              "file": "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf",
+              "start": 75040
+            }
+          ],
+          "shape": "long",
+          "shared": [],
+          "task": "oikolab_weather_long"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "order": [
+            "oikolab_weather_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "oikolab_weather_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          11563,
+          14453
+        ],
+        "jena_span": null,
+        "rows": 2890,
+        "source_rows": [
+          {
+            "end": 77930,
+            "file": "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf",
+            "start": 75040
+          }
+        ],
+        "windows": 2555
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "train",
+      "task": "oikolab_weather_long",
+      "task_specs": {
+        "oikolab_weather_long": {
+          "entry": {
+            "block_seed": 204,
+            "channel_seed": 104,
+            "file": "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf",
+            "format": "tsf",
+            "name": "oikolab_weather_long",
+            "shape": "long"
+          },
+          "sha256": "e8aedf9b3b31983bea6c50fd6b80aaafab8a144a2b1c2c059096ad7e8d6c8396"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "oikolab_weather_long"
+        }
+      ]
+    },
+    "solar_alabama": {
+      "block": {
+        "aggregate_rows": 6,
+        "files": [
+          "raw/monash_solar_10min/solar_10_minutes_dataset.tsf"
+        ],
+        "fill": "none",
+        "horizon": 336,
+        "input_len": 336,
+        "leading_rows_dropped": 0,
+        "offset": 0,
+        "rows": 8760,
+        "rows_per_file": [
+          52560
+        ],
+        "shape": "long",
+        "task": "solar_long",
+        "train_end": 5256,
+        "val_end": 7008
+      },
+      "candidates": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "compared": [],
+          "isolated": true,
+          "later_rows": [
+            {
+              "end": 52560,
+              "file": "raw/monash_solar_10min/solar_10_minutes_dataset.tsf",
+              "start": 42048
+            }
+          ],
+          "shape": "long",
+          "shared": [],
+          "task": "solar_long"
+        }
+      ],
+      "draws": [
+        {
+          "class": [
+            "isolated",
+            "long"
+          ],
+          "order": [
+            "solar_long"
+          ],
+          "permutation": [
+            0
+          ],
+          "sorted": [
+            "solar_long"
+          ]
+        }
+      ],
+      "later_segment": {
+        "block_rows": [
+          7008,
+          8760
+        ],
+        "jena_span": null,
+        "rows": 1752,
+        "source_rows": [
+          {
+            "end": 52560,
+            "file": "raw/monash_solar_10min/solar_10_minutes_dataset.tsf",
+            "start": 42048
+          }
+        ],
+        "windows": 1417
+      },
+      "refusals": [],
+      "role": "counted",
+      "side": "heldout",
+      "task": "solar_long",
+      "task_specs": {
+        "solar_long": {
+          "entry": {
+            "aggregate_rows": 6,
+            "block_seed": 213,
+            "channel_seed": 113,
+            "file": "raw/monash_solar_10min/solar_10_minutes_dataset.tsf",
+            "format": "tsf",
+            "name": "solar_long",
+            "note": "Monash CC BY 4.0 copy (decision 11); 10-minute rows averaged in groups of six (hourly steps)",
+            "shape": "long"
+          },
+          "sha256": "6c3856816822254ef0b2a3bc3e54a7267aa67e4f82a74b24546bc45e8dbb9ba5"
+        }
+      },
+      "walk": [
+        {
+          "build_passes": true,
+          "refusal": "",
+          "task": "solar_long"
+        }
+      ]
+    }
+  },
+  "inputs_sha256": {
+    "configs/external_tasks.json": "cfbb47b6768d83fe8a7a40991f5160ee1d293266921617af966f25793ef4c3c0",
+    "configs/rq3x.json": "8b5be6421dbdf73964af9d41d24e3a533128b970e88ca6840023368df6e5172f",
+    "data/trainval/MANIFEST.json": "805b33656dff8a1489f89828999f84482df3942b264f07e08668e394e52f57ca",
+    "external MANIFEST.json": "1886056823a0f6db287456a27115fae621c28eb251d47e40342f13d406f857ec",
+    "logs/jena_roof_raw.inspect.json": "c4cad1b9ea148e093d989d6b80abd06fca577bd605eb805a855ea11b6e1b1a12"
+  },
+  "jena_times": {
+    "raw/jena_roof_raw/mpi_roof_2003b.csv": {
+      "expected_rows": 5377.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2003b.csv",
+      "first": "2003-11-24 16:00:00",
+      "last": "2004-01-01 00:00:00",
+      "reader_rows": 5377,
+      "rows": 5377,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2004a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2004a.csv",
+      "first": "2004-01-01 00:10:00",
+      "last": "2004-07-01 00:00:00",
+      "reader_rows": 26208,
+      "rows": 26208,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2004b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2004b.csv",
+      "first": "2004-07-01 00:10:00",
+      "last": "2005-01-01 00:00:00",
+      "reader_rows": 26497,
+      "rows": 26497,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2005a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2005a.csv",
+      "first": "2005-01-01 00:10:00",
+      "last": "2005-07-01 00:00:00",
+      "reader_rows": 26065,
+      "rows": 26065,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2005b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2005b.csv",
+      "first": "2005-07-01 00:10:00",
+      "last": "2006-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2006a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2006a.csv",
+      "first": "2006-01-01 00:10:00",
+      "last": "2006-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2006b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2006b.csv",
+      "first": "2006-07-01 00:10:00",
+      "last": "2007-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2007a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2007a.csv",
+      "first": "2007-01-01 00:10:00",
+      "last": "2007-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2007b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2007b.csv",
+      "first": "2007-07-01 00:10:00",
+      "last": "2008-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2008a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2008a.csv",
+      "first": "2008-01-01 00:10:00",
+      "last": "2008-07-01 00:00:00",
+      "reader_rows": 26208,
+      "rows": 26208,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2008b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2008b.csv",
+      "first": "2008-07-01 00:10:00",
+      "last": "2009-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2009a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2009a.csv",
+      "first": "2009-01-01 00:10:00",
+      "last": "2009-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2009b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2009b.csv",
+      "first": "2009-07-01 00:10:00",
+      "last": "2010-01-01 00:00:00",
+      "reader_rows": 26494,
+      "rows": 26494,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2010a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2010a.csv",
+      "first": "2010-01-01 00:10:00",
+      "last": "2010-07-02 00:00:00",
+      "reader_rows": 26208,
+      "rows": 26208,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2010b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2010b.csv",
+      "first": "2010-07-01 00:10:00",
+      "last": "2011-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2011a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2011a.csv",
+      "first": "2011-01-01 00:10:00",
+      "last": "2011-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2011b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2011b.csv",
+      "first": "2011-07-01 00:10:00",
+      "last": "2012-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2012a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2012a.csv",
+      "first": "2012-01-01 00:10:00",
+      "last": "2012-07-01 00:00:00",
+      "reader_rows": 26208,
+      "rows": 26208,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2012b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2012b.csv",
+      "first": "2012-07-01 00:10:00",
+      "last": "2013-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2013a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2013a.csv",
+      "first": "2013-01-01 00:10:00",
+      "last": "2013-07-01 00:00:00",
+      "reader_rows": 26063,
+      "rows": 26063,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2013b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2013b.csv",
+      "first": "2013-07-01 00:10:00",
+      "last": "2014-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2014a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2014a.csv",
+      "first": "2014-01-01 00:10:00",
+      "last": "2014-07-01 00:00:00",
+      "reader_rows": 26247,
+      "rows": 26247,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": true,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2014b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2014b.csv",
+      "first": "2014-07-01 00:10:00",
+      "last": "2015-01-01 00:00:00",
+      "reader_rows": 26400,
+      "rows": 26400,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2015a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2015a.csv",
+      "first": "2015-01-01 00:10:00",
+      "last": "2015-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2015b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2015b.csv",
+      "first": "2015-07-01 00:10:00",
+      "last": "2016-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2016a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2016a.csv",
+      "first": "2016-01-01 00:10:00",
+      "last": "2016-07-01 00:00:00",
+      "reader_rows": 26208,
+      "rows": 26208,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2016b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2016b.csv",
+      "first": "2016-07-01 00:10:00",
+      "last": "2017-01-01 00:00:00",
+      "reader_rows": 26051,
+      "rows": 26051,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": true,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2017a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2017a.csv",
+      "first": "2017-01-01 00:10:00",
+      "last": "2017-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2017b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2017b.csv",
+      "first": "2017-07-01 00:10:00",
+      "last": "2018-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2018a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2018a.csv",
+      "first": "2018-01-01 00:10:00",
+      "last": "2018-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2018b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2018b.csv",
+      "first": "2018-07-01 00:10:00",
+      "last": "2019-01-01 00:00:00",
+      "reader_rows": 26453,
+      "rows": 26453,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2019a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2019a.csv",
+      "first": "2019-01-01 00:10:00",
+      "last": "2019-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2019b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2019b.csv",
+      "first": "2019-07-01 00:10:00",
+      "last": "2020-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2020a.csv": {
+      "expected_rows": 26208.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2020a.csv",
+      "first": "2020-01-01 00:10:00",
+      "last": "2020-07-01 00:00:00",
+      "reader_rows": 26200,
+      "rows": 26200,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2020b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2020b.csv",
+      "first": "2020-07-01 00:10:00",
+      "last": "2021-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2021a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2021a.csv",
+      "first": "2021-01-01 00:10:00",
+      "last": "2021-07-01 00:00:00",
+      "reader_rows": 26064,
+      "rows": 26064,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2021b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2021b.csv",
+      "first": "2021-07-01 00:10:00",
+      "last": "2022-01-01 00:00:00",
+      "reader_rows": 26496,
+      "rows": 26496,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2022a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2022a.csv",
+      "first": "2022-01-01 00:10:00",
+      "last": "2022-07-01 00:00:00",
+      "reader_rows": 26070,
+      "rows": 26070,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2022b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2022b.csv",
+      "first": "2022-07-01 00:10:00",
+      "last": "2023-01-01 00:00:00",
+      "reader_rows": 26415,
+      "rows": 26415,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2023a.csv": {
+      "expected_rows": 26064.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2023a.csv",
+      "first": "2023-01-01 00:10:00",
+      "last": "2023-07-01 00:00:00",
+      "reader_rows": 26061,
+      "rows": 26061,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2023b.csv": {
+      "expected_rows": 26496.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2023b.csv",
+      "first": "2023-07-01 00:10:00",
+      "last": "2024-01-01 00:00:00",
+      "reader_rows": 26639,
+      "rows": 26639,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2024.csv": {
+      "expected_rows": 52704.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2024.csv",
+      "first": "2024-01-01 00:10:00",
+      "last": "2025-01-01 00:00:00",
+      "reader_rows": 52704,
+      "rows": 52704,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/jena_roof_raw/mpi_roof_2025.csv": {
+      "expected_rows": 52560.0,
+      "file": "raw/jena_roof_raw/mpi_roof_2025.csv",
+      "first": "2025-01-01 00:10:00",
+      "last": "2026-01-01 00:00:00",
+      "reader_rows": 52560,
+      "rows": 52560,
+      "source": "inspection log c4cad1b9ea14",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    },
+    "raw/weather_jena/weather.csv": {
+      "expected_rows": 52704.0,
+      "file": "raw/weather_jena/weather.csv",
+      "first": "2020-01-01 00:10:00",
+      "last": "2021-01-01 00:00:00",
+      "reader_rows": 52696,
+      "rows": 52696,
+      "source": "MANIFEST entry (one file)",
+      "whole_file": false,
+      "whole_file_rule": "max(|recorded rows - expected|, |reader rows - expected|) > 144"
+    }
+  },
+  "kind": "leaguetst_rq3x_families",
+  "never_used": {
+    "PEMS04": "readable, not proposed",
+    "PEMS07": "readable, not proposed; period unclear",
+    "etth2_long_ablation": "ETTh1's sister series; out of every RQ3X run, output and claim",
+    "ettm2_long_ablation": "ETTh1's sister series; out of every RQ3X run, output and claim",
+    "monash_fred_md": "monthly steps fit neither shape",
+    "solar_AL": "the same data as monash_solar_10min (README decision 11)",
+    "tycho_measles_weekly_short": "refused by the missing-data cap in the 5 Dec dry run; the split's excluded list",
+    "tycho_pertussis_weekly_short": "refused by the missing-data cap in the 5 Dec dry run; the split's excluded list"
+  },
+  "registration": "A40",
+  "rule": {
+    "build_check": "train-and-validation build passes every guard, the content check and the missing-data cap",
+    "class_order": [
+      [
+        "isolated",
+        "long"
+      ],
+      [
+        "isolated",
+        "short"
+      ],
+      [
+        "not_isolated",
+        "long"
+      ],
+      [
+        "not_isolated",
+        "short"
+      ]
+    ],
+    "isolation": {
+      "different_series_share_no_rows": [
+        "traffic_862 against PEMS03 and PEMS08",
+        "Beijing stations against each other"
+      ],
+      "jena_roof_raw_times": {
+        "fields": [
+          "first",
+          "last",
+          "rows"
+        ],
+        "note": "Amendment A40, note 1 (code verifier finding F1; critic J1 to J3): per-file first and last timestamps and row counts of the raw/jena_roof_raw files, read only from this inspection log at this SHA-256; raw/weather_jena/weather.csv takes its one-file MANIFEST entry; whole-file fallback when max(|recorded rows - expected|, |reader rows - expected|) > 144",
+        "path": "logs/jena_roof_raw.inspect.json",
+        "section": "per_file",
+        "sha256": "c4cad1b9ea148e093d989d6b80abd06fca577bd605eb805a855ea11b6e1b1a12",
+        "timestamp_format": "%Y-%m-%d %H:%M:%S"
+      },
+      "row_count_tolerance_rows": 144,
+      "same_series_files": {
+        "a": [
+          "raw/weather_jena/weather.csv"
+        ],
+        "b": "every raw/jena_roof_raw/ file listed in configs/external_tasks.json",
+        "series": "MPI-BGC Jena roof station"
+      },
+      "step_minutes": 10,
+      "used_rows": "train and validation rows in source-row coordinates, extended back to the file start after the leading drop when the fill rule is ffill",
+      "widen_days": 1
+    },
+    "tie_break": "per group, one fresh numpy.random.default_rng(tie_break_seed); for each non-empty class in class_order, one call permutation(m) over the class's m candidates sorted by name (called also when m is 1); the class order is [sorted[i] for i in permutation]",
+    "tie_break_seed": 20261208
+  },
+  "split": {
+    "seed": 20261205,
+    "sha256": "4f6adb0ae9a15b9be438a8eb0e401244c434ea3869630f01b234f39219932d86"
+  },
+  "tasks": {
+    "australian_demand_long": {
+      "aggregate_rows": 2,
+      "files": [
+        "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 16038,
+      "rows": 14453,
+      "rows_per_file": [
+        230736
+      ],
+      "shape": "long",
+      "task": "australian_demand_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "australian_demand_weekly_short": {
+      "aggregate_rows": 336,
+      "files": [
+        "raw/monash_australian_electricity_demand/australian_electricity_demand_dataset.tsf"
+      ],
+      "fill": "none",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 686,
+      "rows_per_file": [
+        230736
+      ],
+      "shape": "short",
+      "task": "australian_demand_weekly_short",
+      "train_end": 480,
+      "val_end": 549
+    },
+    "beijing_aotizhongxin_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Aotizhongxin_20130301-20170228.csv"
+      ],
+      "fill": "ffill",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 112,
+      "rows": 14453,
+      "rows_per_file": [
+        35064
+      ],
+      "shape": "long",
+      "task": "beijing_aotizhongxin_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "beijing_changping_daily_short": {
+      "aggregate_rows": 24,
+      "files": [
+        "raw/beijing_air_quality/PRSA_Data_20130301-20170228/PRSA_Data_Changping_20130301-20170228.csv"
+      ],
+      "fill": "ffill",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 1461,
+      "rows_per_file": [
+        35064
+      ],
+      "shape": "short",
+      "task": "beijing_changping_daily_short",
+      "train_end": 1022,
+      "val_end": 1169
+    },
+    "electricity_daily_short": {
+      "aggregate_rows": 24,
+      "files": [
+        "raw/electricity_321/electricity.csv"
+      ],
+      "fill": "none",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 1096,
+      "rows_per_file": [
+        26304
+      ],
+      "shape": "short",
+      "task": "electricity_daily_short",
+      "train_end": 767,
+      "val_end": 877
+    },
+    "electricity_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/electricity_321/electricity.csv"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 2205,
+      "rows": 14453,
+      "rows_per_file": [
+        26304
+      ],
+      "shape": "long",
+      "task": "electricity_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "exchange_daily_short": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/exchange_rate/exchange_rate.csv"
+      ],
+      "fill": "none",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 7588,
+      "rows_per_file": [
+        7588
+      ],
+      "shape": "short",
+      "task": "exchange_daily_short",
+      "train_end": 5311,
+      "val_end": 6071
+    },
+    "jena_roof_2010_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/jena_roof_raw/mpi_roof_2010a.csv",
+        "raw/jena_roof_raw/mpi_roof_2010b.csv"
+      ],
+      "fill": "ffill",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 10302,
+      "rows": 14453,
+      "rows_per_file": [
+        26208,
+        26496
+      ],
+      "shape": "long",
+      "task": "jena_roof_2010_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "jena_roof_weekly_short": {
+      "aggregate_rows": 1008,
+      "files": [
+        "raw/jena_roof_raw/mpi_roof_2003b.csv",
+        "raw/jena_roof_raw/mpi_roof_2004a.csv",
+        "raw/jena_roof_raw/mpi_roof_2004b.csv",
+        "raw/jena_roof_raw/mpi_roof_2005a.csv",
+        "raw/jena_roof_raw/mpi_roof_2005b.csv",
+        "raw/jena_roof_raw/mpi_roof_2006a.csv",
+        "raw/jena_roof_raw/mpi_roof_2006b.csv",
+        "raw/jena_roof_raw/mpi_roof_2007a.csv",
+        "raw/jena_roof_raw/mpi_roof_2007b.csv",
+        "raw/jena_roof_raw/mpi_roof_2008a.csv",
+        "raw/jena_roof_raw/mpi_roof_2008b.csv",
+        "raw/jena_roof_raw/mpi_roof_2009a.csv",
+        "raw/jena_roof_raw/mpi_roof_2009b.csv",
+        "raw/jena_roof_raw/mpi_roof_2010a.csv",
+        "raw/jena_roof_raw/mpi_roof_2010b.csv",
+        "raw/jena_roof_raw/mpi_roof_2011a.csv",
+        "raw/jena_roof_raw/mpi_roof_2011b.csv",
+        "raw/jena_roof_raw/mpi_roof_2012a.csv",
+        "raw/jena_roof_raw/mpi_roof_2012b.csv",
+        "raw/jena_roof_raw/mpi_roof_2013a.csv",
+        "raw/jena_roof_raw/mpi_roof_2013b.csv",
+        "raw/jena_roof_raw/mpi_roof_2014a.csv",
+        "raw/jena_roof_raw/mpi_roof_2014b.csv",
+        "raw/jena_roof_raw/mpi_roof_2015a.csv",
+        "raw/jena_roof_raw/mpi_roof_2015b.csv",
+        "raw/jena_roof_raw/mpi_roof_2016a.csv",
+        "raw/jena_roof_raw/mpi_roof_2016b.csv",
+        "raw/jena_roof_raw/mpi_roof_2017a.csv",
+        "raw/jena_roof_raw/mpi_roof_2017b.csv",
+        "raw/jena_roof_raw/mpi_roof_2018a.csv",
+        "raw/jena_roof_raw/mpi_roof_2018b.csv",
+        "raw/jena_roof_raw/mpi_roof_2019a.csv",
+        "raw/jena_roof_raw/mpi_roof_2019b.csv",
+        "raw/jena_roof_raw/mpi_roof_2020a.csv",
+        "raw/jena_roof_raw/mpi_roof_2020b.csv",
+        "raw/jena_roof_raw/mpi_roof_2021a.csv",
+        "raw/jena_roof_raw/mpi_roof_2021b.csv",
+        "raw/jena_roof_raw/mpi_roof_2022a.csv",
+        "raw/jena_roof_raw/mpi_roof_2022b.csv",
+        "raw/jena_roof_raw/mpi_roof_2023a.csv",
+        "raw/jena_roof_raw/mpi_roof_2023b.csv",
+        "raw/jena_roof_raw/mpi_roof_2024.csv",
+        "raw/jena_roof_raw/mpi_roof_2025.csv"
+      ],
+      "fill": "ffill",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 1153,
+      "rows_per_file": [
+        5377,
+        26208,
+        26497,
+        26065,
+        26496,
+        26064,
+        26496,
+        26064,
+        26496,
+        26208,
+        26496,
+        26064,
+        26494,
+        26208,
+        26496,
+        26064,
+        26496,
+        26208,
+        26496,
+        26063,
+        26496,
+        26247,
+        26400,
+        26064,
+        26496,
+        26208,
+        26051,
+        26064,
+        26496,
+        26064,
+        26453,
+        26064,
+        26496,
+        26200,
+        26496,
+        26064,
+        26496,
+        26070,
+        26415,
+        26061,
+        26639,
+        52704,
+        52560
+      ],
+      "shape": "short",
+      "task": "jena_roof_weekly_short",
+      "train_end": 807,
+      "val_end": 923
+    },
+    "jena_weather_long": {
+      "aggregate_rows": 6,
+      "files": [
+        "raw/weather_jena/weather.csv"
+      ],
+      "fill": "ffill",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 8782,
+      "rows_per_file": [
+        52696
+      ],
+      "shape": "long",
+      "task": "jena_weather_long",
+      "train_end": 5269,
+      "val_end": 7026
+    },
+    "nn5_daily_short": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/monash_nn5_daily/nn5_daily_dataset_without_missing_values.tsf"
+      ],
+      "fill": "none",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 791,
+      "rows_per_file": [
+        791
+      ],
+      "shape": "short",
+      "task": "nn5_daily_short",
+      "train_end": 553,
+      "val_end": 633
+    },
+    "oikolab_weather_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/monash_oikolab_weather/oikolab_weather_dataset.tsf"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 63477,
+      "rows": 14453,
+      "rows_per_file": [
+        100057
+      ],
+      "shape": "long",
+      "task": "oikolab_weather_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "pems03_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/PEMS03/PEMS03_series.parquet"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 22,
+      "rows": 14453,
+      "rows_per_file": [
+        26208
+      ],
+      "shape": "long",
+      "task": "pems03_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "pems08_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/PEMS08/PEMS08_series.parquet"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 2950,
+      "rows": 14453,
+      "rows_per_file": [
+        17856
+      ],
+      "shape": "long",
+      "task": "pems08_long",
+      "train_end": 8671,
+      "val_end": 11563
+    },
+    "solar_long": {
+      "aggregate_rows": 6,
+      "files": [
+        "raw/monash_solar_10min/solar_10_minutes_dataset.tsf"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 8760,
+      "rows_per_file": [
+        52560
+      ],
+      "shape": "long",
+      "task": "solar_long",
+      "train_end": 5256,
+      "val_end": 7008
+    },
+    "traffic_daily_short": {
+      "aggregate_rows": 24,
+      "files": [
+        "raw/traffic_862/traffic.csv"
+      ],
+      "fill": "none",
+      "horizon": 24,
+      "input_len": 104,
+      "leading_rows_dropped": 0,
+      "offset": 0,
+      "rows": 731,
+      "rows_per_file": [
+        17544
+      ],
+      "shape": "short",
+      "task": "traffic_daily_short",
+      "train_end": 511,
+      "val_end": 585
+    },
+    "traffic_long": {
+      "aggregate_rows": 1,
+      "files": [
+        "raw/traffic_862/traffic.csv"
+      ],
+      "fill": "none",
+      "horizon": 336,
+      "input_len": 336,
+      "leading_rows_dropped": 0,
+      "offset": 982,
+      "rows": 14453,
+      "rows_per_file": [
+        17544
+      ],
+      "shape": "long",
+      "task": "traffic_long",
+      "train_end": 8671,
+      "val_end": 11563
+    }
+  },
+  "tasks_not_read": {
+    "etth2_long_ablation": {
+      "files": [
+        "raw/ETTh2/ETTh2_cut_before_2017-10-24.csv"
+      ],
+      "reason": "reads no file a candidate reads and no Jena-pair file: shares no source row with any candidate; not read"
+    },
+    "ettm2_long_ablation": {
+      "files": [
+        "raw/ETTm2/ETTm2_cut_before_2017-10-24.csv"
+      ],
+      "reason": "reads no file a candidate reads and no Jena-pair file: shares no source row with any candidate; not read"
+    },
+    "tycho_measles_weekly_short": {
+      "files": [
+        "raw/tycho_level1/ProjectTycho_Level1_v1.0.0.csv"
+      ],
+      "reason": "reads no file a candidate reads and no Jena-pair file: shares no source row with any candidate; not read"
+    },
+    "tycho_pertussis_weekly_short": {
+      "files": [
+        "raw/tycho_level1/ProjectTycho_Level1_v1.0.0.csv"
+      ],
+      "reason": "reads no file a candidate reads and no Jena-pair file: shares no source row with any candidate; not read"
+    }
+  }
+}
