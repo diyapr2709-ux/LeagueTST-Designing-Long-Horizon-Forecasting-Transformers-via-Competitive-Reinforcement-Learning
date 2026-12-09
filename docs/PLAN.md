@@ -1231,6 +1231,47 @@ refused family or item is replaced by another)
 
 ---
 
+## Amendment A40, note 1 (9 Dec 2026, before any RQ3X value; code verifier finding F1): per-file times of
+the Jena roof files
+
+A40's Families rule and its "Isolated (ii)" take each Jena-pair file's first and last timestamp and row count from
+the external MANIFEST.json. Its raw/jena_roof_raw entry declares the 43 csv files with sha256 and bytes only; its
+first_timestamp_kept, last_timestamp_kept and rows describe the whole folder. The per-file values were written at
+fetch time (5 Dec) to /Users/diyap/leaguetst_external/logs/jena_roof_raw.inspect.json. The MANIFEST is not edited:
+its SHA-256 is pinned by committed artifacts. Wherever A40 names the external MANIFEST.json's per-file first and
+last timestamps and row counts:
+
+1. For every raw/jena_roof_raw/ file listed in configs/external_tasks.json, they are per_file[<file name>].first,
+   per_file[<file name>].last and per_file[<file name>].rows of that inspection log. scripts/rq3x_families.py reads
+   the log only when its SHA-256 is c4cad1b9ea148e093d989d6b80abd06fca577bd605eb805a855ea11b6e1b1a12, the value
+   configs/rq3x.json records under isolation.jena_roof_raw_times. A different digest, or a missing file name or field,
+   stops scripts/rq3x_families.py, and nothing is written.
+2. For raw/weather_jena/weather.csv, the only file of its MANIFEST entry, they are that entry's
+   first_timestamp_kept, last_timestamp_kept and rows.
+3. Timestamps are read as YYYY-MM-DD HH:MM:SS; a timestamp in any other form stops scripts/rq3x_families.py, and
+   nothing is written. Nothing else of the inspection log is read: not its gap, duplicate,
+   step or missing-value counts.
+4. results/rq3x/families.json records, for every Jena-pair file, the times and row count used and their source; the
+   reader's row count for the file (the block fields' rows per file) beside them; and the SHA-256 of the inspection
+   log and of the external MANIFEST.json (1886056823a0f6db287456a27115fae621c28eb251d47e40342f13d406f857ec when this
+   note was written). If the two row counts of a file differ by more than 144 rows, its source (the inspection log for a roof file, the
+   MANIFEST entry for weather.csv) does not describe that file, and the script stops and writes nothing. A smaller
+   difference is printed. In A40's 144-row whole-file fallback, a file takes its whole [first, last] span when either
+   its recorded row count or the reader's differs from (last - first) / 10 minutes + 1 by more than 144 rows;
+   families.json records both counts and the fallback flag.
+5. Once families.json is committed, make-task's R8 check (scripts/external_table.py make-task) maps a Jena-pair task's
+   used rows to times with the times families.json recorded, not by reading the MANIFEST or the log again; a Jena-pair
+   file families.json does not record refuses the task.
+
+Nothing else in A40 changes. The 10-minute step, the 144-row whole-file fallback and the one-day widening apply as
+written.
+
+---
+
+Owner check before committing: the log's SHA-256 above equals `shasum -a 256 /Users/diyap/leaguetst_external/logs/jena_roof_raw.inspect.json`
+(c4cad1b9..., checked by the developer on 8 Dec by digest only), and the MANIFEST digest equals the one recorded in
+families.json's inputs_sha256 when the families file is produced.
+
 ## Amendment A41 (RQ2-LCB: E5's matched-set design on LCBench's 35 tasks, zero GPU)
 
 (8 Dec 2026; committed before any RQ2-LCB code runs on the LCBench files and before any attempt-4 code converts an
