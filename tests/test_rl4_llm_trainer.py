@@ -122,7 +122,7 @@ def test_league_arm_runs_rivals_from_a_snapshot_pool(tmp_path):
     trainer, _ = build(tmp_path, arm="league_v3", core=Core(budget=4, validation=1, timing_jitter=0.05, n_fields=4))
     trainer.run()
     assert calls and all(n == 2 and r == 1 for n, r, _ in calls)
-    assert {name for *_, names in calls for name in names} <= {"base", "snap0000", "snap0001"}
+    assert {name for *_, names in calls for name in names} <= {"snap0000", "snap0001"}
     league = rows(trainer.out / "league.jsonl")
     assert [r["snapshot"] for r in league] == ["snap0000", "snap0001", "snap0002"]
     assert (trainer.out / "league" / "snapshot_0002" / "adapter_config.json").exists()

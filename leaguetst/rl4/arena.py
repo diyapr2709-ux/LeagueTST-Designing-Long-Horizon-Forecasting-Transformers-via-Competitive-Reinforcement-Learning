@@ -36,13 +36,15 @@ from leaguetst.rl4.rewards import Truth
 from leaguetst.rl4.tables import Table
 
 
-KINDS = ("classical", "llm")
+KINDS = ("classical", "llm", "harness")
 
 
 def step_rules(kind: str, preset: Any = None) -> dict[str, int | None]:
     """The registered step rules of a search by policy kind (A42.3, A42.9), from the preset (MAIN_V4 by default): an
-    LLM search ends after idle_limit steps without a charge or at Preset.max_steps steps; a classical search after
-    classical_idle_limit idle steps, with no step cap."""
+    LLM search proposes llm_proposals_per_step configs at every step and ends after idle_limit steps without a charge or
+    at Preset.max_steps steps; a classical search proposes classical_proposals_per_step and ends after
+    classical_idle_limit idle steps, with no step cap. "harness" is for toy and signal-check runs only: classical idle
+    rules and the arm's own k, never a registered arm."""
     from leaguetst.rl4.objective import MAIN_V4
 
     if kind not in KINDS:
@@ -51,6 +53,8 @@ def step_rules(kind: str, preset: Any = None) -> dict[str, int | None]:
     t = preset.trainer
     if kind == "llm":
         return {"idle_limit": t.idle_limit, "max_steps": preset.max_steps, "k": t.llm_proposals_per_step}
+    if kind == "harness":
+        return {"idle_limit": t.classical_idle_limit, "max_steps": None, "k": None}
     return {"idle_limit": t.classical_idle_limit, "max_steps": None, "k": t.classical_proposals_per_step}
 
 
@@ -59,7 +63,8 @@ class Arm:
     name: str
     policies: Sequence[SearchPolicy]
     view: str = "named"
-    k: int = 1
+    k: int | None = None
+    """Proposals per step: the kind's registered k when None; another value is refused (a harness arm names its own)."""
     adapters: Sequence[str] = ()
     """Adapter folders, one per policy, for the deployment manifest (LLM arms)."""
     kind: str = "classical"
@@ -169,9 +174,12 @@ def run_arena(arms: Sequence[Arm], tables: Sequence[Table], search_seeds: Sequen
             for arm in arms:
                 p = assign_policy(index, len(search_seeds), len(arm.policies))
                 rules = step_rules(arm.kind, preset)
+                k = rules["k"] if rules["k"] is not None else arm.k
+                if k is None or (arm.k is not None and arm.k != k):
+                    raise ValueError(f"arm {arm.name}: k {arm.k} is not the registered {rules['k']} of a {arm.kind} arm")
                 episode = Episode(table, budget, seed, make_view(arm.view, table.space, view_seed), first=start,
                                   idle_limit=rules["idle_limit"])
-                trajectory = run_search(arm.policies[p], episode, arm.k, step_seed(seed, 31_337),
+                trajectory = run_search(arm.policies[p], episode, k, step_seed(seed, 31_337),
                                         **({"max_steps": rules["max_steps"]} if rules["max_steps"] else {}))
                 statuses: dict[str, int] = {}
                 for record in episode.records:

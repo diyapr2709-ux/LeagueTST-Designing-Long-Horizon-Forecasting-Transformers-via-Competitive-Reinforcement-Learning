@@ -163,8 +163,8 @@ def _toy_gaps(preset: Preset, guard, updates: int, train_tables: int, evals) -> 
     trained, shuffled = ToyPolicy((4,) * 5), ToyPolicy((4,) * 5)
     train_toy(trained, make, toy, updates, guard, seed=1, k=4)
     train_toy(shuffled, make, replace(toy, shuffle_rewards=True), updates, guard, seed=1, k=4)
-    res = run_arena([Arm("trained", [trained], k=4), Arm("shuffled", [shuffled], k=4),
-                     Arm("untrained", [ToyPolicy((4,) * 5)], k=4)], evals, [1], BUDGETS)
+    res = run_arena([Arm("trained", [trained], k=4, kind="harness"), Arm("shuffled", [shuffled], k=4, kind="harness"),
+                     Arm("untrained", [ToyPolicy((4,) * 5)], k=4, kind="harness")], evals, [1], BUDGETS)
     by_id = {t.table_id: t for t in evals}
     values: dict[str, list[float]] = {}
     for run in res.runs:

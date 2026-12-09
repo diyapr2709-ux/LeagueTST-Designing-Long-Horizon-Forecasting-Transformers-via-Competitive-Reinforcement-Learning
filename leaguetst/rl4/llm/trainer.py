@@ -7,7 +7,8 @@ One update:
    complete searches with the current policy, sharing the group's seed draws,
    every search of every table stepped in lockstep so one generate call
    serves them all; in league mode, also run ``league_rivals`` searches on the
-   same table by frozen past snapshots of this policy (or the base), chosen
+   same table by frozen earlier checkpoints of this policy (snap0000 is the
+   start adapter; never the untrained base), chosen
    by the core;
 2. score each table's group with the core (finish_group, or
    finish_league_group in league mode); with the core's ``batch_advantages``
@@ -313,9 +314,7 @@ class GRPOTrainer:
 
     def _k_for(self, obs: Observation) -> int:
         hook = getattr(self.core, "proposals_per_step", None)
-        if hook is not None:
-            return int(hook(obs, self.cfg.k))
-        return max(1, min(self.cfg.k, math.ceil(obs.budget_total - obs.budget_used)))
+        return int(hook(obs, self.cfg.k)) if hook is not None else int(self.cfg.k)
 
     def _run_searches(self, specs: Sequence[tuple[Any, int, int, LLMPolicy]], tag: int) -> tuple[list[_Run], int]:
         """Lockstep searches; returns the runs and how many hit max_steps before the env ended them."""
@@ -686,22 +685,14 @@ class GRPOTrainer:
         self.rng.bit_generator.state = state["numpy_rng"]
         self.best, self.stale = state["best"], state["stale"]
         for name, path in state["pool"].items():
-            if name == "base":
-                self._add_base()
-            else:
-                self.backend.add_adapter(name, path)
-                self.pool[name] = LLMPolicy(name, self.policy.generator, self.policy.prompt_spec,
-                                            self.policy.chat_kwargs, name, self.policy.feasible)
-                self.pool_paths[name] = Path(path)
+            self.backend.add_adapter(name, path)
+            self.pool[name] = LLMPolicy(name, self.policy.generator, self.policy.prompt_spec, self.policy.chat_kwargs,
+                                        name, self.policy.feasible)
+            self.pool_paths[name] = Path(path)
         load_core = getattr(self.core, "load_state_dict", None)
         if state["core"] is not None and load_core is not None:
             load_core(state["core"])
         return state
-
-    def _add_base(self) -> None:
-        self.pool["base"] = LLMPolicy("base", self.policy.generator, self.policy.prompt_spec, self.policy.chat_kwargs,
-                                      None, self.policy.feasible)
-        self.pool_paths["base"] = Path("base")
 
     def _truncate_logs(self, done: int) -> None:
         """Drop log rows written after the saved state (an interrupted update is redone)."""
@@ -745,7 +736,6 @@ class GRPOTrainer:
         else:
             self._sync(0)
             if cfg.league:
-                self._add_base()
                 self.snapshot(0)
         if first > 0:
             self._sync(first)

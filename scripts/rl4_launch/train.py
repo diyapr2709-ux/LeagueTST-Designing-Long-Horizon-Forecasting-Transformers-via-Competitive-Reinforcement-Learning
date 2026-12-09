@@ -133,7 +133,7 @@ def run_grpo(args) -> dict:
     out_dir = artifacts.policy_dir(args.root, args.arm, args.policy_index, args.rerun_tag)
     out_dir.mkdir(parents=True, exist_ok=True)
     core_kwargs = json.loads(args.core_kwargs)
-    core = load_object(args.core)(preset=preset, **core_kwargs)
+    core = load_object(args.core)(preset=preset, **{"seed": args.policy_index, **core_kwargs})
     tok, model, policy = build(args.model, args.backend, args.device, prompt, decode, init_adapter=init,
                                ref_adapter=ref, speed_log=out_dir / "speed.jsonl",
                                vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization},

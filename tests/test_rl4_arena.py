@@ -126,8 +126,8 @@ def test_the_verifiers_paired_toy_rerun_through_the_harness():
     train_toy(trained, make, preset, 6, guard, seed=1, k=4)
     train_toy(shuffled, make, replace(preset, shuffle_rewards=True), 6, guard, seed=1, k=4)
     evals = [T.surrogate_table(space, 90_000 + i, f"ev{i}", prior) for i in range(60)]
-    res = run_arena([Arm("trained", [trained], k=4), Arm("shuffled", [shuffled], k=4),
-                     Arm("tpe", [CategoricalTPE(startup=4)], k=4)], evals, [1], (4.0, 8.0))
+    res = run_arena([Arm("trained", [trained], k=4, kind="harness"), Arm("shuffled", [shuffled], k=4, kind="harness"),
+                     Arm("tpe", [CategoricalTPE(startup=4)], k=4, kind="harness")], evals, [1], (4.0, 8.0))
     by_id = {t.table_id: t for t in evals}
     values: dict[str, list[float]] = {}
     for r in res.runs:
@@ -169,7 +169,54 @@ def test_deployment_step_rules_follow_the_policy_kind():
                      Arm("llm_capped", [_Sparse(7)], kind="llm")], [table], [1], (50.0, 100.0))
     steps = {r.arm: r.steps for r in res.runs}
     assert steps == {"llm_idle": 8, "classical_idle": 50, "llm_capped": 58}
+    for bad in (Arm("llm_k1", [_Sparse(0)], k=1, kind="llm"), Arm("classical_k8", [_Sparse(0)], k=8),
+                Arm("harness_no_k", [_Sparse(0)], kind="harness")):
+        with pytest.raises(ValueError, match="registered"):
+            run_arena([bad], [table], [1], (50.0, 100.0))
     spec = replace(O.MAIN_V4.reward, pick_budgets=(50.0, 100.0))
     probe = _Sparse(0)
     feedback_permutation_gate(probe, [table], [1], spec, kind="llm", resamples=10)
     assert probe.calls == 2 * 8
+
+
+class _Recorder:
+    """Records the k it is asked for and proposes that many unseen configs."""
+
+    name = "recorder"
+
+    def __init__(self):
+        self.ks = []
+
+    def step(self, obs, k, rng_seed):
+        from leaguetst.rl4.interfaces import StepOutput
+
+        self.ks.append(k)
+        seen = {repr(sorted(c.items())) for c, _, _ in obs.history}
+        return StepOutput([c for c in obs.configs if repr(sorted(c.items())) not in seen][:k])
+
+
+def test_llm_searches_propose_8_at_every_step_in_training_teacher_arena_gates_and_probes():
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from leaguetst.rl4.core import make_core
+    from leaguetst.rl4.interfaces import Observation
+    from leaguetst.rl4.llm.trainer import GRPOTrainer
+    from leaguetst.rl4.probes import feedback_permutation_gate
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import rl4_gates
+
+    preset = replace(O.MAIN_V4, reward=replace(O.MAIN_V4.reward, pick_budgets=(3.0, 6.0)))
+    table = surrogate(96)
+    recorders = [_Recorder() for _ in range(4)]
+    run_arena([Arm("llm", [recorders[0]], kind="llm")], [table], [1], (3.0, 6.0), preset=preset)
+    feedback_permutation_gate(recorders[1], [table], [1], preset.reward, kind="llm", preset=preset, resamples=10)
+    rl4_gates.search_returns(recorders[2], [table], [1], preset)
+    core = make_core(preset, validation=1, space={"a": [0, 1, 2, 3], "b": [0, 1, 2, 3], "c": [0, 1, 2]})
+    core.teacher_episode(core.training_tables(1, 0, np.random.default_rng(0))[0], recorders[3], 5)
+    assert all(r.ks and set(r.ks) == {8} for r in recorders)
+    late = Observation("tab", {"a": [0, 1]}, [], 5.6, 6.0, False)
+    assert core.proposals_per_step(late, 8) == 8
+    assert GRPOTrainer._k_for(SimpleNamespace(core=core, cfg=SimpleNamespace(k=8)), late) == 8

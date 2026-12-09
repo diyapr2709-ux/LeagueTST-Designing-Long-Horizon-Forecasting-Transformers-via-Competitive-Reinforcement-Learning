@@ -190,7 +190,7 @@ def test_the_trainer_drives_the_core_end_to_end(tmp_path, monkeypatch, arm):
         assert core.league.spec.rival_mode == preset.league.rival_mode
         played = [r for r in core.league_log if "rival_returns" in r]
         assert played and all(len(r["rivals"]) == 3 + preset.league.classical_rivals for r in played)
-        assert all(set(r["rivals"][:3]) <= {"base", "snap0000", "snap0001"} for r in played)
+        assert all(set(r["rivals"][:3]) <= {"snap0000", "snap0001"} for r in played)
         assert all(r["rivals"][3] in preset.league.baselines for r in played)
     else:
         assert not (out / "league.jsonl").exists()

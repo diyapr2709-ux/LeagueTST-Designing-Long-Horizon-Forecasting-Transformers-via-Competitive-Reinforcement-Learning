@@ -58,6 +58,7 @@ def feedback_permutation_gate(policy: SearchPolicy, tables: Sequence[Table], sea
     _refuse_targets(tables)
     rules = step_rules(kind, preset)
     cap = {"max_steps": rules["max_steps"]} if rules["max_steps"] else {}
+    k = rules["k"] if rules["k"] is not None else k
     real, permuted, blocks = [], [], []
     for t in tables:
         scorer = Scorer(t, spec.score, spec.regret_clip)

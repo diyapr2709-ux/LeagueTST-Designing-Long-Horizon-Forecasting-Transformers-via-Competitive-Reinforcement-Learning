@@ -156,7 +156,7 @@ def run_search(policy: ClaudePolicy, guard: BudgetGuard, env, search_id: str, k:
                 status = "idle_limit"
                 break
             obs = env.observation()
-            want = max(1, min(k, math.ceil(obs.budget_total - obs.budget_used)))
+            want = k
             env.submit(policy.step(obs, want, rng_seed))
             steps += 1
             idle = 0 if env.observation().budget_used > obs.budget_used else idle + 1

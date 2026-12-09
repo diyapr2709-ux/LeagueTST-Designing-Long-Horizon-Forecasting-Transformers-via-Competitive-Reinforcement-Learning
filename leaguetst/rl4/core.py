@@ -302,7 +302,9 @@ class Core:
         return self._trajectories([env], [])[0]
 
     def proposals_per_step(self, obs: Observation, k: int) -> int:
-        return max(1, min(int(k), math.ceil(obs.budget_total - obs.budget_used)))
+        """k at every step, never cut near the end of the budget (A42.3): training prompts as deployment does; the
+        Episode stops at the first lookup the budget refuses."""
+        return int(k)
 
     def feasible(self, obs: Observation, config: Mapping[str, Any]) -> bool:
         """Whether a config (in the observation's labels) is one of the table's valid configs (for B's policy)."""
