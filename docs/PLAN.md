@@ -1490,3 +1490,12 @@ Asked because the attempt-4 critic marked them OWNER-ONLY (critic_registration_R
   aimed at the ICML 2027 deadlines.
 * First public push: the GitHub repository was public from its creation on 2026-10-29; under the critic's rule a
   Claude model released after that date (Fable 5.2, 2026-11-09) runs on anonymised tables only.
+
+## Owner decision on the 8B venue, 8 Dec 2026 evening (before A42 is committed)
+
+* Nexus is dropped as a venue ("avoid nexus"). The Qwen3-8B SFT, training, gates and LLM deployment run on Zaratan
+  GPUs of any available type (A100, H100, V100) under msai635-class, inside the LeagueTST SU cap and the registered
+  cut ladder; the smoke run times each card type and the cheapest per unit of work is used per stage. The owner
+  accepted that the primary may be recorded "not run for compute" if the smoke's projection cannot fit the remaining
+  SU after the cut ladder; no smaller base replaces Qwen3-8B (5 Dec decision stands). The rule-10 venue line in
+  CLAUDE.md is updated to match. The Nexus sponsor approval recorded in docs/ISSUES.md on 8 Dec is not used.
