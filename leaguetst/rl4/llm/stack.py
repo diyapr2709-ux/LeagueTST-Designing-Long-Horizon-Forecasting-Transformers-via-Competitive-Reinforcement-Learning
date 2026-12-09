@@ -29,11 +29,12 @@ def load_object(path: str) -> Any:
 def build(model_key: str, backend: str, device: str, prompt_spec: PromptSpec, decode: DecodeSpec,
           init_adapter: str | Path | None = None, ref_adapter: str | Path | None = None,
           speed_log: str | Path | None = None, gradient_checkpointing: bool = True,
-          vllm_kwargs: dict[str, Any] | None = None, feasible=None):
+          vllm_kwargs: dict[str, Any] | None = None, feasible=None, dtype: str = "bfloat16"):
     """(tokenizer, PEFT model with a trainable "policy" adapter and an optional frozen "ref", policy).
-    ``feasible`` is the core's feasibility test (leaguetst.rl4.core.Core.feasible)."""
+    ``feasible`` is the core's feasibility test (leaguetst.rl4.core.Core.feasible); ``dtype`` is bfloat16, or float16
+    on a card without bf16 (V100), for the trainer's model and the sampler alike."""
     spec = models.get(model_key)
-    tok, base = models.load_hf(model_key, device=device)
+    tok, base = models.load_hf(model_key, device=device, dtype=dtype)
     if gradient_checkpointing and model_key != "tiny":
         base.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
         base.enable_input_require_grads()
@@ -47,7 +48,8 @@ def build(model_key: str, backend: str, device: str, prompt_spec: PromptSpec, de
     if backend == "hf":
         sampler = HFBackend(tok, model, device=device, end_tokens=(spec.end_token,))
     elif backend == "vllm":
-        sampler = VLLMBackend(spec.hf_id, spec.revision, end_tokens=(spec.end_token,), **(vllm_kwargs or {}))
+        sampler = VLLMBackend(spec.hf_id, spec.revision, end_tokens=(spec.end_token,), dtype=dtype,
+                              **(vllm_kwargs or {}))
     else:
         raise ValueError(f"unknown backend {backend}")
     generator = Generator(sampler, decode, speed_log, label=model_key)

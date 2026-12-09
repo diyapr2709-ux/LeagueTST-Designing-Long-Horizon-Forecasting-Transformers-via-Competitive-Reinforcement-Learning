@@ -10,6 +10,10 @@
   GPUs, or SU) before it starts and settles its measured use at the end; open
   reservations count at their worst case, so concurrent jobs cannot overrun.
 
+* Inside a Zaratan job (scripts/rl4_launch/zaratan_job.sh): the kill date,
+  and every file of the pinned weights in the read-only Hugging Face cache
+  against its sha256 manifest (written by zaratan_stage.sh), read-only.
+
 Run as: python -m leaguetst.rl4.llm.preflight check --root . --kill-date 2026-12-31 --cap 400 --unit gpu_hours
     --usage-ledger $SCRATCH/leaguetst/rl4/usage.jsonl --job $SLURM_JOB_ID --worst 8
 and at the end: python -m leaguetst.rl4.llm.preflight settle --usage-ledger ... --job ... --used 5.3
@@ -115,6 +119,45 @@ def check(root: str | Path, kill_date: str, cap: float, unit: str, usage_ledger:
     return reserve(usage_ledger, job, worst, cap, unit)
 
 
+def weights_manifest_path(cache: str | Path, spec) -> Path:
+    """The sha256 manifest of a model's staged files: <cache>/<name>-<revision>.sha256 (zrun's naming)."""
+    return Path(cache) / f"{spec.hf_id.split('/')[-1]}-{spec.revision}.sha256"
+
+
+def snapshot_dir(cache: str | Path, spec) -> Path:
+    return Path(cache) / ("models--" + spec.hf_id.replace("/", "--")) / "snapshots" / spec.revision
+
+
+def weights_problems(cache: str | Path, model_key: str) -> list[str]:
+    """Every way the staged weights of ``model_key`` differ from their manifest: a missing manifest or file, a sha256
+    that differs, a file not listed, or a writable file."""
+    import hashlib
+
+    from leaguetst.rl4.llm.models import get
+
+    spec = get(model_key)
+    manifest, folder = weights_manifest_path(cache, spec), snapshot_dir(cache, spec)
+    if not manifest.exists():
+        return [f"no manifest {manifest}"]
+    listed = {}
+    for line in manifest.read_text().splitlines():
+        if line.strip():
+            digest, name = line.split(maxsplit=1)
+            listed[name.strip()] = digest
+    problems = []
+    present = {str(p.relative_to(folder)): p for p in folder.rglob("*") if p.is_file()} if folder.exists() else {}
+    for name, digest in listed.items():
+        path = present.get(name)
+        if path is None:
+            problems.append(f"missing {name}")
+        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            problems.append(f"sha256 differs for {name}")
+        elif os.access(path.resolve(), os.W_OK):
+            problems.append(f"{name} is writable")
+    problems += [f"unlisted {name}" for name in present if name not in listed]
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -132,6 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cap", type=float, required=True)
     r.add_argument("--unit", choices=("gpu_hours", "su"), required=True)
     r.add_argument("--worst", type=float, required=True)
+    j = sub.add_parser("job", help="inside a Zaratan job: the kill date and the staged weights")
+    j.add_argument("--kill-date", required=True)
+    j.add_argument("--hf-cache", required=True)
+    j.add_argument("--model", required=True)
     s = sub.add_parser("settle")
     s.add_argument("--usage-ledger", required=True)
     s.add_argument("--job", required=True)
@@ -142,6 +189,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             total = check(args.root, args.kill_date, args.cap, args.unit, args.usage_ledger, args.job, args.worst)
             print(f"preflight passed; committed {total:.2f} of {args.cap:.2f} {args.unit}")
+        elif args.command == "job":
+            check_kill_date(args.kill_date)
+            problems = weights_problems(args.hf_cache, args.model)
+            if problems:
+                raise PreflightError(f"weights of {args.model}: " + "; ".join(problems[:10]))
+            print(f"preflight passed: {args.model} weights match their manifest")
         elif args.command == "reserve":
             check_kill_date(args.kill_date)
             total = reserve(args.usage_ledger, args.job, args.worst, args.cap, args.unit)

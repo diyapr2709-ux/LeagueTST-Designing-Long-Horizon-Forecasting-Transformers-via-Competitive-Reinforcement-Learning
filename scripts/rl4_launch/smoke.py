@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from dataclasses import replace
@@ -72,6 +73,10 @@ def parse(argv=None):
     p.add_argument("--deploy-seeds", type=int, default=2)
     p.add_argument("--core", default="leaguetst.rl4.core:make_core")
     p.add_argument("--core-kwargs", default="{}")
+    p.add_argument("--dtype", default="bfloat16", choices=("bfloat16", "float16"),
+                   help="float16 only on a card without bf16 (V100); the mismatch stop applies as always")
+    p.add_argument("--card", default=os.environ.get("ZRUN_DEVICE_LABEL"),
+                   help="the card's zrun label (a100, h100, mig-1g.5gb), for SU per update")
     p.add_argument("--objective", default="leaguetst.rl4.objective")
     p.add_argument("--gpu-memory-utilization", type=float, default=0.45)
     p.add_argument("--max-model-len", type=int, default=8192)
@@ -107,12 +112,23 @@ def write_measure(out: Path, report: dict, preset, args) -> str:
             "seconds_per_update": report["seconds_per_update"], "seconds_rollout": report["seconds_rollout"],
             "seconds_train": report["seconds_train"], "decode_tokens_per_s": report["decode_tokens_per_s"],
             "t_D": report["t_D"], "peak_gb": report["peak_gb"], "memory": report["memory"], "sizes": report["sizes"],
+            "card": report["card"], "dtype": report["dtype"], "su_per_update": report["su_per_update"],
             "k_v3_1": report["k_v3_1"], "note": report["note"]}
     text = json.dumps(body, indent=1, sort_keys=True, default=str) + "\n"
     (out / "measure.json").write_text(text)
     digest = hashlib.sha256(text.encode()).hexdigest()
     (out / "measure.json.sha256").write_text(f"{digest}  measure.json\n")
     return digest
+
+
+SU_PER_GPU_HOUR = {"a100": 48.0, "h100": 144.0, "v100": 12.0, "mig-1g.5gb": 7.0}
+"""Zaratan msai635-class billing per GPU-hour (zrun README; V100 per the owner's decision of 8 Dec)."""
+
+
+def su_per_update(rows, card: str | None) -> list[float] | None:
+    """Zaratan SU of each update at the card's rate; None when the card is unknown (a CPU run)."""
+    rate = SU_PER_GPU_HOUR.get(str(card)) if card else None
+    return None if rate is None else [r["seconds_update"] * rate / 3600 for r in rows]
 
 
 MEMORY_SHARE = 0.95
@@ -173,7 +189,7 @@ def main(argv=None) -> dict:
     vllm_kwargs = {"gpu_memory_utilization": args.gpu_memory_utilization, "max_model_len": args.max_model_len}
     tok, model, policy = build(args.model, args.backend, args.device, prompt, decode,
                                speed_log=out / "speed.jsonl", vllm_kwargs=vllm_kwargs,
-                               feasible=None if synthetic else getattr(core, "feasible", None))
+                               feasible=None if synthetic else getattr(core, "feasible", None), dtype=args.dtype)
     loaded = time.perf_counter() - start
     cfg = TrainConfig.from_preset(preset, args.arm, min_tables=min(MIN_TABLES, tables), smoke=tables < MIN_TABLES,
                                   micro_batch=args.micro_batch, eval_every=args.updates, eval_searches=1,
@@ -201,6 +217,7 @@ def main(argv=None) -> dict:
                   "budget": reward.search_budget, "reasoning": decode.reasoning_tokens, "answer": decode.answer_tokens,
                   "max_steps": cfg.max_steps},
         "trainer_summary": summary, "t_D": t_d, "wall_seconds": time.perf_counter() - start,
+        "card": args.card, "dtype": args.dtype, "su_per_update": su_per_update(rows, args.card),
         "note": "timings on the smoke core; not a result",
     }
     report["k_v3_1"] = {"mismatch_within_0.05": report["mismatch_mean"] <= 0.05,

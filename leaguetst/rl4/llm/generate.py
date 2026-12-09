@@ -255,11 +255,12 @@ class VLLMBackend:
 
     def __init__(self, model_id: str, revision: str, *, max_lora_rank: int = 32, max_loras: int = 8,
                  gpu_memory_utilization: float = 0.45, max_model_len: int = 8192, seed: int = 0,
-                 sleep_mode: bool = True, end_tokens: Sequence[str] = ("<|im_end|>",), **engine_kwargs: Any):
+                 sleep_mode: bool = True, end_tokens: Sequence[str] = ("<|im_end|>",), dtype: str = "bfloat16",
+                 **engine_kwargs: Any):
         import vllm
 
         self._vllm = vllm
-        self.llm = vllm.LLM(model=model_id, revision=revision, tokenizer_revision=revision, dtype="bfloat16",
+        self.llm = vllm.LLM(model=model_id, revision=revision, tokenizer_revision=revision, dtype=dtype,
                             enable_lora=True, max_lora_rank=max_lora_rank, max_loras=max_loras,
                             enable_prefix_caching=True, enable_sleep_mode=sleep_mode,
                             gpu_memory_utilization=gpu_memory_utilization, max_model_len=max_model_len, seed=seed,
