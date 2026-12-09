@@ -1,0 +1,580 @@
+{
+  "allow_ett2_ablation": false,
+  "array_size": 4,
+  "estimate": {
+    "basis": "A40 planning values (3.99 s per epoch long; 0.38 s x W / 549 short), the pilot's largest per-config mean seconds per epoch for grid configs when given; every run at its cap",
+    "largest_shard": 20,
+    "largest_shard_su": 24.5,
+    "pilot_seconds_per_epoch": {},
+    "rule": "array size x the largest shard's time limit x the GPU's SU per hour (zrun books one --time)",
+    "shard_seconds": [
+      7980.0,
+      7980.0,
+      7980.0,
+      7980.0
+    ],
+    "su_per_hour": 7.0,
+    "suggested_time": "03:30:00",
+    "worst_case_su": 98.0
+  },
+  "families_sha256": "d048c40dd3ff651d2367ad4c866ba8bd4a48a3407dc52eb25cfdf39621ec017a",
+  "gpu": "mig",
+  "item": "RQ3X_PT42",
+  "kind": "leaguetst_external_table_spec",
+  "log_timing": true,
+  "n_configs_per_task": 2,
+  "per_task_min": null,
+  "registration": "A40",
+  "rq3x_cap": {
+    "bookings_su": 98.0,
+    "cap_su": 500.0,
+    "one_relaunch_su": 24.5,
+    "rule": "sum of the worst-case bookings of every RQ3X_Y16 and RQ3X_PT42 spec plus one relaunch of the largest shard, on MIG",
+    "specs": 1,
+    "total_su": 122.5
+  },
+  "seed": null,
+  "seeds": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026,
+    2027,
+    2028,
+    2029,
+    2030
+  ],
+  "shape": "long",
+  "shards": [
+    {
+      "index": 0,
+      "model_configs": {
+        "patchtst42_long_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        },
+        "patchtst42_long_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "beijing_aotizhongxin_long"
+    },
+    {
+      "index": 1,
+      "model_configs": {
+        "patchtst42_long_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        },
+        "patchtst42_long_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "pems08_long"
+    },
+    {
+      "index": 2,
+      "model_configs": {
+        "patchtst42_long_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        },
+        "patchtst42_long_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "oikolab_weather_long"
+    },
+    {
+      "index": 3,
+      "model_configs": {
+        "patchtst42_long_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        },
+        "patchtst42_long_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 16,
+          "stride": 8
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_long_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_long_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "solar_long"
+    }
+  ],
+  "split": {
+    "config": "configs/external_tasks.json",
+    "seed": 20261205,
+    "sha256": "4f6adb0ae9a15b9be438a8eb0e401244c434ea3869630f01b234f39219932d86"
+  },
+  "subset": "pt42",
+  "tasks": {
+    "beijing_aotizhongxin_long": {
+      "ablation_only": false,
+      "group": "beijing_air",
+      "horizon": 336,
+      "input_len": 336,
+      "manifest_sha256": "3c0de311272cf6a45ce037ae71955c5e7a12a015a0eca3e14968f9285e096687",
+      "recipe_dataset": "ETTh1",
+      "shape": "long",
+      "side": "held_out",
+      "train_windows": 8000,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 128,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0001,
+        "lr_schedule": "type3",
+        "patience": 100
+      }
+    },
+    "oikolab_weather_long": {
+      "ablation_only": false,
+      "group": "oikolab_weather",
+      "horizon": 336,
+      "input_len": 336,
+      "manifest_sha256": "8b45c3e7733d9451eb5e1baf668c8ceb51ece39005d3ee23737c59e68d5eaf4b",
+      "recipe_dataset": "ETTh1",
+      "shape": "long",
+      "side": "train",
+      "train_windows": 8000,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 128,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0001,
+        "lr_schedule": "type3",
+        "patience": 100
+      }
+    },
+    "pems08_long": {
+      "ablation_only": false,
+      "group": "caltrans_pems",
+      "horizon": 336,
+      "input_len": 336,
+      "manifest_sha256": "32e19a906187d27229625da528d76fab7ccd205138399cf80f7056edc4394841",
+      "recipe_dataset": "ETTh1",
+      "shape": "long",
+      "side": "train",
+      "train_windows": 8000,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 128,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0001,
+        "lr_schedule": "type3",
+        "patience": 100
+      }
+    },
+    "solar_long": {
+      "ablation_only": false,
+      "group": "solar_alabama",
+      "horizon": 336,
+      "input_len": 336,
+      "manifest_sha256": "5ccbc9368bdad692d1efff02710edf50e2f9be5e0adbb35c2dd81c1ad59258c0",
+      "recipe_dataset": "ETTh1",
+      "shape": "long",
+      "side": "held_out",
+      "train_windows": 4585,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 128,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0001,
+        "lr_schedule": "type3",
+        "patience": 100
+      }
+    }
+  }
+}
