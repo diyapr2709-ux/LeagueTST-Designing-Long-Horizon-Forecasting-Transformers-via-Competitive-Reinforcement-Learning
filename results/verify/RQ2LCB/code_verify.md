@@ -259,3 +259,124 @@ None of these differs from the config. "layout" is an expectation, checked by pa
 
 The tracked files in the worktree are unchanged. Some git-ignored __pycache__ files under leaguetst/ were refreshed by
 my scratch imports.
+
+---
+
+Confirmation: PASS
+
+# Confirmation of the fixes at 5b32a05b (9 Dec 2026)
+
+Checked: `git diff 09c037a9..5b32a05b` (leaguetst/lcbench/schema.py, search.py, table.py; scripts/rq2lcb.py,
+rq2lcb_align.py, rq2lcb_convert.py, report.py; configs/rq2lcb_exposure.json; tests/test_rq2lcb.py), against R1 to R8
+above and the developer's dated-note draft (/Users/diyap/leaguetst_sessions/work/rq2lcb_dated_note_draft.md). No LCBench
+file was opened. All checks ran in the scratchpad: compare2.py, check_stops.py and check_report2.py in
+/private/tmp/claude-501/s/446197880188/scratchpad/verify_rq2lcb/.
+
+* R1: confirmed. search.py:48-49 now draws the coordinate first, then its value. Against my own A41-order RE, 10 of 10
+  seeds give identical 100-lookup sequences (4 of 10 differed before). Accounting is exact: 5,000 epochs on 100
+  distinct configs per run. TPE still matches on 3 of 3 seeds. The reference test now runs seeds 0 to 9.
+* R2: confirmed. select_reading (rq2lcb.py) chooses one reading in the stated order. The `assert choice in holding`
+  cannot fail: each branch's choice is a bullet whose condition holds. report.py prints only `selected`, and
+  summary.json keeps `holding`.
+  * On synthetic summaries, a matched drop that is also non-inferior selects matched_drop, so the earlier
+    contradictory pair no longer prints.
+  * The sentence wording is superseded by the critic's D1, confirmed separately below.
+* R3: confirmed as a rule. spread_reading takes the 95% Hodges-Lehmann interval of the per-task log label-SD ratio:
+  over 200 random fixtures it differs from my own by 0, and the word agrees in every case. The median is printed and
+  chooses nothing. The three-way word and the reading texts are superseded by the critic's D2, confirmed separately
+  below.
+* R4: no code change was needed. The behaviour is recorded in the note draft, and the critic accepted it (N.3).
+* R5: confirmed. per_task.json holds `set_ids_sha256` (the SHA-256 of the sorted ids, built as the draws' digests are),
+  and no config id is written. My recomputed digests equal the developer's for all 19 scored runs. The draw digests and
+  set metrics (largest difference 2.7e-15) are unchanged.
+* R6: confirmed, and it cannot be skipped from a checkout.
+  * require_clean (schema.py) is the first statement of rq2lcb_align.run and rq2lcb_convert.run. In rq2lcb.main it
+    follows directly after checked_git_hash, before the exposure record, the MANIFEST or any input is read.
+  * With a "-dirty" hash, all three stopped with StopRun before my input-opening sentinels were reached. A clean hash
+    went on to the input step.
+  * LEAGUETST_GIT_HASH cannot hide a dirty tree inside a checkout: checked_git_hash then still returns HEAD plus
+    "-dirty". Only a copy without .git (the existing cluster mechanism) skips the dirty test.
+  * rq2lcb.py's DIRTY_PATHS now include configs/rq2lcb_exposure.json and results/rq2lcb/alignment.json, so both must
+    be committed before the run.
+* R7: confirmed. table.preflight is called unconditionally in analyse_task, after the 1,000-id refusal and before
+  seed_sd, the referee fit and any search. I made referee_mod.build, run_search and seed_sd raise if called; then:
+  * a zero epoch-50 value stopped before any of them;
+  * a negative epoch-3 value stopped before any of them;
+  * a constant momentum coordinate stopped before any of them;
+  * a zero at epoch 4 did not stop (it is outside k = 1 to 3, as the note says);
+  * a zero training value did not stop (it is floored, as in replay).
+
+  StopRun survives pickling with its reason, and with --workers above 1 the pool cancels pending tasks. Nothing is
+  written in any stop.
+
+  The check is per task. With one worker, a stop on a later task comes after earlier tasks' searches, but no value is
+  printed or written. A global preflight pass before the first task would save compute; it is optional.
+* R8: confirmed. The --prior-exposure flag is gone. read_exposure reads configs/rq2lcb_exposure.json ("seen", source
+  docs/ISSUES.md 2026-12-08), refuses any other value or an empty source, and records the file's digest. With "seen",
+  every rendered sentence carries the caveat.
+* Recommendations taken:
+  * non-finite task differences are counted per test (`non_finite_tasks`);
+  * package versions are recorded in both outputs;
+  * convert checks alignment.json's config SHA-256;
+  * the five-run rule is commented.
+* Tests: tests/test_rq2lcb.py with the ten existing report test files gave 282 passed, 8 skipped, 0 failed (exit 0).
+  The skips are ConfigSpace and smac imports, and four real-ledger tests.
+
+This confirmation covers the code at 5b32a05b. The registered sentence texts must then follow the critic's D1 and D2
+(A41 note 1). A41 note 1 must be committed to docs/PLAN.md before any LCBench file is opened, and the next commit's
+changed lines are confirmed below.
+
+---
+
+Confirmation: PASS
+
+# Confirmation of 426b6b9f against A41 note 1 with the critic's D1 and D2 (9 Dec 2026)
+
+Checked: `git diff 5b32a05b..426b6b9f`:
+* scripts/report.py rq2lcb_sentences and the section text;
+* scripts/rq2lcb.py spread_reading, reading and analyse_task;
+* configs/rq2lcb.json;
+* tests.
+
+I checked these against D1 and D2 (/Users/diyap/leaguetst_sessions/work/critic_registrations_RQ3X_RQ2LCB.md, N.6)
+and the updated note draft (/Users/diyap/leaguetst_sessions/work/rq2lcb_dated_note_draft.md). No LCBench file was
+opened.
+
+Method: check_d1d2.py (scratchpad folder above) builds summaries through the developer's summarise for 9 scenarios,
+each under both exposure values and for both methods (36 checks). It then compares every reading sentence and every
+narrowness sentence character for character with D1 and D2's texts. I write the expected strings myself and compute
+the narrowness word with my own Hodges-Lehmann code on the per-task log ratios. The 9 scenarios:
+* matched drop with non-inferiority and the epoch-k clause;
+* matched drop without non-inferiority;
+* matched higher;
+* plain higher;
+* plain drop with non-inferiority, once for each of the three narrowness words;
+* plain drop, unresolved;
+* no plain rejection.
+
+Result: 0 mismatches.
+* D1, within-margin clause: when the selected matched-drop reading is also non-inferior, the sentence adds "; the drop
+  lies within E5's margin 0.05 (non-inferiority shown, Hodges-Lehmann [d], 97.5% interval [lo, hi])" after "of the same
+  label range". The epoch-k clause follows it. Without non-inferiority there is no clause.
+* D1, search-higher text: "the referee's tau on search-chosen sets was higher than on [quality-matched | plain] random
+  sets (Hodges-Lehmann [d], 95% interval [lo, hi], Holm-adjusted [h])". This is exact for both comparisons.
+* D2, the word: spread_reading gives "narrower than" when the uncorrected 95% Hodges-Lehmann interval of the per-task
+  log label-SD ratio lies below 0, "wider than" when it lies above 0, and otherwise "not shown to be narrower than". It
+  agreed with my computation in every case, and the median chooses nothing. The second "May write" sentence matches
+  D2, including "(95% interval of the ratio [lo, hi])".
+* D2, the reading: "consistent with range restriction" appears only with "narrower than". With "wider than" or "not
+  shown to be narrower than", the plain-drop-with-non-inferiority reading prints D2's alternative sentence word for
+  word, ending "so a narrower label SD is not shown to explain the drop". The section text says "uncorrected and
+  descriptive (no p, no Holm)".
+* Exactly one reading sentence prints per method. With exposure "seen", every sentence carries the caveat, and every
+  sentence ends with A41's closing line.
+* configs/rq2lcb.json: the only change is the added refusals.min_scored_runs: 5, which the note records. analyse_task
+  uses it for missing method values, and search.min_set_size keeps its own meaning (the five-config set minimum).
+* Tests: tests/test_rq2lcb.py with the ten existing report test files gave 290 passed, 8 skipped, 0 failed (exit 0).
+  They now cover each D1 and D2 case.
+
+Conditions before any LCBench file is opened (unchanged from A41 and the critic's N.0):
+* A41 note 1, with D1 and D2 word for word, must be committed to docs/PLAN.md. It is in neither main's checkout nor
+  this branch's at the time of writing.
+* configs/rq2lcb.json is final before rq2lcb_align.py runs, because the converter checks alignment.json's config digest
+  against the current one.
