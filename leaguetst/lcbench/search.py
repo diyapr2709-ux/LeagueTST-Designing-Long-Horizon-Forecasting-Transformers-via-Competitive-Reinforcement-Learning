@@ -45,7 +45,8 @@ def regularized_evolution(population_size: int = 20, sample_size: int = 5) -> Ca
             picks = rng.choice(len(population), size=min(sample_size, len(population)), replace=False)
             parent = min((population[i] for i in picks), key=lambda item: item[1])[0]
             point = space.point(parent).copy()
-            point[int(rng.integers(len(point)))] = rng.random()
+            j = int(rng.integers(len(point)))  # the coordinate first, then its new value (A41's order)
+            point[j] = rng.random()
             child = space.snap(point, seen)
             population.append((child, oracle.full(child)))
             seen.add(child)

@@ -1067,7 +1067,8 @@ def rq2lcb_word(test: dict) -> str:
 
 
 def rq2lcb_sentences(s: dict) -> list[str]:
-    """A41's "May write" sentences and the readings its fixed rule selects, per method, from summary.json."""
+    """A41's "May write" sentences and the one reading per method that the rule selects (summary.json's
+    readings[method]["selected"]; precedence and the narrowness rule as the dated note fixes them)."""
     caveat = "; registered after LCBench summary values were seen" if s["prior_exposure"] == "seen" else ""
 
     def end(text: str) -> str:
@@ -1091,14 +1092,16 @@ def rq2lcb_sentences(s: dict) -> list[str]:
             f"{fmt_p(q['wilcoxon']['p'])}, Holm-adjusted {fmt_p(q['p_holm'])}; non-inferiority at E5's margin 0.05 "
             f"{'shown' if ni['shown'] else 'not shown'}, 97.5% lower end {hl975['low']:+.3f}) and {rq2lcb_word(p)} that "
             f"on plain random sets ({plain_fields})."))
-        narrower = "narrower than" if sp["narrower"] else "not narrower than"
+        narrower = "narrower than" if sp["narrower"] else "not shown to be narrower than"
+        ratio_ci = (f" (95% interval of the ratio [{sp['ratio_interval'][0]:.3f}, {sp['ratio_interval'][1]:.3f}])"
+                    if sp["ratio_interval"] else "")
         out.append(end(f"Search-chosen sets ({name}) were {narrower} plain random sets: median ratio of label SD "
-                       f"{sp['median_label_sd_ratio']:.3f} across tasks."))
+                       f"{sp['median_label_sd_ratio']:.3f} across tasks{ratio_ci}."))
         below = s["descriptive"][method]["tau_true"]["matched"]
         n_below = below["quantiles"]["n"] if below["quantiles"] else 0
         out.append(end(f"On {below['n_below_zero']} of {n_below} tasks the referee's tau on search-chosen sets ({name}) "
                        "was below its tau on matched sets."))
-        for bullet in r["bullets"]:
+        for bullet in [r["selected"]]:  # one reading per method (dated note): r["holding"] lists every bullet that holds
             if bullet == "plain_drop_with_matched_non_inferiority":
                 text = (f"consistent with range restriction on these tasks: search-chosen sets were {narrower} plain "
                         f"random sets (median label-SD ratio {sp['median_label_sd_ratio']:.3f}), and against random sets "
@@ -1162,7 +1165,10 @@ def rq2lcb_section(path: Path | None = None, verify_dir: Path | None = None) -> 
              "Hodges-Lehmann estimate and its distribution-free 95% interval; beside each, a paired percentile bootstrap "
              "over tasks of the mean difference, printed and used by no reading. Matched non-inferiority: E5's margin "
              "0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods). Method values missing "
-             f"(fewer than five scored runs): {missing}. Per-task values appear only as distributions. "
+             f"(fewer than five scored runs): {missing}. Per-task values appear only as distributions. One reading "
+             "sentence per method, selected by the dated note's precedence (a Holm rejection of the matched test first, "
+             "then one of the plain test, then no rejection); 'narrower than' only when the 95% Hodges-Lehmann interval "
+             "of the per-task label-SD ratio lies below 1. "
              + ("Registered after LCBench summary values were seen. " if s["prior_exposure"] == "seen" else "")
              + verified_note(marker, "results/verify/RQ2LCB/") + ".", "",
              "| test | method | search-like minus | tasks (zero differences) | Hodges-Lehmann [95%] | Wilcoxon p | "

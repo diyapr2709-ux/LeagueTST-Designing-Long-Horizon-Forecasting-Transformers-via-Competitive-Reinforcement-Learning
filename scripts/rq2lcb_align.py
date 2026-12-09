@@ -11,7 +11,8 @@ in the suffix, in every config of every task; critic R.6), whether every task re
 hash. The layout and seed-key strings of configs/rq2lcb.json are expectations: a structure that differs stops.
 
 Stops and writes nothing when: an input fails its SHA-256 check; a listed task is absent from either file; a key
-match is not unique; the epoch field does not identify epoch 1 and epoch 50 in every task; or alignment.json exists.
+match is not unique; the epoch field does not identify epoch 1 and epoch 50 in every task; alignment.json exists; or
+this script, leaguetst/lcbench or configs/rq2lcb.json has uncommitted changes (one run at a clean commit).
 
 Example:
     python scripts/rq2lcb_align.py
@@ -30,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 from leaguetst.lcbench.align import alignment  # noqa: E402
 from leaguetst.lcbench.parse import read_lw, read_three_seed  # noqa: E402
 from leaguetst.lcbench.schema import (CONFIG_PATH, StopRun, check_inputs, load_config, manifest_tasks,  # noqa: E402
-                                      sha256_file)
+                                      require_clean, sha256_file)
 from leaguetst.lcbench.stream import iter_configs, open_lw, open_zip_member  # noqa: E402
 from leaguetst.utils.githash import checked_git_hash  # noqa: E402
 
@@ -38,6 +39,7 @@ DIRTY_PATHS = ("scripts/rq2lcb_align.py", "leaguetst/lcbench", "configs/rq2lcb.j
 
 
 def run(cfg: dict, out: Path, git_hash: str) -> dict:
+    require_clean(git_hash, DIRTY_PATHS)
     if out.exists():
         raise StopRun(f"{out} exists; the alignment check runs once")
     tasks = manifest_tasks(cfg)

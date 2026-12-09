@@ -138,6 +138,29 @@ def cube(hp: np.ndarray, names: list[str], log_scale: list[str]) -> np.ndarray:
     return (x - low) / (high - low)
 
 
+def preflight(data: TaskData, eligible_ids: np.ndarray, cfg: dict[str, Any]) -> None:
+    """Checks on one task before its referee is fitted or any search runs (dated note to A41, verifier R7).
+
+    E2's recipe takes the log of the epoch-50 validation cross-entropy (the referee's target) and of the validation
+    cross-entropy at epochs 1 to k (its features), and the TPE tell takes the log of the epoch-50 value, so every
+    eligible id must have both above 0 for k up to the largest k in the grid. The unit cube needs every coordinate to
+    vary over the task's configs and every log-scale hyperparameter to be positive. Any failure stops the whole run with
+    the task and the count, before anything is written; no task is replaced or skipped.
+    """
+    rows = np.searchsorted(data.ids, eligible_ids)
+    k_max = max(cfg["referee"]["k_grid"])
+    bad_final = int(np.sum(~(data.final[rows] > 0)))
+    bad_early = int(np.sum(np.any(~(data.val[rows, :k_max] > 0), axis=1)))
+    if bad_final or bad_early:
+        raise StopRun(f"{data.task}: {bad_final} eligible ids have a non-positive epoch-50 validation cross-entropy and "
+                      f"{bad_early} a non-positive one at epochs 1 to {k_max}; the logs of E2's recipe and of the TPE "
+                      "tell are undefined there")
+    try:
+        cube(data.hp, cfg["hyperparameters"]["names"], cfg["hyperparameters"]["log_scale"])
+    except StopRun as stop:
+        raise StopRun(f"{data.task}: {stop.reason}") from None
+
+
 class CubeSpace:
     """The search space of one task: its eligible ids (ascending) and their cube points."""
 

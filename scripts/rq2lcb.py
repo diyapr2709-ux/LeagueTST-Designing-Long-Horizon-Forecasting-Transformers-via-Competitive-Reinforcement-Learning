@@ -25,19 +25,29 @@ five scored runs has no task value, counted). For tau_true, T1 RE minus matched,
 plain, T4 TPE minus plain: exact two-sided Wilcoxon signed-rank (zeros dropped and counted), Holm at 0.05, the
 Hodges-Lehmann estimate and its distribution-free 95% interval (the test readings); beside each, a paired percentile
 bootstrap over tasks of the mean difference (4,000 resamples, seed 0) that no reading uses. Matched non-inferiority:
-the lower end of the 97.5% Hodges-Lehmann interval of search-like minus matched lies above -0.05. Readings are
-selected per method by A41's fixed rule (RE reads T3 and T1, TPE reads T4 and T2) and stored as flags.
+the lower end of the 97.5% Hodges-Lehmann interval of search-like minus matched lies above -0.05. Readings: A41's
+fixed rule per method (RE reads T3 and T1, TPE reads T4 and T2); every bullet whose condition holds is recorded, and
+one is selected by the precedence of the dated note (a Holm rejection of the matched test first, then a rejection of
+the plain test, then "no plain rejection"). "Narrower than" (spread) is decided by the distribution-free 95%
+Hodges-Lehmann interval of the per-task log ratio of label SD, search-like over plain: narrower when its upper end is
+below 0 (dated note), never by the point estimate.
 
 Refusals (printed with reasons; nothing relaxed, no task replaced): an input or derived file failing its SHA-256
-check, a test field in the derived arrays or an alignment record that does not match stops the script before it
-writes anything; a task with fewer than 1,000 eligible ids is refused; a method with fewer than five scored runs on a
-task has no value there.
+check, a test field in the derived arrays, an alignment record that does not match, uncommitted changes in the code,
+config, exposure record or alignment.json (one run at a clean commit), or, on any scored task, a non-positive epoch-50
+validation cross-entropy, a non-positive one at epochs 1 to 3 or a constant cube coordinate (dated note) stops the
+script before it writes anything; a task with fewer than 1,000 eligible ids is refused; a method with fewer than five
+scored runs on a task has no value there.
+
+Prior exposure (A41, Stated now): read from the committed configs/rq2lcb_exposure.json, never from the command line;
+"seen" puts "registered after LCBench summary values were seen" on every sentence.
 
 Outputs (written once, together, at the end): results/rq2lcb/per_task.json and results/rq2lcb/summary.json, with the
-git hash, input digests, k per task and every refusal. Per-set metrics only: no curve, config value or test field.
+git hash, input digests, package versions, k per task and every refusal. Per-set metrics only: no curve, config
+value, config id or test field (each search-like set is recorded as the SHA-256 of its sorted ids, as the draws are).
 
 Example (detached, CLAUDE.md "Long jobs"):
-    nohup python scripts/rq2lcb.py --prior-exposure not_seen --workers 4 --status /tmp/rq2lcb.status > rq2lcb.log 2>&1 &
+    nohup python scripts/rq2lcb.py --workers 4 --status /tmp/rq2lcb.status > rq2lcb.log 2>&1 &
 """
 
 from __future__ import annotations
@@ -62,9 +72,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from e5_readability import pair_spread, random_pair_regret  # noqa: E402
 from leaguetst.lcbench import referee as referee_mod  # noqa: E402
 from leaguetst.lcbench import stats  # noqa: E402
-from leaguetst.lcbench.schema import CONFIG_PATH, StopRun, check_inputs, load_config, manifest_tasks, sha256_file  # noqa: E402
+from leaguetst.lcbench.schema import (CONFIG_PATH, StopRun, check_inputs, load_config, manifest_tasks,  # noqa: E402
+                                      require_clean, sha256_file)
 from leaguetst.lcbench.search import method_for, run_search  # noqa: E402
-from leaguetst.lcbench.table import (coincidence_share, eligible, label, load_task, seed_sd,  # noqa: E402
+from leaguetst.lcbench.table import (coincidence_share, eligible, label, load_task, preflight, seed_sd,  # noqa: E402
                                      space_for)
 from leaguetst.utils.githash import checked_git_hash  # noqa: E402
 
@@ -73,8 +84,9 @@ KINDS = ("matched", "plain")
 METRICS = ("tau_true", "tau_final", "top2_regret_sd", "random_pair_regret_sd", "excess_sd", "label_sd",
            "near_tie_share", "tau_separated", "tau_epoch_k", "tau_config_only", "tau_param_count",
            "referee_minus_epoch_k")
+EXPOSURE_PATH = ROOT / "configs" / "rq2lcb_exposure.json"
 DIRTY_PATHS = ("scripts/rq2lcb.py", "scripts/e5_readability.py", "leaguetst/lcbench", "leaguetst/search/replay.py",
-               "configs/rq2lcb.json", "results/rq2lcb/alignment.json")
+               "configs/rq2lcb.json", "configs/rq2lcb_exposure.json", "results/rq2lcb/alignment.json")
 
 
 def tau(x, y) -> float:
@@ -147,7 +159,7 @@ def score_runs(ctx: TaskContext, runs: list[tuple[str, int, list[int]]], train: 
         others = [x for x in ctx.pool if x not in taken]
         matched = [ctx.matched_set(proposed, rng) for _ in range(c["n_matched"])]
         plain = [ctx.plain_set(others, len(proposed), rng) for _ in range(c["n_plain"])]
-        entry = {"seed": seed, "n": len(proposed), "looked_up": len(looked), "set_ids": proposed,
+        entry = {"seed": seed, "n": len(proposed), "looked_up": len(looked), "set_ids_sha256": draws_digest([proposed]),
                  "search": ctx.metrics(proposed),
                  "matched_draws_sha256": draws_digest(matched), "plain_draws_sha256": draws_digest(plain)}
         for kind, sets in zip(KINDS, (matched, plain)):
@@ -185,6 +197,7 @@ def analyse_task(task: str, path: str, branch: str, cfg: dict) -> dict[str, Any]
         record["refused"] = (f"{len(elig)} eligible ids, fewer than the registered "
                              f"{cfg['eligibility']['min_eligible_ids']}")
         return record
+    preflight(data, elig, cfg)  # before the referee and any search: a stop here writes nothing (dated note, R7)
     s_t = seed_sd(data)
     ref = referee_mod.build(data, elig, cfg)
     space = space_for(data, elig, cfg)
@@ -205,6 +218,7 @@ def analyse_task(task: str, path: str, branch: str, cfg: dict) -> dict[str, Any]
         "train_ids_sha256": draws_digest([sorted(ref.train_ids)]),
         "methods": {}, "seconds": round(time.time() - t0, 1)})
     for method in METHODS:
+        # "fewer than five scored runs" (configs/rq2lcb.json refusals) is the same number as search.min_set_size.
         values_m = task_values(scored[method], s["min_set_size"])
         record["methods"][method] = {"runs": scored[method]["runs"], "skipped_runs": scored[method]["skipped"],
                                      "value": values_m,
@@ -226,21 +240,26 @@ def summarise(per_task: dict[str, dict], cfg: dict) -> dict[str, Any]:
     scored = {t: r for t, r in per_task.items() if "refused" not in r}
 
     def diffs(method: str, kind: str, metric: str) -> tuple[list[float], list[str]]:
-        vals, tasks = [], []
+        """Finite per-task differences and the tasks whose value is not finite (counted, never silently dropped)."""
+        vals, non_finite = [], []
         for t, r in scored.items():
             v = r["methods"][method]["value"]
-            if v is not None and math.isfinite(v["diff"][kind][metric]):
+            if v is None:
+                continue
+            if math.isfinite(v["diff"][kind][metric]):
                 vals.append(v["diff"][kind][metric])
-                tasks.append(t)
-        return vals, tasks
+            else:
+                non_finite.append(t)
+        return vals, non_finite
 
     family = {"T1": ("regularized_evolution", "matched"), "T2": ("tpe", "matched"),
               "T3": ("regularized_evolution", "plain"), "T4": ("tpe", "plain")}
     tests = {}
     for name, (method, kind) in family.items():
-        d, tasks = diffs(method, kind, "tau_true")
+        d, non_finite = diffs(method, kind, "tau_true")
         boot = st["task_bootstrap"]
         tests[name] = {"method": method, "comparison": kind, "metric": "tau_true", "n_tasks": len(d),
+                       "non_finite_tasks": non_finite,
                        "wilcoxon": stats.wilcoxon_exact(d), "hl95": stats.hodges_lehmann(d, 0.95),
                        "bootstrap_mean": stats.bootstrap_mean(d, boot["n_resamples"], boot["seed"], boot["level"]),
                        "bootstrap_use": boot["use"]}
@@ -268,16 +287,7 @@ def summarise(per_task: dict[str, dict], cfg: dict) -> dict[str, Any]:
                 entry[kind] = {"hl95": stats.hodges_lehmann(d, 0.95), "quantiles": quantiles(d),
                                "n_below_zero": int(sum(x < 0 for x in d))}
             descriptive[method][metric] = entry
-    spread = {}
-    for method in METHODS:
-        ratios = []
-        for r in scored.values():
-            v = r["methods"][method]["value"]
-            if v is not None and v["comparison"]["plain"]["label_sd"] > 0:
-                ratios.append(v["search"]["label_sd"] / v["comparison"]["plain"]["label_sd"])
-        r_med = float(np.median(ratios)) if ratios else float("nan")
-        spread[method] = {"n_tasks": len(ratios), "median_label_sd_ratio": r_med,
-                          "narrower": bool(ratios and r_med < 1), "rule": "narrower when the median ratio is below 1"}
+    spread = {method: spread_reading(scored, method) for method in METHODS}
     readings = {method: reading(method, tests, non_inferiority, descriptive) for method in METHODS}
     n_tasks = {m: sum(1 for r in scored.values() if r["methods"][m]["value"] is not None) for m in METHODS}
     return {"tests": tests, "non_inferiority": non_inferiority, "descriptive": descriptive, "spread": spread,
@@ -295,9 +305,47 @@ def quantiles(values: list[float]) -> dict[str, float] | None:
             "max": float(q[4]), "mean": float(np.mean(values))}
 
 
+def spread_reading(scored: dict[str, dict], method: str) -> dict[str, Any]:
+    """The narrowness word (dated note, verifier R3). Per task, the ratio of the search-like sets' label SD to the plain
+    sets' (each the per-task mean over runs); "narrower than" only when the distribution-free 95% Hodges-Lehmann
+    interval of the per-task log ratios lies below 0, otherwise "not shown to be narrower than". The median ratio is
+    printed beside it, as A41 registers, and chooses nothing."""
+    ratios = []
+    for r in scored.values():
+        v = r["methods"][method]["value"]
+        if v is not None:
+            own, plain = v["search"]["label_sd"], v["comparison"]["plain"]["label_sd"]
+            if math.isfinite(own) and math.isfinite(plain) and own > 0 and plain > 0:
+                ratios.append(own / plain)
+    hl = stats.hodges_lehmann(np.log(ratios), 0.95)
+    return {"n_tasks": len(ratios), "median_label_sd_ratio": float(np.median(ratios)) if ratios else float("nan"),
+            "log_ratio_hl95": hl, "ratio_interval": [math.exp(hl["low"]), math.exp(hl["high"])] if ratios else None,
+            "narrower": bool(ratios and hl["high"] < 0),
+            "rule": "narrower when the 95% Hodges-Lehmann interval of the per-task log label-SD ratio lies below 0"}
+
+
+def select_reading(holding: list[str], plain: str, matched: str, tests: dict) -> str:
+    """One reading per method (dated note, verifier R2): a Holm rejection of the matched test first (it asks the
+    narrower question, beyond range restriction), then a rejection of the plain test, then "no plain rejection".
+    Every holding bullet stays in summary.json; A41's first May-write sentence reports both tests and
+    non-inferiority whichever reading is selected."""
+    q, p = tests[matched], tests[plain]
+    if q["reject"]:
+        choice = "matched_drop" if q["direction"] < 0 else f"rejection_search_higher_{matched}"
+    elif p["reject"] and p["direction"] < 0:
+        choice = ("plain_drop_with_matched_non_inferiority" if "plain_drop_with_matched_non_inferiority" in holding
+                  else "plain_drop_unresolved")
+    elif p["reject"]:
+        choice = f"rejection_search_higher_{plain}"
+    else:
+        choice = "no_plain_rejection"
+    assert choice in holding, (choice, holding)
+    return choice
+
+
 def reading(method: str, tests: dict, non_inferiority: dict, descriptive: dict) -> dict[str, Any]:
     """A41's reading rule (fixed before any value), applied per method: RE reads T3 and T1, TPE reads T4 and T2.
-    Every bullet whose condition holds is selected, in the registration's order."""
+    Every bullet whose condition holds is recorded in the registration's order; one is selected (select_reading)."""
     plain, matched = ("T3", "T1") if method == "regularized_evolution" else ("T4", "T2")
     p, q = tests[plain], tests[matched]
     plain_drop = p["reject"] and p["direction"] < 0
@@ -314,12 +362,12 @@ def reading(method: str, tests: dict, non_inferiority: dict, descriptive: dict) 
     if not p["reject"]:
         bullets.append("no_plain_rejection")
     for name, test in ((plain, p), (matched, q)):
-        if test["reject"] and test["direction"] > 0:
+        if test["reject"] and not test["direction"] < 0:
             bullets.append(f"rejection_search_higher_{name}")
     return {"plain_test": plain, "matched_test": matched, "plain_drop": plain_drop, "matched_drop": matched_drop,
             "non_inferiority_shown": ni,
             "epoch_k_matched_interval_below_zero": bool(epochk["n"] and epochk["high"] < 0),
-            "bullets": bullets}
+            "holding": bullets, "selected": select_reading(bullets, plain, matched, tests)}
 
 
 def check_derived(cfg: dict, inputs: dict, alignment_path: Path, tasks: list[str]) -> tuple[dict, dict]:
@@ -352,6 +400,27 @@ def check_derived(cfg: dict, inputs: dict, alignment_path: Path, tasks: list[str
     return manifest, files
 
 
+def read_exposure(path: Path) -> dict[str, str]:
+    """A41's prior-exposure state from the committed record (verifier R8), never from the command line."""
+    if not path.exists():
+        raise StopRun(f"{path} is missing: commit the prior-exposure record first")
+    record = json.loads(path.read_text())
+    if record.get("prior_exposure") not in ("seen", "not_seen") or not str(record.get("source", "")).strip():
+        raise StopRun(f"{path} must hold prior_exposure 'seen' or 'not_seen' and a non-empty source")
+    return {"prior_exposure": record["prior_exposure"], "source": record["source"], "path": shown(path),
+            "sha256": sha256_file(path)}
+
+
+def package_versions() -> dict[str, str]:
+    """TPE's proposals and the tree fits depend on these."""
+    import optuna
+    import scipy
+    import sklearn
+
+    return {"python": sys.version.split()[0], "numpy": np.__version__, "scipy": scipy.__version__,
+            "scikit-learn": sklearn.__version__, "optuna": optuna.__version__}
+
+
 def shown(path: Path) -> str:
     """A path relative to the repository when it is inside it."""
     return str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
@@ -359,9 +428,6 @@ def shown(path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--prior-exposure", required=True, choices=("seen", "not_seen"),
-                        help="A41 'Prior exposure': whether any LCBench validation statistic is known (docs/STATE.md) "
-                             "to have been displayed before this run; 'seen' puts the registered caveat on every sentence")
     parser.add_argument("--workers", type=int, default=1, help="processes over tasks (results do not depend on it)")
     parser.add_argument("--status", default="", help="a status file rewritten after each task (outside results/)")
     args = parser.parse_args(argv)
@@ -372,6 +438,8 @@ def main(argv: list[str] | None = None) -> int:
         if path.exists():
             raise StopRun(f"{path} exists; RQ2-LCB runs once")
     git_hash = checked_git_hash(ROOT, DIRTY_PATHS)
+    require_clean(git_hash, DIRTY_PATHS)
+    exposure = read_exposure(EXPOSURE_PATH)
     tasks = manifest_tasks(cfg)
     inputs = check_inputs(cfg)
     alignment_path = ROOT / cfg["outputs"]["alignment"]
@@ -393,9 +461,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.workers > 1:
         with ProcessPoolExecutor(args.workers) as pool:
             futures = {t: pool.submit(analyse_task, t, files[t]["path"], branch, cfg) for t in tasks}
-            for i, t in enumerate(tasks, 1):
-                per_task[t] = futures[t].result()
-                status(f"task {i}/{len(tasks)} done: {t}")
+            try:
+                for i, t in enumerate(tasks, 1):
+                    per_task[t] = futures[t].result()
+                    status(f"task {i}/{len(tasks)} done: {t}")
+            except BaseException:
+                pool.shutdown(wait=False, cancel_futures=True)  # a stop in one task ends the run without the rest
+                raise
     else:
         for i, t in enumerate(tasks, 1):
             per_task[t] = analyse_task(t, files[t]["path"], branch, cfg)
@@ -415,7 +487,8 @@ def main(argv: list[str] | None = None) -> int:
             "derived": {"manifest": cfg["inputs"]["derived_manifest"],
                         "manifest_sha256": sha256_file(Path(cfg["inputs"]["derived_manifest"])),
                         "files": {t: files[t]["sha256"] for t in tasks}},
-            "prior_exposure": args.prior_exposure, "task_order": tasks}
+            "prior_exposure": exposure["prior_exposure"], "prior_exposure_record": exposure,
+            "versions": package_versions(), "task_order": tasks}
     summary = dict(head)
     summary.update({"n_tasks": len(tasks), "n_scored": len(tasks) - len(refusals), "refusals": refusals,
                     "missing_method_values": missing,

@@ -43,6 +43,15 @@ class StopRun(SystemExit):
         super().__init__(f"STOP (nothing written): {reason}")
         self.reason = reason
 
+    def __reduce__(self):  # keeps the reason intact when a worker process sends the stop back
+        return (StopRun, (self.reason,))
+
+
+def require_clean(git_hash: str, paths: tuple[str, ...]) -> None:
+    """A41's Gates: one run at a clean commit. A "-dirty" hash stops the script before any input is opened."""
+    if git_hash.endswith("-dirty"):
+        raise StopRun("uncommitted changes in " + ", ".join(paths) + "; commit them first (one run at a clean commit)")
+
 
 def load_config(path: Path | None = None) -> dict[str, Any]:
     return json.loads((path or CONFIG_PATH).read_text())

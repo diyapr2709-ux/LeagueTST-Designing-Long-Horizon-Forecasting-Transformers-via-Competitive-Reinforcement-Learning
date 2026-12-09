@@ -10,7 +10,8 @@ written arrays are re-opened and checked for test fields before anything is move
 
 Stops and writes nothing when: alignment.json is missing or disagrees with configs/rq2lcb.json, the inputs or the
 files (task order, keys, epoch index or config agreement); an input fails its SHA-256 check; a listed task is absent; a
-test field is found in the derived arrays; or the derived folder already exists (the conversion runs once).
+test field is found in the derived arrays; the derived folder already exists (the conversion runs once); or this
+script, leaguetst/lcbench, configs/rq2lcb.json or results/rq2lcb/alignment.json has uncommitted changes.
 
 Example:
     python scripts/rq2lcb_convert.py
@@ -33,7 +34,7 @@ sys.path.insert(0, str(ROOT))
 from leaguetst.lcbench.align import alignment  # noqa: E402
 from leaguetst.lcbench.parse import read_lw, read_three_seed  # noqa: E402
 from leaguetst.lcbench.schema import (CONFIG_PATH, StopRun, check_inputs, hp_equal, load_config,  # noqa: E402
-                                      manifest_tasks, sha256_file)
+                                      manifest_tasks, require_clean, sha256_file)
 from leaguetst.lcbench.stream import iter_configs, open_lw, open_zip_member  # noqa: E402
 from leaguetst.lcbench.table import ARRAYS, check_arrays  # noqa: E402
 from leaguetst.utils.githash import checked_git_hash  # noqa: E402
@@ -52,6 +53,8 @@ def checked_alignment(path: Path, cfg: dict, tasks: list[str], inputs: dict) -> 
     for which in ("lw", "three_seed"):
         if record["inputs"][which]["sha256"] != inputs[which]["sha256"]:
             raise StopRun(f"{path}: {which} digest differs from the input's")
+    if record.get("config", {}).get("sha256") != sha256_file(CONFIG_PATH):
+        raise StopRun(f"{path} was written under another configs/rq2lcb.json")
     return record
 
 
@@ -78,6 +81,7 @@ def task_arrays(lw, three, rel_tol: float, n_hp: int, n_seeds: int) -> dict[str,
 
 
 def run(cfg: dict, alignment_path: Path, git_hash: str) -> dict:
+    require_clean(git_hash, DIRTY_PATHS)
     derived = Path(cfg["inputs"]["derived_root"])
     if derived.exists():
         raise StopRun(f"{derived} exists; the conversion runs once")

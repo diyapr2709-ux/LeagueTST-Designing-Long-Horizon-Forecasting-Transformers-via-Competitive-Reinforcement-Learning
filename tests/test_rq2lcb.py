@@ -109,7 +109,7 @@ def three_seed_object(rng: np.random.Generator, config: dict, q: float, seeds=("
 
 
 def build_files(tmp: Path, tasks: dict[str, int], seed: int = 0, mismatch: dict[str, int] | None = None,
-                missing_seed: dict[str, int] | None = None) -> dict:
+                missing_seed: dict[str, int] | None = None, zero_final: dict[str, int] | None = None) -> dict:
     """Write a synthetic lw JSON, a 3seed zip, a MANIFEST and a config pointing at them; return the config."""
     rng = np.random.default_rng(seed)
     lw, three = {}, {}
@@ -126,6 +126,8 @@ def build_files(tmp: Path, tasks: dict[str, int], seed: int = 0, mismatch: dict[
             three[task][str(cid)]["50"]["config"]["momentum"] += 0.01
         for cid in range((missing_seed or {}).get(task, 0)):
             del three[task][str(cid)]["50"]["results"]["2"]
+        for cid in range((zero_final or {}).get(task, 0)):  # epoch 50 sits at curve index 50 in these fixtures
+            lw[task][str(cid)]["log"]["Train/val_cross_entropy"][50] = 0.0
     ext = tmp / "external"
     (ext / "raw/lookup/lcbench_lw").mkdir(parents=True)
     (ext / "raw/lookup/lcbench_3seed").mkdir(parents=True)
@@ -476,7 +478,7 @@ def reference_re(space, values, budget, seed):
     return looked
 
 
-@pytest.mark.parametrize("seed", [0, 3])
+@pytest.mark.parametrize("seed", range(10))
 def test_re_matches_a_written_out_reference_and_spends_exactly_the_budget(seed):
     space, values = synth_space()
     got = run_search(regularized_evolution(20, 5), space, values, 100, seed)
@@ -916,7 +918,9 @@ def test_summary_family_readings_and_refusals():
     assert s["non_inferiority"]["regularized_evolution"]["hl"]["level"] == 0.975
     r = s["readings"]["regularized_evolution"]
     assert r["plain_test"] == "T3" and r["matched_test"] == "T1"
-    assert "plain_drop_with_matched_non_inferiority" in r["bullets"]
+    assert "plain_drop_with_matched_non_inferiority" in r["holding"]
+    assert r["selected"] == "plain_drop_with_matched_non_inferiority"
+    assert s["spread"]["regularized_evolution"]["narrower"]  # plain sets are wider on every task here
     assert s["readings"]["tpe"]["plain_test"] == "T4"
     p = {k: v["wilcoxon"]["p"] for k, v in s["tests"].items()}
     assert {k: v["p_holm"] for k, v in s["tests"].items()} == {k: v["p_holm"] for k, v in stats.holm(p, 0.05).items()}
@@ -929,13 +933,50 @@ def test_reading_rule_bullets():
     ni = {m: {"shown": False} for m in rq2lcb.METHODS}
     tests = {"T1": t(True, -1), "T2": t(False, 0), "T3": t(True, -1), "T4": t(False, 0)}
     r = rq2lcb.reading("regularized_evolution", tests, ni, desc)
-    assert r["bullets"] == ["matched_drop"] and r["epoch_k_matched_interval_below_zero"]
+    assert r["holding"] == ["matched_drop"] and r["epoch_k_matched_interval_below_zero"]
     r = rq2lcb.reading("tpe", tests, ni, desc)
-    assert r["bullets"] == ["no_plain_rejection"]
+    assert r["holding"] == ["no_plain_rejection"] and r["selected"] == "no_plain_rejection"
     tests = {"T1": t(False, 0), "T2": t(True, 1), "T3": t(True, -1), "T4": t(True, 1)}
-    assert rq2lcb.reading("regularized_evolution", tests, ni, desc)["bullets"] == ["plain_drop_unresolved"]
-    assert rq2lcb.reading("tpe", tests, ni, desc)["bullets"] == ["rejection_search_higher_T4",
-                                                                  "rejection_search_higher_T2"]
+    assert rq2lcb.reading("regularized_evolution", tests, ni, desc)["holding"] == ["plain_drop_unresolved"]
+    r = rq2lcb.reading("tpe", tests, ni, desc)
+    assert r["holding"] == ["rejection_search_higher_T4", "rejection_search_higher_T2"]
+    assert r["selected"] == "rejection_search_higher_T2"  # the matched rejection comes first
+
+
+@pytest.mark.parametrize("plain,matched,ni,holding,selected", [
+    # the four combinations the code verifier found can hold together (R2), then the single-bullet cases
+    ((True, -1), (True, -1), True, ["plain_drop_with_matched_non_inferiority", "matched_drop"], "matched_drop"),
+    ((False, 0), (True, -1), False, ["matched_drop", "no_plain_rejection"], "matched_drop"),
+    ((False, 0), (True, 1), False, ["no_plain_rejection", "rejection_search_higher_T1"], "rejection_search_higher_T1"),
+    ((True, 1), (True, -1), False, ["matched_drop", "rejection_search_higher_T3"], "matched_drop"),
+    ((True, -1), (False, 0), True, ["plain_drop_with_matched_non_inferiority"], "plain_drop_with_matched_non_inferiority"),
+    ((True, -1), (False, 0), False, ["plain_drop_unresolved"], "plain_drop_unresolved"),
+    ((True, 1), (False, 0), True, ["rejection_search_higher_T3"], "rejection_search_higher_T3"),
+    ((False, 0), (False, 0), True, ["no_plain_rejection"], "no_plain_rejection"),
+])
+def test_reading_precedence_selects_one(plain, matched, ni, holding, selected):
+    tests = {"T1": {"reject": matched[0], "direction": matched[1]}, "T3": {"reject": plain[0], "direction": plain[1]},
+             "T2": {"reject": False, "direction": 0}, "T4": {"reject": False, "direction": 0}}
+    desc = {m: {"tau_epoch_k": {"matched": {"hl95": {"n": 30, "high": 0.1}}}} for m in rq2lcb.METHODS}
+    r = rq2lcb.reading("regularized_evolution", tests, {m: {"shown": ni} for m in rq2lcb.METHODS}, desc)
+    assert r["holding"] == holding and r["selected"] == selected
+
+
+def spread_tasks(ratios):
+    return {f"t{i}": {"methods": {m: {"value": {"search": {"label_sd": x}, "comparison": {"plain": {"label_sd": 1.0}}}}
+                                  for m in rq2lcb.METHODS}} for i, x in enumerate(ratios)}
+
+
+def test_narrowness_word_is_decided_by_the_interval_not_the_median():
+    # median ratio below 1, but the 95% interval of the log ratio straddles 0: not shown to be narrower
+    ratios = [0.5, 0.7, 0.9, 0.95, 0.97, 1.3, 1.6, 2.0, 0.92]
+    mixed = rq2lcb.spread_reading(spread_tasks(ratios), "tpe")
+    assert mixed["median_label_sd_ratio"] < 1 and not mixed["narrower"]
+    hl = stats.hodges_lehmann(np.log(ratios), 0.95)
+    assert mixed["log_ratio_hl95"] == hl and mixed["ratio_interval"] == [math.exp(hl["low"]), math.exp(hl["high"])]
+    narrow = rq2lcb.spread_reading(spread_tasks([0.6, 0.7, 0.8, 0.75, 0.9, 0.85, 0.65, 0.7, 0.8, 0.95]), "tpe")
+    assert narrow["narrower"] and narrow["ratio_interval"][1] < 1
+    assert not rq2lcb.spread_reading(spread_tasks([]), "tpe")["narrower"]
 
 
 def test_refused_task_with_fewer_than_1000_eligible_ids(tmp_path):
@@ -976,9 +1017,20 @@ def test_end_to_end_small_task(tmp_path):
     for method in rq2lcb.METHODS:
         runs = record["methods"][method]["runs"]
         assert [r["seed"] for r in runs] == [0, 1, 2, 3, 4]
-        train = set(referee.draw(np.arange(560), 150, 150, 300)[1])
-        assert all(not set(r["set_ids"]) & train and r["set_ids"] == sorted(r["set_ids"]) for r in runs)
-        assert all(r["looked_up"] == 30 for r in runs)
+        assert all(r["looked_up"] == 30 and "set_ids" not in r for r in runs)
+    # Committed outputs hold per-set metrics only (A41; verifier R5): each set is its ids' SHA-256, recomputed here.
+    from leaguetst.lcbench.search import method_for
+    from leaguetst.lcbench.table import space_for
+    data = load_task(Path(path), "taskA")
+    elig = eligible(data, label(data, BRANCH_ALIGNED))
+    train = set(referee.draw(elig, 150, 150, 300)[1])
+    space = space_for(data, elig, cfg)
+    values = {int(c): float(data.final[i]) for i, c in enumerate(data.ids)}
+    for method in rq2lcb.METHODS:
+        for r in record["methods"][method]["runs"]:
+            looked = run_search(method_for(method, cfg), space, values, 30, r["seed"])
+            proposed = sorted(set(looked) - train)
+            assert r["set_ids_sha256"] == rq2lcb.draws_digest([proposed]) and r["n"] == len(proposed)
     again = rq2lcb.analyse_task("taskA", path, BRANCH_ALIGNED, cfg)
     again.pop("seconds"), record.pop("seconds")
     assert json.dumps(again, sort_keys=True) == json.dumps(record, sort_keys=True)  # deterministic
@@ -997,12 +1049,15 @@ def test_main_writes_both_files_once_with_refusals_and_any_worker_count(tmp_path
     rq2lcb_convert.run(cfg, tmp_path / "alignment.json", HASH)
     monkeypatch.setattr(rq2lcb, "load_config", lambda: cfg)
     monkeypatch.setattr(rq2lcb, "checked_git_hash", lambda root, paths: HASH)
+    exposure = tmp_path / "exposure.json"
+    exposure.write_text(json.dumps({"prior_exposure": "not_seen", "source": "fixture"}))
+    monkeypatch.setattr(rq2lcb, "EXPOSURE_PATH", exposure)
     outputs = {}
     for workers in (1, 2):
         out = tmp_path / f"out{workers}"
         cfg["outputs"].update(alignment=str(tmp_path / "alignment.json"), per_task=str(out / "per_task.json"),
                               summary=str(out / "summary.json"))
-        argv = ["--prior-exposure", "not_seen", "--workers", str(workers), "--status", str(tmp_path / "status.txt")]
+        argv = ["--workers", str(workers), "--status", str(tmp_path / "status.txt")]
         assert rq2lcb.main(argv) == 0
         assert "done" in (tmp_path / "status.txt").read_text()
         with pytest.raises(StopRun, match="runs once"):
@@ -1016,6 +1071,9 @@ def test_main_writes_both_files_once_with_refusals_and_any_worker_count(tmp_path
     assert summary["refusals"] == {"taskB": "100 eligible ids, fewer than the registered 500"}
     assert summary["n_scored"] == 2 and summary["k"]["taskB"] is None and summary["git_hash"] == HASH
     assert summary["alignment"]["branch"] == BRANCH_ALIGNED and summary["prior_exposure"] == "not_seen"
+    assert summary["prior_exposure_record"]["source"] == "fixture"
+    assert set(summary["versions"]) == {"python", "numpy", "scipy", "scikit-learn", "optuna"}
+    assert "set_ids" not in json.dumps(per_task).replace("set_ids_sha256", "")
     # At 20 lookups some runs keep fewer than five configs outside the 300 training configs: those runs are skipped
     # and a method with fewer than five scored runs has no task value, counted in missing_method_values.
     for name, test in summary["tests"].items():
@@ -1094,3 +1152,97 @@ def test_sentences_released_default_marker_unchanged(tmp_path):
     (tmp_path / "RQ23" / "critic_accept").write_text("x")
     assert report.sentences_released(tmp_path, marker)
     assert not report.sentences_released(tmp_path, marker, report.RQ2LCB_CRITIC)
+
+
+# Fixes after the code verifier (results/verify/RQ2LCB/code_verify.md): R6 clean commit, R7 stops before any search,
+# R8 prior exposure from the committed record.
+
+def test_dirty_hash_stops_every_script_before_reading(tmp_path, monkeypatch):
+    cfg = build_files(tmp_path, {"taskA": 30})
+    dirty = HASH + "-dirty"
+    with pytest.raises(StopRun, match="uncommitted changes"):
+        rq2lcb_align.run(cfg, tmp_path / "alignment.json", dirty)
+    assert not (tmp_path / "alignment.json").exists()
+    rq2lcb_align.run(cfg, tmp_path / "alignment.json", HASH)
+    with pytest.raises(StopRun, match="uncommitted changes"):
+        rq2lcb_convert.run(cfg, tmp_path / "alignment.json", dirty)
+    assert not Path(cfg["inputs"]["derived_root"]).exists()
+    rq2lcb_convert.run(cfg, tmp_path / "alignment.json", HASH)
+    monkeypatch.setattr(rq2lcb, "load_config", lambda: cfg)
+    monkeypatch.setattr(rq2lcb, "checked_git_hash", lambda root, paths: dirty)
+    monkeypatch.setattr(rq2lcb, "check_inputs", lambda c: pytest.fail("an input was opened before the hash check"))
+    cfg["outputs"].update(alignment=str(tmp_path / "alignment.json"), per_task=str(tmp_path / "o" / "per_task.json"),
+                          summary=str(tmp_path / "o" / "summary.json"))
+    with pytest.raises(StopRun, match="uncommitted changes"):
+        rq2lcb.main([])
+    assert not (tmp_path / "o").exists()
+
+
+def preflight_fixture(tmp_path, **kwargs):
+    cfg = build_files(tmp_path, {"taskA": 520}, **kwargs)
+    cfg["eligibility"]["min_eligible_ids"] = 500
+    rq2lcb_align.run(cfg, tmp_path / "alignment.json", HASH)
+    rq2lcb_convert.run(cfg, tmp_path / "alignment.json", HASH)
+    return cfg, str(Path(cfg["inputs"]["derived_root"]) / "taskA.npz")
+
+
+def test_non_positive_epoch_50_value_stops_before_the_referee_and_any_search(tmp_path, monkeypatch):
+    cfg, path = preflight_fixture(tmp_path, zero_final={"taskA": 3})
+    monkeypatch.setattr(rq2lcb, "run_search", lambda *a: pytest.fail("a search ran"))
+    monkeypatch.setattr(rq2lcb.referee_mod, "build", lambda *a: pytest.fail("the referee was fitted"))
+    with pytest.raises(StopRun, match="taskA: 3 eligible ids have a non-positive epoch-50"):
+        rq2lcb.analyse_task("taskA", path, BRANCH_NOT_ALIGNED, cfg)
+
+
+def test_preflight_checks_epochs_1_to_3_and_the_cube():
+    from leaguetst.lcbench.table import preflight
+    n = 5
+    hp = np.column_stack([np.arange(1, n + 1)] * 7).astype(float)
+    val = np.ones((n, 50))
+    data = TaskData("t", np.arange(n), hp, val, val.copy(), np.ones(n), np.arange(n), np.ones((n, 3)),
+                    np.ones(n, dtype=bool))
+    preflight(data, data.ids, CFG)  # all positive and varying: passes
+    data.val[2, 2] = 0.0  # epoch 3, inside the k grid
+    with pytest.raises(StopRun, match="and 1 a non-positive one at epochs 1 to 3"):
+        preflight(data, data.ids, CFG)
+    data.val[2, 2], data.val[2, 3] = 1.0, -1.0  # epoch 4 is outside the k grid and is no log input
+    preflight(data, data.ids, CFG)
+    data.hp[:, 4] = 0.5  # constant momentum
+    with pytest.raises(StopRun, match="t: constant cube coordinate"):
+        preflight(data, data.ids, CFG)
+
+
+def test_a_stop_in_a_worker_ends_the_run_with_its_reason_and_writes_nothing(tmp_path, monkeypatch):
+    cfg, _ = preflight_fixture(tmp_path, zero_final={"taskA": 2})
+    monkeypatch.setattr(rq2lcb, "load_config", lambda: cfg)
+    monkeypatch.setattr(rq2lcb, "checked_git_hash", lambda root, paths: HASH)
+    cfg["outputs"].update(alignment=str(tmp_path / "alignment.json"), per_task=str(tmp_path / "o" / "per_task.json"),
+                          summary=str(tmp_path / "o" / "summary.json"))
+    for workers in ("1", "2"):
+        with pytest.raises(StopRun) as stop:
+            rq2lcb.main(["--workers", workers])
+        assert stop.value.reason.startswith("taskA: 2 eligible ids have a non-positive epoch-50")
+        assert not (tmp_path / "o").exists()
+
+
+def test_prior_exposure_comes_from_the_committed_record(tmp_path):
+    path = ROOT / "configs" / "rq2lcb_exposure.json"
+    assert json.loads(path.read_text()) == {"prior_exposure": "seen", "source": "docs/ISSUES.md 2026-12-08 entry"}
+    record = rq2lcb.read_exposure(path)
+    assert record["prior_exposure"] == "seen" and record["sha256"] == sha256_file(path)
+    assert "configs/rq2lcb_exposure.json" in rq2lcb.DIRTY_PATHS
+    with pytest.raises(StopRun, match="missing"):
+        rq2lcb.read_exposure(tmp_path / "none.json")
+    for bad in ({"prior_exposure": "maybe", "source": "x"}, {"prior_exposure": "seen", "source": " "}, {}):
+        (tmp_path / "bad.json").write_text(json.dumps(bad))
+        with pytest.raises(StopRun, match="must hold"):
+            rq2lcb.read_exposure(tmp_path / "bad.json")
+    with pytest.raises(SystemExit):
+        rq2lcb.main(["--prior-exposure", "not_seen"])  # the flag is gone: argparse refuses it
+
+
+def test_stop_survives_pickling():
+    import pickle
+    stop = pickle.loads(pickle.dumps(StopRun("taskA: reason")))
+    assert isinstance(stop, StopRun) and stop.reason == "taskA: reason"
+    assert str(stop) == "STOP (nothing written): taskA: reason"
