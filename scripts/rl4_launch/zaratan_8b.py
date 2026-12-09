@@ -100,8 +100,8 @@ def parse(argv=None):
     parsers["train"].add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
     parsers["train"].add_argument("--policy-index", type=int, required=True)
     parsers["train"].add_argument("--updates", type=int, default=None, help="fewer only by the cut ladder")
-    parsers["gates"].add_argument("--gate", required=True, choices=("g-rl", "g-id"))
-    parsers["gates"].add_argument("--arm", default="grpo_v3", choices=artifacts.TRAINED_ARMS)
+    parsers["gates"].add_argument("--gate", required=True, choices=("g-rl", "g-id", "g-fp"))
+    parsers["gates"].add_argument("--arm", default="grpo_v3", choices=artifacts.TRAINED_ARMS + ("sft_v3", "base_v3"))
     parsers["gates"].add_argument("--tables", type=int, required=True, help="|V|")
     return p.parse_args(argv)
 

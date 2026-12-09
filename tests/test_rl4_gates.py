@@ -102,3 +102,22 @@ def test_three_level_interval_reflects_policy_spread():
     assert low == pytest.approx(0.1) and high == pytest.approx(0.1)
     low, high = G.three_level(spread, 400)
     assert low < 0 < high
+
+
+def test_one_base_model_serves_every_adapter_and_v_uses_its_registered_seeds(tmp_path):
+    pytest.importorskip("peft")
+    from leaguetst.rl4.llm import artifacts, models
+    from leaguetst.rl4.llm.policy import attach_adapter
+
+    assert G.V_SEARCH_SEEDS == (900, 901, 902, 903) and {"sft_v3", "base_v3"} <= set(G.GATE_ARMS)
+    paths = {}
+    for i in range(2):
+        tok, base = models.tiny(seed=i)
+        peft = attach_adapter(base, models.get("tiny"), "policy", r=4, alpha=8)
+        paths[f"arm/{i}"] = artifacts.save_adapter(peft, "policy", tmp_path / f"a{i}")
+    loaded = models.tiny()
+    policies = G.load_policies("tiny", {**paths, "base": None}, backend="hf", device="cpu", reasoning=6, loaded=loaded)
+    backends = {id(p.generator.backend.model) for p in policies.values()}
+    assert len(backends) == 1 and policies["base"].adapter is None
+    model = policies["arm/0"].generator.backend.model
+    assert {"arm/0", "arm/1"} <= set(model.peft_config)

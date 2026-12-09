@@ -14,6 +14,10 @@ real job); the tests pass stub policies of known effect.
 
     python scripts/rl4_gates.py g-rl --root $ROOT --model qwen3-8b --tables <|V|> --out $ROOT/gates
     python scripts/rl4_gates.py g-id --root $ROOT --model qwen3-8b --tables <|V|> --arm grpo_v3 --out $ROOT/gates
+    python scripts/rl4_gates.py g-fp --root $ROOT --model qwen3-8b --tables <|V|> --arm sft_v3 --out $ROOT/gates
+
+V's search seeds are 900 to 903; G-FP and G-DIV run for every LLM arm (GATE_ARMS: the four trained arms, sft_v3 and
+base_v3). One base model is loaded per job and every adapter is switched in by name (load_policies).
 """
 
 from __future__ import annotations
@@ -150,9 +154,14 @@ def gate_div(lookups: Sequence[tuple[Table, Sequence[str]]], name: str) -> dict[
     return {"gate": "G-DIV", "arm": name, **dict(diversity_gate(reports).__dict__)}
 
 
-def policies_of(root: Path, arm: str, load_policy: Callable[[Path], SearchPolicy], update: int | None = None
-                ) -> dict[int, SearchPolicy]:
-    """Saved adapters of an arm (artifacts layout): the final checkpoint, or the one at ``update``."""
+V_SEARCH_SEEDS = (900, 901, 902, 903)
+"""V's registered search seeds (A42.5)."""
+GATE_ARMS = ("grpo_v3", "league_v3", "uniform_v3", "shuffled_v3", "sft_v3", "base_v3")
+"""Every LLM arm G-FP and G-DIV read (A42.13 rows 7 and 8); base_v3 is the untrained base, one policy."""
+
+
+def adapter_paths(root: Path, arm: str, update: int | None = None) -> dict[int, Path]:
+    """Verified adapter folders of an arm (artifacts layout): the final checkpoint, or the one at ``update``."""
     from leaguetst.rl4.llm import artifacts
 
     out = {}
@@ -167,46 +176,75 @@ def policies_of(root: Path, arm: str, load_policy: Callable[[Path], SearchPolicy
             chosen = folder / "checkpoints" / f"update_{update:04d}" if update is not None else checkpoints[-1]
         if not artifacts.verify_checkpoint(chosen):
             raise ValueError(f"{chosen}: adapter sha256 differs from its checkpoint record")
-        out[i] = load_policy(chosen / "adapter")
+        out[i] = chosen / "adapter"
     return out
+
+
+def load_policies(model_key: str, adapters: Mapping[str, Path | None], backend: str = "vllm", device: str = "cuda",
+                  reasoning: int = 96, loaded=None) -> dict[str, SearchPolicy]:
+    """One base model with every adapter loaded by name and switched per request (None: the base itself), never one
+    8B copy per adapter; the registered prompt and decoder."""
+    from leaguetst.rl4.llm import models
+    from leaguetst.rl4.llm.generate import DecodeSpec, Generator, HFBackend
+    from leaguetst.rl4.llm.policy import LLMPolicy, attach_adapter, vllm_policies
+    from leaguetst.rl4.llm.prompt import PromptSpec
+
+    spec = models.get(model_key)
+    prompt = PromptSpec(reasoning_tokens=reasoning)
+    decode = DecodeSpec.capped(MAIN_V4.trainer.max_new_tokens, reasoning, MAIN_V4.trainer.temperature)
+    if backend == "vllm":
+        return vllm_policies(model_key, dict(adapters), prompt_spec=prompt, decode=decode,
+                             max_loras=max(1, sum(v is not None for v in adapters.values())))
+    tok, model = loaded or models.load_hf(model_key, device=device)
+    named = [(n, path) for n, path in adapters.items() if path is not None]
+    for j, (name, path) in enumerate(named):
+        if j == 0:
+            model = attach_adapter(model, spec, name, path, trainable=False)
+        else:
+            model.load_adapter(str(path), adapter_name=name, is_trainable=False)
+    generator = Generator(HFBackend(tok, model, device=device, end_tokens=(spec.end_token,)), decode, label=model_key)
+    return {name: LLMPolicy(name, generator, prompt, spec.chat_kwargs, name if path is not None else None)
+            for name, path in adapters.items()}
 
 
 def main(argv=None) -> dict[str, Any]:
     from leaguetst.rl4.llm import artifacts
-    from leaguetst.rl4.llm.policy import hf_policy
 
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("gate", choices=("g-rl", "g-id"))
+    p.add_argument("gate", choices=("g-rl", "g-id", "g-fp"))
     p.add_argument("--root", required=True)
     p.add_argument("--model", required=True)
     p.add_argument("--tables", type=int, required=True, help="|V|")
-    p.add_argument("--seeds", type=int, default=4)
-    p.add_argument("--arm", default="grpo_v3")
+    p.add_argument("--arm", default="grpo_v3", choices=GATE_ARMS)
+    p.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
     p.add_argument("--device", default="cuda")
     p.add_argument("--out", required=True)
     args = p.parse_args(argv)
-    root, seeds, tables = Path(args.root), list(range(args.seeds)), v_tables(args.tables)
-
-    def load(path):
-        return hf_policy(args.model, device=args.device, adapter_path=path)
-
+    root, seeds, tables = Path(args.root), list(V_SEARCH_SEEDS), v_tables(args.tables)
     if args.gate == "g-rl":
-        p0 = policies_of(root, "grpo_v3", load, update=40)[0]
-        s0 = policies_of(root, artifacts.SFT_ARM, load)[0]
-        result = gate_rl(search_returns(p0, tables, seeds), search_returns(p0, tables, seeds, feedback=True),
-                         search_returns(s0, tables, seeds))
+        paths = {"p0": adapter_paths(root, "grpo_v3", update=40)[0], "s0": adapter_paths(root, artifacts.SFT_ARM)[0]}
+        pol = load_policies(args.model, paths, args.backend, args.device)
+        result = gate_rl(search_returns(pol["p0"], tables, seeds), search_returns(pol["p0"], tables, seeds, feedback=True),
+                         search_returns(pol["s0"], tables, seeds))
+    elif args.gate == "g-id":
+        arm, sft = adapter_paths(root, args.arm), adapter_paths(root, artifacts.SFT_ARM)
+        paths = {**{f"{args.arm}/{i}": q for i, q in arm.items()}, **{f"sft/{i}": q for i, q in sft.items()},
+                 "base": None}
+        pol = load_policies(args.model, paths, args.backend, args.device)
+        result = {"g_id": gate_id({i: search_returns(pol[f"{args.arm}/{i}"], tables, seeds) for i in arm},
+                                  {i: search_returns(pol[f"sft/{i}"], tables, seeds) for i in arm},
+                                  search_returns(pol["base"], tables, seeds), args.arm)}
     else:
-        arm, sft = policies_of(root, args.arm, load), policies_of(root, artifacts.SFT_ARM, load)
-        base = hf_policy(args.model, device=args.device)
+        paths = ({"base/0": None} if args.arm == "base_v3"
+                 else {f"{args.arm}/{i}": q for i, q in adapter_paths(root, args.arm).items()})
+        pol = load_policies(args.model, paths, args.backend, args.device)
         real, perm, looked = {}, {}, []
-        for i, policy in arm.items():
-            real[i] = search_returns(policy, tables, seeds, lookups=looked)
-            perm[i] = search_returns(policy, tables, seeds, feedback=True)
-        result = {"g_id": gate_id(real, {i: search_returns(sft[i], tables, seeds) for i in arm},
-                                  search_returns(base, tables, seeds), args.arm),
-                  "g_fp": gate_fp(real, perm, args.arm), "g_div": gate_div(looked, args.arm)}
+        for i, name in enumerate(paths):
+            real[i] = search_returns(pol[name], tables, seeds, lookups=looked)
+            perm[i] = search_returns(pol[name], tables, seeds, feedback=True)
+        result = {"g_fp": gate_fp(real, perm, args.arm), "g_div": gate_div(looked, args.arm)}
     result.update({"git_hash": artifacts.git_hash(), "venue": artifacts.venue(), "tables": args.tables,
-                   "seeds": args.seeds})
+                   "search_seeds": seeds})
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{args.gate}_{args.arm}.json").write_text(json.dumps(result, indent=1, default=str))
