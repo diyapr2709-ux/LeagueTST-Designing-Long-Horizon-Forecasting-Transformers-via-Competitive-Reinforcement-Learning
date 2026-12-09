@@ -1092,37 +1092,50 @@ def rq2lcb_sentences(s: dict) -> list[str]:
             f"{fmt_p(q['wilcoxon']['p'])}, Holm-adjusted {fmt_p(q['p_holm'])}; non-inferiority at E5's margin 0.05 "
             f"{'shown' if ni['shown'] else 'not shown'}, 97.5% lower end {hl975['low']:+.3f}) and {rq2lcb_word(p)} that "
             f"on plain random sets ({plain_fields})."))
-        narrower = "narrower than" if sp["narrower"] else "not shown to be narrower than"
-        ratio_ci = (f" (95% interval of the ratio [{sp['ratio_interval'][0]:.3f}, {sp['ratio_interval'][1]:.3f}])"
-                    if sp["ratio_interval"] else "")
-        out.append(end(f"Search-chosen sets ({name}) were {narrower} plain random sets: median ratio of label SD "
-                       f"{sp['median_label_sd_ratio']:.3f} across tasks{ratio_ci}."))
+        word = sp["word"]  # A41 note 1, D2: narrower than | wider than | not shown to be narrower than
+        ratio = f"{sp['median_label_sd_ratio']:.3f}"
+        ratio_lo, ratio_hi = (f"{x:.3f}" for x in sp["ratio_interval"]) if sp["ratio_interval"] else ("n/a", "n/a")
+        out.append(end(f"Search-chosen sets ({name}) were {word} plain random sets: median ratio of label SD "
+                       f"{ratio} across tasks (95% interval of the ratio [{ratio_lo}, {ratio_hi}])."))
         below = s["descriptive"][method]["tau_true"]["matched"]
         n_below = below["quantiles"]["n"] if below["quantiles"] else 0
         out.append(end(f"On {below['n_below_zero']} of {n_below} tasks the referee's tau on search-chosen sets ({name}) "
                        "was below its tau on matched sets."))
         for bullet in [r["selected"]]:  # one reading per method (dated note): r["holding"] lists every bullet that holds
-            if bullet == "plain_drop_with_matched_non_inferiority":
-                text = (f"consistent with range restriction on these tasks: search-chosen sets were {narrower} plain "
-                        f"random sets (median label-SD ratio {sp['median_label_sd_ratio']:.3f}), and against random sets "
-                        "of the same label range the referee's tau was non-inferior at E5's margin 0.05 (Hodges-Lehmann "
-                        f"{hl975['estimate']:+.3f}, 97.5% interval [{hl975['low']:+.3f}, {hl975['high']:+.3f}])")
+            ni_fields = (f"Hodges-Lehmann {hl975['estimate']:+.3f}, 97.5% interval [{hl975['low']:+.3f}, "
+                         f"{hl975['high']:+.3f}]")
+            if bullet == "plain_drop_with_matched_non_inferiority" and word == "narrower than":
+                # A41 note 1, D2: "consistent with range restriction" only when the word is "narrower than"
+                text = ("consistent with range restriction on these tasks: search-chosen sets were narrower than plain "
+                        f"random sets (median label-SD ratio {ratio}, 95% interval of the ratio [{ratio_lo}, "
+                        f"{ratio_hi}]), and against random sets of the same label range the referee's tau was "
+                        f"non-inferior at E5's margin 0.05 ({ni_fields})")
+            elif bullet == "plain_drop_with_matched_non_inferiority":
+                text = ("a drop on search-chosen sets; against random sets of the same label range the referee's tau "
+                        f"was non-inferior at E5's margin 0.05 ({ni_fields}); search-chosen sets were {word} plain "
+                        f"random sets (median label-SD ratio {ratio}, 95% interval of the ratio [{ratio_lo}, "
+                        f"{ratio_hi}]), so a narrower label SD is not shown to explain the drop")
             elif bullet == "plain_drop_unresolved":
                 text = ("a drop on search-chosen sets; whether it goes beyond range restriction is not resolved at E5's "
                         f"margin (matched Hodges-Lehmann {hl975['estimate']:+.3f}, 97.5% interval [{hl975['low']:+.3f}, "
                         f"{hl975['high']:+.3f}])")
             elif bullet == "matched_drop":
+                # A41 note 1, D1: a matched drop that is also non-inferior says so; the epoch-k clause follows it
                 text = ("on these tasks the referee ranks search-chosen configs worse than random configs of the same "
-                        "label range" + ("; epoch-k ranking shows the same on these sets, so the drop is not specific "
-                                         "to the learned referee" if r["epoch_k_matched_interval_below_zero"] else ""))
+                        "label range"
+                        + (f"; the drop lies within E5's margin 0.05 (non-inferiority shown, {ni_fields})"
+                           if ni["shown"] else "")
+                        + ("; epoch-k ranking shows the same on these sets, so the drop is not specific to the learned "
+                           "referee" if r["epoch_k_matched_interval_below_zero"] else ""))
             elif bullet == "no_plain_rejection":
                 text = (f"no evidence of a drop on search-chosen sets on LCBench (Hodges-Lehmann "
                         f"{p['hl95']['estimate']:+.3f}, 95% interval [{p['hl95']['low']:+.3f}, {p['hl95']['high']:+.3f}]; "
                         f"{power['n']} tasks detect about {power['detectable_sd_at_0_05']:.2f} SD of the per-task "
                         "differences with 80% power); E5's ETTh1 pattern was not reproduced here")
-            else:  # rejection_search_higher_T<n>
+            else:  # rejection_search_higher_T<n>, A41 note 1, D1's fixed text
                 test = s["tests"][bullet.rsplit("_", 1)[1]]
-                text = (f"the referee's tau on search-chosen sets was higher than on {test['comparison']} random sets "
+                kind = "quality-matched" if test["comparison"] == "matched" else "plain"
+                text = (f"the referee's tau on search-chosen sets was higher than on {kind} random sets "
                         f"(Hodges-Lehmann {test['hl95']['estimate']:+.3f}, 95% interval [{test['hl95']['low']:+.3f}, "
                         f"{test['hl95']['high']:+.3f}], Holm-adjusted {fmt_p(test['p_holm'])})")
             out.append(end(f"Reading for {name} ({r['plain_test']}, {r['matched_test']}): {text}."))
@@ -1166,9 +1179,11 @@ def rq2lcb_section(path: Path | None = None, verify_dir: Path | None = None) -> 
              "over tasks of the mean difference, printed and used by no reading. Matched non-inferiority: E5's margin "
              "0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods). Method values missing "
              f"(fewer than five scored runs): {missing}. Per-task values appear only as distributions. One reading "
-             "sentence per method, selected by the dated note's precedence (a Holm rejection of the matched test first, "
-             "then one of the plain test, then no rejection); 'narrower than' only when the 95% Hodges-Lehmann interval "
-             "of the per-task label-SD ratio lies below 1. "
+             "sentence per method, selected by the precedence of A41 note 1 (a Holm rejection of the matched test "
+             "first, then one of the plain test, then no rejection). The narrowness word (A41 note 1) is 'narrower than' "
+             "when the 95% Hodges-Lehmann interval of the per-task label-SD ratio lies below 1, 'wider than' when it "
+             "lies above 1, otherwise 'not shown to be narrower than'; that interval is uncorrected and descriptive "
+             "(no p, no Holm). "
              + ("Registered after LCBench summary values were seen. " if s["prior_exposure"] == "seen" else "")
              + verified_note(marker, "results/verify/RQ2LCB/") + ".", "",
              "| test | method | search-like minus | tasks (zero differences) | Hodges-Lehmann [95%] | Wilcoxon p | "

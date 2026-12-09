@@ -13,6 +13,7 @@ import io
 import itertools
 import json
 import math
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -977,6 +978,127 @@ def test_narrowness_word_is_decided_by_the_interval_not_the_median():
     narrow = rq2lcb.spread_reading(spread_tasks([0.6, 0.7, 0.8, 0.75, 0.9, 0.85, 0.65, 0.7, 0.8, 0.95]), "tpe")
     assert narrow["narrower"] and narrow["ratio_interval"][1] < 1
     assert not rq2lcb.spread_reading(spread_tasks([]), "tpe")["narrower"]
+
+
+def test_narrowness_word_has_three_values():
+    # A41 note 1, D2: below 0 narrower than; above 0 wider than; otherwise not shown to be narrower than
+    narrow = rq2lcb.spread_reading(spread_tasks([0.6, 0.7, 0.8, 0.75, 0.9, 0.85, 0.65, 0.7, 0.8, 0.95]), "tpe")
+    wide = rq2lcb.spread_reading(spread_tasks([1.6, 1.7, 1.2, 1.25, 1.1, 1.15, 1.65, 1.3, 1.2, 1.05]), "tpe")
+    mixed = rq2lcb.spread_reading(spread_tasks([0.5, 0.7, 0.9, 0.95, 0.97, 1.3, 1.6, 2.0, 0.92]), "tpe")
+    empty = rq2lcb.spread_reading(spread_tasks([]), "tpe")
+    assert narrow["word"] == "narrower than" and narrow["log_ratio_hl95"]["high"] < 0
+    assert wide["word"] == "wider than" and wide["log_ratio_hl95"]["low"] > 0 and not wide["narrower"]
+    assert mixed["word"] == "not shown to be narrower than" and empty["word"] == "not shown to be narrower than"
+    assert "uncorrected" in narrow["rule"]
+    skipped = rq2lcb.spread_reading(spread_tasks([0.8, float("nan"), 0.0, 0.9]), "tpe")
+    assert skipped["n_tasks"] == 2  # a non-finite or non-positive SD is left out and counted
+
+
+# A41 note 1, D1 and D2: the registered sentence texts, copied from the note, filled by the report.
+NOTE_TEMPLATES = {
+    "matched_drop_within_margin": ("on these tasks the referee ranks search-chosen configs worse than random configs of "
+                                   "the same label range; the drop lies within E5's margin 0.05 (non-inferiority shown, "
+                                   "Hodges-Lehmann [d], 97.5% interval [lo, hi])"),
+    "higher": ("the referee's tau on search-chosen sets was higher than on [quality-matched | plain] random sets "
+               "(Hodges-Lehmann [d], 95% interval [lo, hi], Holm-adjusted [h])"),
+    "range_restriction": ("consistent with range restriction on these tasks: search-chosen sets were narrower than plain "
+                          "random sets (median label-SD ratio [r], 95% interval of the ratio [lo, hi]), and against "
+                          "random sets of the same label range the referee's tau was non-inferior at E5's margin 0.05 "
+                          "(Hodges-Lehmann [d], 97.5% interval [lo, hi])"),
+    "not_narrower": ("a drop on search-chosen sets; against random sets of the same label range the referee's tau was "
+                     "non-inferior at E5's margin 0.05 (Hodges-Lehmann [d], 97.5% interval [lo, hi]); search-chosen "
+                     "sets were [wider than | not shown to be narrower than] plain random sets (median label-SD ratio "
+                     "[r], 95% interval of the ratio [lo, hi]), so a narrower label SD is not shown to explain the drop"),
+    "may_write_2": ("Search-chosen sets ([RE | TPE]) were [narrower than | wider than | not shown to be narrower than] "
+                    "plain random sets: median ratio of label SD [r] across tasks (95% interval of the ratio [lo, hi])."),
+}
+PLACEHOLDERS = {"[d]": r"[+-]\d\.\d{3}", "[r]": r"\d\.\d{3}", "[h]": r"\S+?", "[lo, hi]": r"\[[+-]?\d\.\d{3}, [+-]?\d\.\d{3}\]",
+                "[quality-matched | plain]": "(quality-matched|plain)", "[RE | TPE]": "(RE|TPE)",
+                "[wider than | not shown to be narrower than]": "(wider than|not shown to be narrower than)",
+                "[narrower than | wider than | not shown to be narrower than]":
+                    "(narrower than|wider than|not shown to be narrower than)"}
+
+
+def template_regex(template: str) -> str:
+    out, i = "", 0
+    while i < len(template):
+        for key, pattern in sorted(PLACEHOLDERS.items(), key=lambda kv: -len(kv[0])):
+            if template.startswith(key, i):
+                out, i = out + pattern, i + len(key)
+                break
+        else:
+            out, i = out + re.escape(template[i]), i + 1
+    return out
+
+
+def summary_with(method="regularized_evolution", selected=None, ni=None, word=None, epoch_k_below=False):
+    s = synthetic_summary()
+    r = s["readings"][method]
+    if selected:
+        r["selected"] = selected
+    r["epoch_k_matched_interval_below_zero"] = epoch_k_below
+    if ni is not None:
+        s["non_inferiority"][method]["shown"] = ni
+    if word is not None:
+        s["spread"][method]["word"] = word
+        s["spread"][method]["narrower"] = word == "narrower than"
+    return s
+
+
+def reading_text(s, name="RE"):
+    line = next(x for x in report.rq2lcb_sentences(s) if x.startswith(f"Reading for {name} "))
+    return line.split("): ", 1)[1].split(". " + report.RQ2LCB_END)[0]
+
+
+def test_matched_drop_with_non_inferiority_carries_the_margin_clause_then_epoch_k():
+    text = reading_text(summary_with(selected="matched_drop", ni=True, epoch_k_below=True))
+    clause, epoch_k = text.split("; epoch-k ranking", 1)
+    assert re.fullmatch(template_regex(NOTE_TEMPLATES["matched_drop_within_margin"]), clause)
+    assert epoch_k == " shows the same on these sets, so the drop is not specific to the learned referee"
+    plain = reading_text(summary_with(selected="matched_drop", ni=False))
+    assert plain == "on these tasks the referee ranks search-chosen configs worse than random configs of the same label range"
+
+
+@pytest.mark.parametrize("selected,kind", [("rejection_search_higher_T1", "quality-matched"),
+                                           ("rejection_search_higher_T3", "plain")])
+def test_search_higher_sentence_is_the_fixed_text(selected, kind):
+    text = reading_text(summary_with(selected=selected))
+    m = re.fullmatch(template_regex(NOTE_TEMPLATES["higher"]), text)
+    assert m and m.group(1) == kind
+
+
+@pytest.mark.parametrize("word,form", [("narrower than", "range_restriction"), ("wider than", "not_narrower"),
+                                       ("not shown to be narrower than", "not_narrower")])
+def test_plain_drop_with_non_inferiority_has_two_forms(word, form):
+    s = summary_with(selected="plain_drop_with_matched_non_inferiority", ni=True, word=word)
+    text = reading_text(s)
+    m = re.fullmatch(template_regex(NOTE_TEMPLATES[form]), text)
+    assert m, text
+    if form == "not_narrower":
+        assert m.group(1) == word
+    # "Consistent with range restriction" only when the word is "narrower than" (A41 note 1, May not write)
+    re_lines = [x for x in report.rq2lcb_sentences(s) if "by RE at" in x or "(RE)" in x or x.startswith("Reading for RE ")]
+    assert len(re_lines) == 4
+    assert ("consistent with range restriction" in "\n".join(re_lines).lower()) == (word == "narrower than")
+    second = next(x for x in report.rq2lcb_sentences(s) if x.startswith("Search-chosen sets (RE)"))
+    m2 = re.fullmatch(template_regex(NOTE_TEMPLATES["may_write_2"]), second.split(" " + report.RQ2LCB_END)[0])
+    assert m2 and m2.group(2) == word
+
+
+def test_min_scored_runs_is_its_own_key(tmp_path, monkeypatch):
+    assert CFG["refusals"]["min_scored_runs"] == 5 and CFG["search"]["min_set_size"] == 5
+    monkeypatch.setattr(rq2lcb, "run_search", lambda method, space, values, budget, seed: list(space.ids[seed * 7: seed * 7 + 30]))
+    cfg = build_files(tmp_path, {"taskA": 520})
+    cfg["eligibility"]["min_eligible_ids"] = 500
+    cfg["comparison_sets"]["n_matched"] = cfg["comparison_sets"]["n_plain"] = 2
+    cfg["refusals"]["min_scored_runs"] = 11  # ten scored runs per method: both values missing; set minimum unchanged
+    rq2lcb_align.run(cfg, tmp_path / "alignment.json", HASH)
+    rq2lcb_convert.run(cfg, tmp_path / "alignment.json", HASH)
+    record = rq2lcb.analyse_task("taskA", str(Path(cfg["inputs"]["derived_root"]) / "taskA.npz"), BRANCH_ALIGNED, cfg)
+    for method in rq2lcb.METHODS:
+        block = record["methods"][method]
+        assert len(block["runs"]) == 10 and block["value"] is None
+        assert block["missing"] == "10 scored runs, fewer than 11"
 
 
 def test_refused_task_with_fewer_than_1000_eligible_ids(tmp_path):

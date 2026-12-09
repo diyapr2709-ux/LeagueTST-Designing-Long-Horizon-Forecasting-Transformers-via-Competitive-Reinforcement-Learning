@@ -27,17 +27,18 @@ Hodges-Lehmann estimate and its distribution-free 95% interval (the test reading
 bootstrap over tasks of the mean difference (4,000 resamples, seed 0) that no reading uses. Matched non-inferiority:
 the lower end of the 97.5% Hodges-Lehmann interval of search-like minus matched lies above -0.05. Readings: A41's
 fixed rule per method (RE reads T3 and T1, TPE reads T4 and T2); every bullet whose condition holds is recorded, and
-one is selected by the precedence of the dated note (a Holm rejection of the matched test first, then a rejection of
-the plain test, then "no plain rejection"). "Narrower than" (spread) is decided by the distribution-free 95%
-Hodges-Lehmann interval of the per-task log ratio of label SD, search-like over plain: narrower when its upper end is
-below 0 (dated note), never by the point estimate.
+one is selected by the precedence of A41 note 1 (a Holm rejection of the matched test first, then a rejection of
+the plain test, then "no plain rejection"). The narrowness word (A41 note 1, D2) is decided by the uncorrected
+distribution-free 95% Hodges-Lehmann interval of the per-task log ratio of label SD, search-like over plain: "narrower
+than" below 0, "wider than" above 0, otherwise "not shown to be narrower than"; never by the point estimate. The
+sentence texts are A41 note 1's (scripts/report.py rq2lcb_sentences).
 
 Refusals (printed with reasons; nothing relaxed, no task replaced): an input or derived file failing its SHA-256
 check, a test field in the derived arrays, an alignment record that does not match, uncommitted changes in the code,
 config, exposure record or alignment.json (one run at a clean commit), or, on any scored task, a non-positive epoch-50
-validation cross-entropy, a non-positive one at epochs 1 to 3 or a constant cube coordinate (dated note) stops the
-script before it writes anything; a task with fewer than 1,000 eligible ids is refused; a method with fewer than five
-scored runs on a task has no value there.
+validation cross-entropy, a non-positive one at epochs 1 to 3 or a constant cube coordinate (A41 note 1) stops the
+script before it writes anything; a task with fewer than 1,000 eligible ids is refused; a method with fewer than
+refusals.min_scored_runs (5) scored runs on a task has no value there.
 
 Prior exposure (A41, Stated now): read from the committed configs/rq2lcb_exposure.json, never from the command line;
 "seen" puts "registered after LCBench summary values were seen" on every sentence.
@@ -218,12 +219,13 @@ def analyse_task(task: str, path: str, branch: str, cfg: dict) -> dict[str, Any]
         "train_ids_sha256": draws_digest([sorted(ref.train_ids)]),
         "methods": {}, "seconds": round(time.time() - t0, 1)})
     for method in METHODS:
-        # "fewer than five scored runs" (configs/rq2lcb.json refusals) is the same number as search.min_set_size.
-        values_m = task_values(scored[method], s["min_set_size"])
+        # "fewer than five scored runs": configs/rq2lcb.json refusals.min_scored_runs (A41 note 1), not min_set_size
+        min_runs = cfg["refusals"]["min_scored_runs"]
+        values_m = task_values(scored[method], min_runs)
         record["methods"][method] = {"runs": scored[method]["runs"], "skipped_runs": scored[method]["skipped"],
                                      "value": values_m,
                                      "missing": None if values_m else
-                                     f"{len(scored[method]['runs'])} scored runs, fewer than {s['min_set_size']}"}
+                                     f"{len(scored[method]['runs'])} scored runs, fewer than {min_runs}"}
     return record
 
 
@@ -288,7 +290,7 @@ def summarise(per_task: dict[str, dict], cfg: dict) -> dict[str, Any]:
                                "n_below_zero": int(sum(x < 0 for x in d))}
             descriptive[method][metric] = entry
     spread = {method: spread_reading(scored, method) for method in METHODS}
-    readings = {method: reading(method, tests, non_inferiority, descriptive) for method in METHODS}
+    readings = {method: reading(method, tests, non_inferiority, descriptive, spread[method]) for method in METHODS}
     n_tasks = {m: sum(1 for r in scored.values() if r["methods"][m]["value"] is not None) for m in METHODS}
     return {"tests": tests, "non_inferiority": non_inferiority, "descriptive": descriptive, "spread": spread,
             "readings": readings, "n_tasks_with_value": n_tasks,
@@ -306,10 +308,11 @@ def quantiles(values: list[float]) -> dict[str, float] | None:
 
 
 def spread_reading(scored: dict[str, dict], method: str) -> dict[str, Any]:
-    """The narrowness word (dated note, verifier R3). Per task, the ratio of the search-like sets' label SD to the plain
-    sets' (each the per-task mean over runs); "narrower than" only when the distribution-free 95% Hodges-Lehmann
-    interval of the per-task log ratios lies below 0, otherwise "not shown to be narrower than". The median ratio is
-    printed beside it, as A41 registers, and chooses nothing."""
+    """The narrowness word (A41 note 1, R3 with the critic's D2). Per task, the ratio of the search-like sets' label SD
+    to the plain sets' (each the per-task mean over runs). The word is "narrower than" when the distribution-free 95%
+    Hodges-Lehmann interval of the per-task log ratios lies below 0, "wider than" when it lies above 0, otherwise "not
+    shown to be narrower than"; the interval is uncorrected and descriptive (no p, no Holm). The median ratio is printed
+    beside it, as A41 registers, and chooses nothing."""
     ratios = []
     for r in scored.values():
         v = r["methods"][method]["value"]
@@ -318,10 +321,18 @@ def spread_reading(scored: dict[str, dict], method: str) -> dict[str, Any]:
             if math.isfinite(own) and math.isfinite(plain) and own > 0 and plain > 0:
                 ratios.append(own / plain)
     hl = stats.hodges_lehmann(np.log(ratios), 0.95)
+    if ratios and hl["high"] < 0:
+        word = "narrower than"
+    elif ratios and hl["low"] > 0:
+        word = "wider than"
+    else:
+        word = "not shown to be narrower than"
     return {"n_tasks": len(ratios), "median_label_sd_ratio": float(np.median(ratios)) if ratios else float("nan"),
             "log_ratio_hl95": hl, "ratio_interval": [math.exp(hl["low"]), math.exp(hl["high"])] if ratios else None,
-            "narrower": bool(ratios and hl["high"] < 0),
-            "rule": "narrower when the 95% Hodges-Lehmann interval of the per-task log label-SD ratio lies below 0"}
+            "word": word, "narrower": word == "narrower than",
+            "rule": ("A41 note 1 (D2): 'narrower than' when the uncorrected 95% Hodges-Lehmann interval of the per-task "
+                     "log label-SD ratio lies below 0, 'wider than' when it lies above 0, otherwise 'not shown to be "
+                     "narrower than'")}
 
 
 def select_reading(holding: list[str], plain: str, matched: str, tests: dict) -> str:
@@ -343,7 +354,8 @@ def select_reading(holding: list[str], plain: str, matched: str, tests: dict) ->
     return choice
 
 
-def reading(method: str, tests: dict, non_inferiority: dict, descriptive: dict) -> dict[str, Any]:
+def reading(method: str, tests: dict, non_inferiority: dict, descriptive: dict,
+            spread: dict | None = None) -> dict[str, Any]:
     """A41's reading rule (fixed before any value), applied per method: RE reads T3 and T1, TPE reads T4 and T2.
     Every bullet whose condition holds is recorded in the registration's order; one is selected (select_reading)."""
     plain, matched = ("T3", "T1") if method == "regularized_evolution" else ("T4", "T2")
@@ -367,7 +379,11 @@ def reading(method: str, tests: dict, non_inferiority: dict, descriptive: dict) 
     return {"plain_test": plain, "matched_test": matched, "plain_drop": plain_drop, "matched_drop": matched_drop,
             "non_inferiority_shown": ni,
             "epoch_k_matched_interval_below_zero": bool(epochk["n"] and epochk["high"] < 0),
-            "holding": bullets, "selected": select_reading(bullets, plain, matched, tests)}
+            "holding": bullets, "selected": select_reading(bullets, plain, matched, tests),
+            # A41 note 1, D1: a selected matched drop that is also non-inferior carries the within-margin clause
+            "matched_drop_within_margin": bool(matched_drop and ni),
+            # A41 note 1, D2: "consistent with range restriction" only when the narrowness word is "narrower than"
+            "range_restriction_form": bool(spread is not None and spread["word"] == "narrower than")}
 
 
 def check_derived(cfg: dict, inputs: dict, alignment_path: Path, tasks: list[str]) -> tuple[dict, dict]:
