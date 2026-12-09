@@ -18,6 +18,20 @@ and `MANIFEST.json` (outside the repository).
 * `configs/external_tasks.json`: the proposed tasks, the committed split and the paths to raw files and task folders.
 * Tests: `tests/test_external_tasks.py`, `tests/test_external_jobs.py`, `tests/test_external_split.py`.
 
+RQ3X (docs/PLAN.md, Amendment A40; constants in `configs/rq3x.json`):
+
+* `leaguetst/external/isolation.py` (R3): block fields through make-task's code path, the per-file row mapping, the
+  Jena time map and the isolation check; `make-task` refuses a task whose used rows meet a later segment listed in
+  `results/rq3x/families.json` (R8).
+* `leaguetst/external/later.py` (R1, R2, R4): `make-later` writes a family task's later rows to the Mac later store;
+  the one logged loader (`results/external/later_access.log`); CPU scoring; checkpoint retention checks.
+* `leaguetst/external/rq3x_guard.py` (R8): refusals of RQ3X rows and paths for every RL input; the later-file scan.
+* `leaguetst/external/rq3x_records.py`, `rq3x_config.py`: record precedence and validity; registration checks.
+* `leaguetst/external/jobs.py` subsets `y16` and `pt42` (R5, R6), MIG only (R7), the RQ3X booking cap (R9).
+* `scripts/rq3x_families.py`, `scripts/rq3x_later.py`, `scripts/rq3x_analysis.py`; report.py's RQ3X section.
+* Tests: `tests/test_external_later.py`, `tests/test_rq3x_families.py`, `tests/test_rq3x_later.py`,
+  `tests/test_rq3x_analysis.py` (synthetic fixtures in `tests/rq3x_fixtures.py`).
+
 ## Rules and where they are enforced
 
 | Rule | Enforcement |
