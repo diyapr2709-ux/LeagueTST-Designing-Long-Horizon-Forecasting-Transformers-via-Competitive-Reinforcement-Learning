@@ -75,6 +75,7 @@ import numpy as np
 from leaguetst.rl4.interfaces import Observation, StepOutput, Trajectory
 from leaguetst.rl4.llm import artifacts
 from leaguetst.rl4.objective import MAIN_V4, MAIN_V4_LEAGUE
+from leaguetst.rl4.llm.firewall import FirewallBreach
 from leaguetst.rl4.llm.generate import derive_seed, use_adapter
 from leaguetst.rl4.llm.policy import LLMPolicy, LLMStepOutput, step_many
 from leaguetst.rl4.llm.screens import refuse_held_out
@@ -791,7 +792,7 @@ class GRPOTrainer:
             self._count_start(update)
             try:
                 row = self.update(update)
-            except (MismatchStop, NonFiniteLoss) as failure:
+            except (MismatchStop, NonFiniteLoss, FirewallBreach) as failure:
                 self._mark_failed(update, f"{type(failure).__name__}: {failure}")
                 raise
             done = update + 1

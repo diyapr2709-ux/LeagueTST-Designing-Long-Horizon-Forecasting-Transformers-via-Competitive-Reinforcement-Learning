@@ -191,6 +191,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"preflight passed; committed {total:.2f} of {args.cap:.2f} {args.unit}")
         elif args.command == "job":
             check_kill_date(args.kill_date)
+            from leaguetst.rl4.llm.firewall import ENV_ROOTS, symlink_problems
+
+            roots = [r for r in os.environ.get(ENV_ROOTS, "").split(os.pathsep) if r]
+            links = symlink_problems(".", roots) if roots else []
+            if links:
+                raise PreflightError("the checkout holds symlinks into forbidden roots: " + "; ".join(links[:10]))
             problems = weights_problems(args.hf_cache, args.model)
             if problems:
                 raise PreflightError(f"weights of {args.model}: " + "; ".join(problems[:10]))
