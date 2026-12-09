@@ -773,3 +773,729 @@ verifier's report (results/verify/RQ1_plan/). These are decisions, not registrat
 * Standing goal (owner, 5 Dec): RQ1 improves on five fronts at once, more data, stronger models, more RL signal,
   improved policies, every LLM caveat addressed by a run, control or guard where one exists and disclosed where none
   can. A null remains a valid result.
+
+## Owner decisions on hard rules 1, 5 and 6 (8 Dec 2026, before any RQ3X or RQ2-LCB value)
+
+Asked because the RQ3X/RQ2-LCB critic marked them OWNER-ONLY (docs/verdicts/RQ3X_RQ2LCB.md); the owner's answers:
+
+* Rule 1 covers only ETTh1's and ILI's test split. RQ3X may read the later time segment of each external dataset:
+  rows no model or RL run sees, set aside by the pipeline, read once through one logged loader.
+* Rule 5: RQ3X's external-table records and RQ2-LCB's result files keep their own append-only result files and count
+  under rule 5 as long as numbers reach docs only through report.py and are never typed or edited by hand; the main
+  ledger stays ETTh1/ILI.
+* Rule 6: for RQ2-LCB the unit is the LCBench task; the Holm-corrected task-level Wilcoxon is the registered test, with
+  a paired bootstrap over tasks printed beside it and used by no reading, plus the verifier and critic as usual.
+
+## Amendment A40 (RQ3X: instance normalisation across external source families, with a later-segment check)
+
+(8 Dec 2026; committed before the full external-table set XT is submitted, before any external table value other
+than XT_PILOT's pass checks and SU is displayed, before prereg/final_v2.json is committed, and before any RQ3X code
+or job. The external pipeline is on main from 91a09fe0; the split digest below is the one XT_PILOT_s2021.json pins.)
+
+* Question (RQ3, generality). (1) Primary: across external source families, how often does the sign of PatchTST/42's
+  instance-normalisation contrast (validation MSE with instance normalisation on, minus off), measured on validation,
+  hold on the later segment of the same dataset that follows validation? (2) In how many families does instance
+  normalisation off give the lower validation MSE (the direction recorded on ETTh1's validation windows in E8 and in
+  RQ3C's validation section), and how do the families' twin tables split? (3) How stable is each family's 296-config
+  ranking from validation to the later segment? RQ3X speaks to RQ3's generality only, never to A23's, A7's or RQ3C's
+  test readings.
+* Normalisation, named as in the RQ3C caption: "instance normalisation" is RevIN without affine (the grid's
+  instance_norm field); "off" leaves only the training-split z-scoring every task gets.
+
+### Families
+
+* Rule, fixed now, applied once by scripts/rq3x_families.py to configs/external_tasks.json at split digest
+  4f6adb0ae9a15b9be438a8eb0e401244c434ea3869630f01b234f39219932d86 (seed 20261205, pinned by the committed XT_PILOT
+  spec), to the block fields that R3's metadata function returns for each task's TaskSpec (offset, rows, train_end,
+  val_end, aggregate_rows, leading rows dropped, fill rule, file list; the same code path as make-task, writing no
+  rows and returning no statistic of any row), and to the external MANIFEST.json's per-file first and last
+  timestamps and row counts. No table record, no trainval.npy, no later row and no task manifest field other than
+  these is opened (train_stats, missing and content_check are never read by this script).
+  1. Groups: the nine source groups of the committed split. Training side (six): australian_demand, caltrans_pems,
+     electricity_uci, exchange_fx, jena_station, oikolab_weather. RL-held-out side (three): beijing_air
+     (beijing_aotizhongxin_long, beijing_changping_daily_short), nn5_atm (nn5_daily_short), solar_alabama
+     (solar_long).
+  2. Within a group, candidates are its tasks ordered by (a) isolated later segment (defined below) before
+     non-isolated, (b) long shape before short, (c) among the candidates tied on (a) and (b), the order
+     numpy.random.default_rng(20261208).permutation(m) gives to those m candidates sorted by name (one fresh generator per group; one permutation call per non-empty class of tied candidates, made also for a class of one, classes in the order (isolated, long), (isolated, short), (not isolated, long), (not isolated, short), as configs/rq3x.json's family_rule states). The family's task is the first candidate whose train-and-validation build passes every guard,
+     the content check and the missing-data cap. A later-row failure (Refusals, item 2) refuses that family's later
+     reading and never moves the family to another task. If no candidate is isolated, the first candidate by (b) and
+     (c) is chosen and its later reading is a registered refusal; its validation items still count.
+  3. One task per family, never more (families weighted as units: L22, L29).
+  4. Counted families: the eight groups other than exchange_fx (five training side, three held out).
+     exchange_daily_short is reported as a random-walk control (L13, L14) and never counted.
+  5. Out of every RQ3X run, output and claim: etth2_long_ablation and ettm2_long_ablation (ETTh1's sister series; their
+     cut blocks end where ETTh1's validation ends, so their later rows lie inside ETTh1's validation period).
+  6. Refused or not proposed by the pipeline, listed and never used: tycho_measles_weekly_short and
+     tycho_pertussis_weekly_short (refused by the missing-data cap in the 5 Dec dry run; the split's excluded list);
+     monash_fred_md (monthly steps fit neither shape); solar_AL (the same data as monash_solar_10min, decision 11);
+     PEMS04 and PEMS07 (readable, not proposed; PEMS07's period unclear); the stray stock-price files in the Beijing
+     zip (refused by the guard). Never fetched: ETTh1, ETTm1, ILI and every influenza or respiratory series, Monash
+     covid_deaths and covid_mobility, KDD Cup 2018.
+  7. Candidates per group, long shape first and names sorted within each shape; the order among tied candidates is
+     (c)'s draw, made only by rq3x_families.py. australian_demand: long australian_demand_long; short
+     australian_demand_weekly_short. caltrans_pems: long pems03_long, pems08_long, traffic_long; short
+     traffic_daily_short. electricity_uci: long electricity_long; short electricity_daily_short. exchange_fx: short
+     exchange_daily_short. jena_station: long jena_roof_2010_long, jena_weather_long; short jena_roof_weekly_short.
+     oikolab_weather: long oikolab_weather_long. beijing_air: long beijing_aotizhongxin_long; short
+     beijing_changping_daily_short. nn5_atm: short nn5_daily_short. solar_alabama: long solar_long.
+  8. results/rq3x/families.json (the task per family, every candidate's isolation computation with the row intervals
+     used, the (c) permutation per group, every refusal with its reason, the split digest, each task's TaskSpec entry
+     as committed in the tasks section and its SHA-256, the later segment of every chosen task in source-row
+     coordinates, the git hash) is committed before the first RQ3X job and before any XT value is read.
+
+### Later segment
+
+* Definition. For task X with block rows B (block.rows) and its train_end and val_end, the later segment is block
+  rows val_end to B: the rows the pipeline counts as test_rows_not_written, in source order, with X's channels,
+  aggregation and fill rule (forward fill from earlier values only), scaled with X's training-row standardizer. Later
+  windows take inputs from row val_end - L onward (as validation windows start at train_end - L) and targets after
+  val_end: B - val_end - T + 1 windows, scored in order, in complete batches, exact MSE over every window (no
+  drop_last). Halves (descriptive): later-1 holds the windows whose whole target lies in the first
+  floor((B - val_end) / 2) later rows, later-2 those whose whole target lies in the remaining later rows; a window
+  whose target straddles the midpoint belongs to neither half. Targets never overlap across halves; inputs may.
+* Isolated: X's later segment shares no source row with the rows used by any other task in
+  configs/external_tasks.json (any side; ablation and excluded tasks included). A task's used rows are its train and
+  validation rows in source-row coordinates, extended back to its file start after the leading drop when its fill
+  rule is ffill (tasks.fill_kept carries values from before the block offset). (i) For tasks reading a common file,
+  by row arithmetic from the block fields (file order, leading rows dropped, aggregate_rows, offset, borders).
+  (ii) For the one cross-file same-series pair, weather_jena/weather.csv against the jena_roof_raw files (both the
+  MPI-BGC Jena roof station, README), each source row is mapped to a time as its file's first timestamp in the
+  external MANIFEST.json plus 10 minutes times its row offset in that file; when a file's row count differs from
+  (last - first) / 10 minutes + 1 by more than 144 rows, every row of that file takes the file's whole [first,
+  last] span; two row sets share rows when their time spans, each widened by one day on both sides, intersect.
+  Metadata only: no timestamp column is read and nothing is joined (README decision 1). Tasks from different
+  sensors or stations (Traffic, PEMS03 and PEMS08; Beijing's two stations) share no source row; their overlap in
+  calendar time is disclosed.
+* Use: read by inference only, on saved best-epoch checkpoints, on the Mac. The later rows never enter a task folder,
+  a table, a job on Zaratan, the external ledger, or any RL input. Later rows are loaded only through
+  leaguetst.external.later's loader, by the scorer (rq3x_later.py) once and by the verifier once; the verifier may
+  import that loader as it imports leaguetst.models, and everything else in its re-score is its own code. A scorer
+  run that fails before writing its output may be relaunched once at the same commit with --relaunch naming the
+  failed run's log line; the loader refuses any other read.
+
+### Runs per family (validation, MIG 1g.5gb slices, audited recipes)
+
+* (a) Twin table: the s296 sub-grid (n_heads 4; dropout 0.0 and 0.2; instance_norm on and off; the 74 architectures:
+  296 configs, 148 twin pairs that differ only in instance_norm), seed 2021, leaguetst.table.recipe(<the shape's
+  reference dataset>, 30, 10) as the pipeline pins it. Records come from the full external-table set (item XT) where
+  it holds them at seed 2021 for the family's task, XT_PILOT's records included (a smaller subset's record is a record
+  of every larger one; the pilot holds no instance-norm-off config, so no twin difference can be formed from it
+  alone); otherwise from item RQ3X_S296. For each config, the seed-2021 record used is XT's when XT holds one,
+  otherwise XT_PILOT's, otherwise RQ3X_S296's; never chosen by value. Where XT and XT_PILOT both hold a config,
+  XT_PILOT's best_val_mse is used only for a printed determinism check (absolute differences, descriptive).
+  XT_PILOT's records are used only if leaguetst/table.py, leaguetst/training/, leaguetst/models/, leaguetst/utils/
+  and leaguetst/external/{table,tasks,readers}.py are identical between its commit and XT's (git diff empty);
+  otherwise those configs come from XT or RQ3X_S296.
+* (b) Seed yardstick: 16 twin pairs (32 configs) drawn once by numpy.random.default_rng(20261207).choice(148, 16,
+  replace=False) over the 148 pairs in s296 grid order (pairs keyed by architecture and dropout in order of first
+  appearance; the same 16 in every family; the 32 ids written into configs/rq3x.json before commit), at seeds 2022 and
+  2023, seed 2021 coming from (a); item RQ3X_Y16 unless XT holds those records.
+* (c) Claim-bearing contrast: PatchTST/42's shape for the family's horizon (long: configs/patchtst42_etth1.yaml's
+  model_config; short: configs/patchtst42_ili.yaml's), instance_norm true and false, all else equal, seeds 2021 to
+  2030 (ten per arm, paired by seed), recipe leaguetst.table.recipe(<reference dataset>, 100, 100), the audited recipe
+  E6 and RQ3C used; item RQ3X_PT42. Value: the record's best_val_mse (best validation MSE in epochs 1 to 100, the
+  checkpoint's epoch); the best in epochs 1 to 30, read from history, printed beside it (descriptive).
+* Every record carries the git hash, the full config and training dict, the GPU name and the task manifest digest.
+
+### Per family (scripts/rq3x_analysis.py)
+
+1. PatchTST/42 contrast on validation, over the seeds complete in both arms: d = mean over seed pairs of (on minus
+   off); r = d / mean of off; a window-block interval by leaguetst.eval.stats.endpoint_bootstrap (one horizon; the
+   records' per-window validation files, SHA-256 checked; blocks L + T; 4,000 resamples; seed 0; 95% two-sided
+   percentile), as A35 addenda 1 and 4: windows are resampled in blocks shared by both arms and seeds are resampled
+   per arm, so the interval is paired by window, not by seed. Where the segment has no more windows than L + T, the
+   window resample is a rotation and the interval carries seed variance only; it is printed with that flag. Exact
+   two-sided sign-flip permutation over the seed pairs (2^pairs relabellings; 1,024 at ten). Positive d means off
+   lower, ETTh1's validation sign.
+2. Twin table on validation: the instance_norm main-effect share and lower-mean value by scripts/anova.py's balanced
+   computation (architecture 74 by setting 4, raw scale, no interval); the share of the 148 twin pairs with off lower
+   and the median paired difference; the share of pairs with |on - off| above sqrt(2) times the yardstick's pooled seed
+   SD; per instance_norm half, the share of runs whose best epoch is the 30-epoch cap (the 'runs at the cap' of E8's
+   caption).
+3. Yardstick: pooled seed SD over the 32 configs (ddof 1 per config, root mean of the variances) and over the 16 twin
+   differences.
+4. Later segment, unless refused, from the saved checkpoints of (a) and (c), inference on the Mac CPU (torch,
+   float32, leaguetst.models.PatchTST loaded from the checkpoint, windows in order, complete batches, no drop_last),
+   validation re-scored on the same path so that both segments in this item come from one device and one code path
+   (items 1 to 3 use the records): PatchTST/42's d, r, interval and sign on the later segment; sign agreement (the
+   validation sign equals the later sign; a zero counts as disagreement); validation-to-later Spearman over the 296
+   configs and within each instance_norm half; top-10% overlap (the 30 configs lowest on validation against the 30
+   lowest on the later segment, size of the intersection over 30, ties by config id; L6); the later rank (1 is best of
+   296) of the validation-best config, overall and within each half (L39); the share of twin pairs with off lower on
+   the later segment; the same items on later-1 and later-2, descriptive. Printed beside A (descriptive): the
+   agreement count among families whose validation sign-flip p is at most 0.05, and among the others.
+5. Shift, a descriptive moderator, on X's training rows only (L26): the mean over channels of |mean of the last fifth
+   minus mean of the first fifth of the training rows|, in training-SD units.
+6. Validation split-half, A38's construction on X's validation windows from the CPU validation arrays: Spearman
+   between the two halves' per-config means over the 296 configs and within each instance_norm half. Descriptive,
+   printed beside the later Spearman for every family; the family's only stability item when its later reading is
+   refused or not run. Never set beside ETTh1's A38 values.
+
+### Across families (unit = family; L35, L36, L37)
+
+1. Primary, registered: A, the number of counted families with a later reading whose PatchTST/42 validation sign holds
+   on the later segment, out of n_L. Exact two-sided sign test against 1/2, with a Clopper-Pearson 95% interval.
+   Power, stated now (exact combinatorics, not results): at n_L = 8 only 8 of 8 gives p below 0.05 (p 0.0078; 7 of 8
+   gives 0.070); at n_L = 7 only 7 of 7 (0.016); at n_L = 6 only 6 of 6 (0.031); at five or fewer no outcome reaches
+   0.05. At every n_L available here the reading is a base rate with a wide interval (8 of 8 has a Clopper-Pearson
+   lower bound near 0.63). If the held-out stage never runs, A is reported on the training-side families alone and
+   labelled so.
+2. Secondary, descriptive: the number of counted families with d above 0 on validation, and how many intervals lie
+   above 0, below 0, or include 0; exact two-sided sign test on the count (power as in 1). Exact two-sided Wilcoxon
+   signed-rank on r across counted families: at eight families the smallest attainable p is 0.0078 and p below 0.05
+   needs W of 3 or less; at five families the smallest is 0.0625.
+3. Not registered: a Bayesian hierarchical model (L37) was considered and is not run; with at most eight families
+   its posterior for a new family would be driven by its prior.
+4. Descriptive, one point per family (L2): instance_norm share, twin share, Spearman, top-10% overlap, later rank of
+   the validation-best config; two-sided Spearman between the shift statistic and r across counted families (L21 and
+   L23 disagree on the moderator's sign).
+5. No MSE is pooled or averaged across families (L3, L35): only signs, ranks, relative contrasts and per-family
+   statistics.
+
+### Traffic (no separate run)
+
+* No separate Traffic run. If the family rule chooses traffic_long or traffic_daily_short for caltrans_pems, the
+  "May write" Traffic sentence is allowed for that task; otherwise nothing about Traffic is written. The protocols
+  differ from Nie et al.'s Table 11 (seven of 862 sensors, a block, the pipeline's split, ETTh1's PatchTST/42 width,
+  validation rather than test). Never set beside an ETTh1 value.
+
+### Order, and the RL-held-out side
+
+* Stage T: the training-side families (australian_demand, caltrans_pems, electricity_uci, jena_station,
+  oikolab_weather) and the exchange_fx control are scored and analysed once, when every one of them has its records
+  or a registered refusal, and not before prereg/final_v2.json is committed or the owner records a dated decision
+  that it will not be committed first. Until then no XT s296, RQ3X or later value is displayed to anyone (automated
+  pass checks and SU excepted); if any XT s296 value is displayed for another purpose before then, the final_v2
+  commit records it. Stage T's five-family A is interim and labelled "training-side families only"; the registered
+  primary is stage H's A, or stage T's if stage H never runs. Five counted families: no family-level statistic can
+  reach 0.05; descriptive.
+* Stage H: the RL-held-out tables are beijing_aotizhongxin_long, beijing_changping_daily_short, nn5_daily_short and
+  solar_long (groups beijing_air, nn5_atm, solar_alabama). They are analysed for RQ3X only after the fourth attempt's
+  deployment on the held-out PatchTST tables (RQ1-T's deployment), or after a dated owner decision that attempt 4
+  will not run. Either is recorded by the owner in results/rq3x/heldout_release.json (path, SHA-256 and git hash of
+  the deployment record, so the verifier can check that no RQ3X held-out value predates it; or the decision's date
+  and PLAN line), committed. Their RQ3X runs may happen earlier; until the release file exists, rq3x_later.py and
+  rq3x_analysis.py refuse those tasks and nobody displays their values. Stage H computes the eight-family statistics
+  once.
+* RQ3X outputs are never inputs to attempt 4's design, training, checkpoint choice or analysis. If training-side RQ3X
+  values are read before attempt 4 is registered, that registration says so. XT's training-side tables are RL
+  training data and will be read by attempt 4's code and audits; no attempt-4 output reports an instance_norm contrast
+  on an RQ3X family before the RQ3X stage that covers it has run.
+
+### Pipeline requirements (to be written, tested and verified before any RQ3X job; described, not written here)
+
+* R1. Later-segment store, on the Mac only: a builder (scripts/external_table.py make-later; module
+  leaguetst/external/later.py) re-derives task X from the same TaskSpec and source files through every guard, checks
+  that the re-derived train and validation rows equal, byte for byte, the trainval.npy whose values digest the XT (or
+  XT_PILOT) spec pins, then writes block rows val_end to B to /Users/diyap/leaguetst_external/later/<task>/
+  {LATER_MANIFEST.json, later.npy}, outside the repository and outside tasks_root, files 0444. The manifest records row
+  and window counts, the missing-cell record (forward fill from earlier values only; max_missing_fraction 0.1 applied
+  to the later rows), the content check against ETTh1 and ILI (refused at 0.98; largest correlation recorded) and the
+  SHA-256, and no statistic of the rows. The builder refuses unless this amendment, configs/rq3x.json and the owner's
+  dated rule-1 line (Stated now) are committed and X is in results/rq3x/families.json with an isolated later segment.
+* R2. One door to later rows: a loader in leaguetst/external/later.py appends a line to
+  results/external/later_access.log (time, git hash, caller, task, registration id, whether the held-out release
+  exists) before it returns any row, and refuses a held-out task without results/rq3x/heldout_release.json, a task not
+  in families.json, and any read other than those "Use" allows (the scorer once, one logged relaunch, the verifier
+  once). build_task_splits keeps raising TestSplitLocked; the later loader is never on the table or search path.
+  Windows in order, complete batches, no drop_last.
+* R3. Metadata and isolation: a function from a task's TaskSpec, through make-task's code path, writing no rows and
+  returning no statistic of any row, to its block fields (offset, rows, train_end, val_end, aggregate_rows, leading
+  rows dropped, fill rule, file list) and to the source-row intervals per file of its used rows (as defined under
+  Isolated, ffill extension included) and of its later rows; and the Jena cross-file check with the row-to-time
+  mapping, the 144-row fallback and the one-day widening of Isolated (ii). Synthetic tests covering aggregation,
+  leading drops, appended files, a capped block at a seeded offset, forward fill across a block start, and the
+  whole-file fallback.
+* R4. Checkpoints: run_task_entries already saves the best-epoch weights (Trainer.fit restores the best finite epoch)
+  to ckpt/<key>.pt with checkpoint_sha256 in the record. Required: a test that a saved checkpoint re-scores to its
+  best_val_mse; zrun fetch and place keep ckpt/ and perwindow/ for XT_PILOT, XT, RQ3X_S296, RQ3X_Y16 and RQ3X_PT42 on
+  every task in families.json and check every SHA-256; a checkpoint is deleted on Zaratan only after its SHA-256
+  matches its Mac copy (group quota), and no Mac copy is deleted before results/verify/RQ3X/ holds both stage markers.
+  XT_PILOT's checkpoints on Zaratan are excluded from every cleanup until that check.
+* R5. PatchTST/42 specs: plan --subset pt42 builds, per task, the two configs (the shape's yaml model_config with
+  instance_norm true and false; keys patchtst42_<shape>_in1 and patchtst42_<shape>_in0) with recipe(<reference
+  dataset>, 100, 100) and a list of seeds, packed as one shard of 20 runs per task (jobs.py's MIN_PER_TASK of 100
+  applies to table specs only); shard_job refuses any other config or recipe for this subset; records carry the table
+  record's fields.
+* R6. Yardstick specs: plan --subset y16 takes exactly the 32 config ids of configs/rq3x.json.
+* R7. Device: every RQ3X spec pins MIG and run refuses another device label (as now); later scoring runs on the Mac
+  CPU only.
+* R8. Firewall: zrun's remote scan fails a job when any later.npy, LATER_MANIFEST.json or later-score file sits under
+  the Zaratan leaguetst folder; tests that leaguetst/rl4 imports nothing from leaguetst.external.later; the RL table
+  builder and every attempt-4 provenance allowlist refuse ledger rows of items RQ3X_S296, RQ3X_Y16 and RQ3X_PT42 and
+  any path under results/rq3x/ or the later roots; once families.json is committed, scripts/external_table.py
+  make-task refuses to write a task folder whose used rows (as defined under Isolated) intersect a later segment
+  listed in families.json (test with a synthetic later segment); the scorer never writes to
+  results/external/ledger.jsonl or results/runs/.
+* R9. RQ3X cap: the worst-case bookings of all RQ3X specs (RQ3X_Y16 and RQ3X_PT42, one relaunch included) sum to at
+  most 500 SU on MIG; plan refuses a spec that would pass it. RQ3X_S296 is not covered by this cap: a chosen task
+  that XT does not cover at seed 2021 needs a dated owner decision before its spec is planned, and is otherwise
+  recorded "not run for budget", not replaced.
+
+### Scripts and outputs (names only)
+
+* configs/rq3x.json (every constant above: seeds, the 32 yardstick ids, bootstrap settings, the Jena same-series
+  pair, the release-file path); scripts/rq3x_families.py -> results/rq3x/families.json.
+* leaguetst/external/later.py; scripts/external_table.py make-later -> the Mac later store;
+  results/external/later_access.log; leaguetst/external/jobs.py subsets pt42 and y16.
+* Specs: results/external/specs/RQ3X_S296_s2021.json (only for a family XT does not cover), RQ3X_Y16_s2022.json,
+  RQ3X_Y16_s2023.json, RQ3X_PT42_long.json and RQ3X_PT42_short.json (seeds 2021 to 2030); records appended to
+  results/external/ledger.jsonl as items RQ3X_S296, RQ3X_Y16 and RQ3X_PT42.
+* scripts/rq3x_later.py -> results/rq3x/later/<task>.json (per checkpoint: SHA-256, CPU validation MSE, later MSE
+  whole and per half) and per-window arrays /Users/diyap/leaguetst_external/later_scores/<task>/<item>/<key>.npy
+  (outside the repository, files 0444, SHA-256 in the JSON).
+* scripts/rq3x_analysis.py --stage train|heldout -> results/rq3x/rq3x_train.json and results/rq3x/rq3x_heldout.json
+  (the eight-family statistics).
+* results/rq3x/heldout_release.json (the owner's).
+* Tests: tests/test_external_later.py, tests/test_rq3x_families.py, tests/test_rq3x_later.py,
+  tests/test_rq3x_analysis.py (synthetic fixtures; the sign test, Wilcoxon and Clopper-Pearson against exact
+  enumeration; the (c) permutation rule on synthetic groups; the 32 yardstick ids re-derived from configs_by_id).
+* scripts/report.py section "RQ3X", placed under RQ3 generality after the test section, with no reference to A23 or
+  RQ3C outcomes; results/verify/RQ3X/; docs/verdicts/RQ3X.md.
+* Every output carries the git hash and the SHA-256 of every input.
+
+### Seeds
+
+* Tables 2021; yardstick 2021 to 2023; PatchTST/42 2021 to 2030; yardstick pair draw 20261207; family tie-break
+  20261208; bootstrap seed 0; channel and block seeds as committed in configs/external_tasks.json. Each analysis
+  script runs once per stage at a clean commit.
+
+### Refusals (each printed with its reason in the stage output; no tolerance relaxed; after any value exists, no
+refused family or item is replaced by another)
+
+1. A group whose candidates all fail to build: the family is refused and not counted.
+2. A later reading is refused when the task is not isolated; the later rows fail the missing cap, finiteness or the
+   content check; more than 15 of the 296 table checkpoints fail item 4 below (refuses the table's later items);
+   fewer than five PatchTST/42 seed pairs pass item 4 (refuses the later contrast). A half with fewer than 30 windows
+   refuses only that half's descriptive items.
+3. A record that is missing, failed, non-finite or diverged, off the pinned recipe, config, manifest digest or device
+   type, or without a clean git hash: one relaunch of the missing configs under the same spec is allowed (its SU
+   counted). After it, a family's twin items are refused if any of its 296 configs is still missing, and its
+   PatchTST/42 contrast is refused, and the family not counted, if fewer than five seed pairs are complete (rule 6);
+   otherwise the pair count is printed.
+4. A checkpoint whose SHA-256 differs from its record, or whose CPU validation re-score differs from best_val_mse by
+   more than 1e-6 x max(1, best_val_mse) (A35 addendum 1's tolerance, scaled for tasks whose MSE exceeds 1): that
+   config leaves the later items and is counted.
+5. Any input whose digest differs from families.json, the specs or the ledger rows: the script writes nothing.
+
+### Gates
+
+* Code: an independent code verifier on R1 to R9 and the three scripts (synthetic fixtures; PASS, or PASS WITH FIXES
+  with the fixes applied and tested) before the first RQ3X job.
+* Values: the independent verifier re-scores each stage with its own code (nothing under scripts/ imported;
+  leaguetst.models allowed for loading checkpoints, and leaguetst.external.later's loader for later rows, as "Use"
+  states): families.json from metadata; every PatchTST/42 checkpoint and a seeded 10% of each family's table
+  checkpoints, on validation and later rows, within 1e-6 x max(1, value); every statistic from the per-config values.
+  Verdict in results/verify/RQ3X/verdict.txt; markers results/verify/RQ3X/rq3x_train_verified and
+  rq3x_heldout_verified.
+* Critic: reviews each stage's report section against this text; verdict appended verbatim to docs/verdicts/RQ3X.md;
+  the owner writes results/verify/RQ3X/critic_accept_train (or critic_accept_heldout) after committing the accepted
+  state.
+* scripts/report.py prints a stage's registered sentences only when both of its markers exist, as the RQ23 sections
+  do; until then the section carries "pending verifier re-score" and no sentence.
+
+### Compute (Zaratan MIG 1g.5gb; later scoring on the Mac CPU, 0 SU)
+
+* Expected cost, every config charged at its epoch cap (critic 4.4):
+  SU = (7 / 3600) x [ sum over f in F_296 of 296 x 30 x s(f) + sum over f in F_Y of 64 x 30 x s(f)
+                      + sum over f in F_42 of 20 x 100 x s42(f) + N_launch x t0 ]
+  F_296 and F_Y are the families whose s296 table, or yardstick seeds, XT does not supply; F_42 is every chosen family;
+  s(f) and s42(f) are seconds per epoch on f's task for a grid config and for PatchTST/42; N_launch is the number of
+  array tasks; t0 the start-up seconds per array task; 7 SU per slice-hour is zrun's MIG billing.
+* Planning value, the 30 Nov measurement (~/leaguetst_zaratan/README.md; docs/prereg_E4b.md, "Compute on Zaratan"):
+  s = s42 = 3.99 s on long tasks (PatchTST/42, table recipe, ETTh1 T=336, which matches the long tasks' at most 8,000
+  training windows and seven channels); 0.38 s x W(f) / 549 on short tasks (W(f) the task's training windows; 549 is
+  ILI T=24's, 676 - 104 - 24 + 1 from data/trainval/MANIFEST.json); t0 = 55 s. Once XT_PILOT's timing logs exist, s
+  for each shape becomes the pilot's largest per-config mean seconds per epoch on that shape (short tasks scaled by
+  W), and SU spent are read from zrun's sacct. Each spec's booking follows jobs.py (shards x time limit x 7 SU per
+  hour, the limit 1.5 x the shard's planned seconds plus start-up, rounded up to a quarter hour) and is refused above
+  the cap.
+* Planning arithmetic, not a result and not for the report: per long family, yardstick about 14.9 SU and PatchTST/42
+  at ten seeds about 15.5 SU expected, 24.5 SU booked each under jobs.py's rule; per short family of ILI's size about
+  1.4 and 1.5 SU expected (exchange_daily_short, by its public row count, near long cost). Nine families all at long
+  cost: about 274 SU expected, 441 SU booked, under R9's 500 SU. RQ3X_S296, about 69 SU expected per long table, is
+  outside R9 and needs a dated owner decision. Cross-check: RQ3C's 80 PatchTST/42 runs at 100 epochs on MIG cost
+  70.7 SU (STATE, 3 Dec), about 0.9 SU per run against about 0.8 here. RQ3X's runs are not part of the 5 Dec approval
+  (the pilot and the full external-table set); they run under the owner's standing authorisation within the
+  LeagueTST Zaratan cap, at most 500 SU booked (R9). With about 3.1 kSU left on that cap (STATE, 5 Dec) and about
+  1.4 kSU approved for XT, RQ3X's booking is a claim on the remainder that attempt 4's MIG picks will also need.
+
+### Committed before the first value (in this order)
+
+1. This amendment in docs/PLAN.md, and configs/rq3x.json.
+2. The external pipeline on main (91a09fe0 or later), with the split unchanged at the digest above.
+3. R1 to R9, scripts/rq3x_families.py, rq3x_later.py, rq3x_analysis.py and their tests, with the code verifier's
+   report.
+4. results/rq3x/families.json from one run of rq3x_families.py.
+5. Each XT and RQ3X spec, before its submission. XT is not submitted before items 1 and 4: its s296 records are RQ3X
+   values. XT's specs cover every task of the split at s296 or larger and seed 2021, checked against families.json
+   before XT is submitted.
+* With item 1, the committer records in STATE whether XT_PILOT has run, that no pilot validation value was
+  displayed, and whether `external_table.py cost` printed the pilot's mean epochs per task (it bears on item 2's cap
+  share of the instance-norm-on half on three tasks). If results/test_access.log holds any line when item 1 is
+  committed, that fact is recorded and every RQ3X sentence carries "registered after the ETTh1 test evaluation".
+
+### Stated now
+
+* Rule 1. The later segments are rows the external pipeline locks as its tasks' test split (TestSplitLocked,
+  test_rows_not_written). Reading them rests on the owner's decision of 5 Dec (PLAN.md: "scoring checkpoints on a
+  later segment of each external dataset is allowed, registered before any external value is read; RL training
+  never sees those blocks") and on the owner's line of 8 Dec 2026: "Rule 1 covers only ETTh1's and ILI's test split;
+  RQ3X may read the later time segment of each external dataset (rows no model or RL run sees, set aside by the
+  pipeline, read once through one logged loader), so the later-row builder R1 may proceed under this line." In that
+  line, "read once through one logged loader" means one door with every read logged: one scoring read, the single
+  logged relaunch after a failure ("Use"), and the independent verifier's read that rule 6 requires, all through that
+  loader (R2). ETTh1 and ILI are not RQ3X families.
+* The later segment follows validation directly: its shift from validation is one step forward in time. Families
+  differ in step (five minutes to a week), length and shape.
+* Families share the recipe, the grid and the windows; caltrans_pems holds two PeMS networks and Traffic; Beijing's
+  two stations share a period. Eight families cannot carry a general statement (L25, L35).
+* Each task keeps at most seven seeded channels and a seeded block of the series: a family's task is not the public
+  dataset as benchmarks use it.
+* The twin table runs under the 30-epoch cap, which can favour off where on is still improving (A23 item 1); the
+  PatchTST/42 contrast at 100 epochs is not capped; the cap share per half is printed.
+* Short families use ILI's shape and recipe (input 104, horizon 24), long families ETTh1's (336, 336).
+* PatchTST/42 here uses the ETTh1 width (d_model 16) on long tasks and the ILI shape on short tasks, not the paper's
+  per-dataset widths.
+* A variance share is not a reason to tune a choice (L2, L4).
+* Rule 5 names results/ledger.jsonl. External records go to results/external/ledger.jsonl by the pipeline's design;
+  no row of it is deleted or edited and no RQ3X number is typed by hand. Owner, 8 Dec 2026: "Rule 5: RQ3X's
+  external-table records and RQ2-LCB's result files keep their own append-only result files and count under rule 5
+  as long as numbers reach docs only through report.py and are never typed or edited by hand; the main ledger stays
+  ETTh1/ILI." RQ3X numbers reach docs/ and the report only through scripts/report.py from that ledger and
+  results/rq3x/.
+
+### What RQ3X can and cannot say about ETTh1's validation result
+
+* It can say whether ETTh1's validation pattern (instance normalisation off lower) is common or rare among other
+  datasets' validation periods under the same recipe, grid and window shapes, and how often such a validation
+  direction holds in the period right after it on other datasets: a base rate from at most eight families.
+* It cannot say whether ETTh1's direction holds on ETTh1's test period; it is not a prior or prediction for A23, A7 or
+  RQ3C; it cannot make ETTh1's direction "dataset-specific" or "recipe-driven" as a finding (at most "consistent
+  with"); it says nothing about table_best against PatchTST/42.
+* Nothing in RQ3X bears on the A23 or RQ3C test readings: their rules, wording and branches are unchanged, no RQ3X
+  number appears in the test section or beside a test number, and the owner's test evaluation changes nothing here.
+
+### Reading
+
+* Descriptive throughout. The primary count is a base rate at every family count available here; no test is
+  promised. External datasets only, validation and later segments. No value existed when this was written.
+
+### May write (filled from the stage outputs only, after both markers)
+
+* "In [k] of [n] external source families (one task per family by a rule fixed before any value; validation;
+  PatchTST/42's shape and recipe for the family's horizon, [s] seed pairs), PatchTST/42 had lower validation MSE
+  without instance normalisation (RevIN without affine) than with it; [k1] intervals of on minus off lay above 0
+  (off lower), [k2] below 0 and [k3] included 0. Descriptive; at [n] families a two-sided sign test [needs n of n |
+  cannot reach 0.05]."
+* "In [a] of [n_L] families, the sign of PatchTST/42's instance-normalisation contrast on validation was the same on
+  the segment that follows validation ([rows] rows; inference on saved checkpoints; never used for training,
+  selection or RL); Clopper-Pearson 95% interval [lo, hi]. A base rate on other datasets, not a statement about
+  ETTh1's test period."
+* "In [k] of [n] external families, the RevIN-off twin had the lower validation MSE in more than half of the 148 twin
+  pairs (validation, one seed, the A10 grid's widths, s296 sub-grid)." (critic 4.2)
+* "From validation to the later segment, the 296-config tables had Spearman from [a] to [b] across families (median
+  [m]; one seed, 30-epoch cap); the validation-best config ranked [r1] to [r2] of 296 on the later segment."
+* Traffic, only if a Traffic task is caltrans_pems's family task: "On a seven-sensor Traffic task, this project's
+  recipe gave PatchTST/42 [lower | higher | not different] validation MSE without instance normalisation ([d]
+  [interval], [s] seeds); the published direction on the public Traffic test split favours instance normalisation
+  (Nie et al., arXiv 2211.14730, Table 11); the protocols differ."
+* Every sentence that uses an RQ3X value also says "external datasets, validation [and later segment]; says nothing
+  about ETTh1's test period".
+* Every twin-table sentence carries 'one seed, 30-epoch cap'.
+
+### May not write
+
+* Anything about ETTh1's, ILI's or any test split, A23, A7 or RQ3C; "test" or "held out" for the later segment (say
+  "the segment that follows validation, never used for training or selection").
+* "RevIN hurts", "instance normalisation helps", "with and without normalisation"; "dataset-specific" or
+  "recipe-driven" as a finding; "generalises", "robust", "confirmed", "consistently", "significant", "independent
+  families".
+* Any pooled MSE or mean across families; any ETTh1 or ILI value in a statistic with an RQ3X value.
+* Any reading of table_best, PatchTST/42's architecture or the twin decomposition.
+* A held-out family's value before the release file exists; any hierarchical-model number (not registered).
+* "No effect" or "no difference" from a count (say "no evidence of", with the power statement).
+* Any base rate, probability, prior or expectation applied to ETTh1, ILI, A7, A23, A38 or RQ3C (for example
+  "ETTh1's validation direction is likely to hold, or to reverse, on test"); "period-specific" for ETTh1 as a finding.
+* Any moderator sentence ("instance normalisation helps when shift is large", "shift explains the sign").
+* Any single family's result as a finding about the public dataset it is cut from (each task is at most seven
+  channels of one block); per-family values appear only in the full per-family table.
+* Any RQ3X Spearman, top-10% overlap or split-half value beside ETTh1's A38 values.
+
+### Sources (docs/web_research_RQ23_2026-12-05.md; URLs https://arxiv.org/html/<id> as recorded there)
+
+* L2 1710.04725; L3 1802.09596; L4 2007.07588; L6 2311.14014; L13 2211.14730; L14 2205.13504; L20 2603.11869;
+  L21 2506.06482; L22 2509.17063; L23 2605.26562; L25 2412.14435; L26 2203.10716; L29 2201.13396; L36 1505.02288;
+  L37 1609.08905; L39 2104.00584; L35 Demšar, JMLR 7, https://www.jmlr.org/papers/volume7/demsar06a/demsar06a.pdf.
+
+---
+
+## Amendment A41 (RQ2-LCB: E5's matched-set design on LCBench's 35 tasks, zero GPU)
+
+(8 Dec 2026; committed before any RQ2-LCB code runs on the LCBench files and before any attempt-4 code converts an
+LCBench value; see "Prior exposure" under Stated now. The critic's RQ2L, order item 5: any time after A24 addendum 4
+and A37 to A39, which ran at 4c960269.)
+
+* Question (the referee mechanism; never RQ2's answer, which concerns the architect's own proposals): with a referee
+  built by E2's recipe on each of 35 classification tasks, (1) is the referee's Kendall tau lower on configuration
+  sets chosen by search (regularised evolution, TPE) than on plain random sets of the same size (E5's "plain drop" on
+  ETTh1)? (2) Is it lower than on quality-matched random sets with the same label range, which would be a loss of
+  ranking beyond range restriction? (3) Do epoch-k ranking, a config-only model and parameter count show the same
+  pattern on the same sets, so that it belongs to the sets rather than to the learned referee?
+* Why the task is the unit: fidelity measured on one task does not carry to another (L28, L29, L30, L31), so only a
+  count over tasks can say whether E5's pattern is general. The baselines follow L33 (epoch-k) and L30 (parameter
+  count).
+
+### Data
+
+* LCBench data_2k_lw (raw/lookup/lcbench_lw/data_2k_lw.json, SHA-256
+  65455e2719a5cf9c024868bfa99c72ec8a0204292db7bc4d6810975827e4b5a2; per config a 52-point per-epoch curve) and
+  data_2k_3seed (raw/lookup/lcbench_3seed/bench_full.zip, SHA-256
+  e490969c4f068fc7d96c880f9d3051bc2ae285feae995f6610d6a92092bc1198, read by streaming; three seeds at budgets 6, 12,
+  25 and 50 epochs), under /Users/diyap/leaguetst_external/, digests checked against its MANIFEST.json. All 35 tasks
+  (the MANIFEST's list; OpenML task ids identical in both files, compared 5 Dec). 2,000 configs per task from the
+  Auto-PyTorch funnel-MLP space (num_layers, max_units log, batch_size log, learning_rate log, momentum, weight_decay,
+  max_dropout, as the MANIFEST records it).
+* Validation and training fields only. Every key holding a test metric (any key containing "test") is dropped at
+  parse time and never reaches an array, a feature or an output (critic 3.1.7(d)); a test checks it.
+* Metric: validation cross-entropy, lower is better (the analogue of validation MSE; accuracy-type metrics tie on
+  small validation sets). LCBench runs have no early stopping or best-epoch restore, so the "final" value is the
+  epoch-50 value, for both the referee's target and the label.
+* Order and scope: config ids are taken in ascending integer order everywhere; the search space, the pool and every
+  set are drawn from the task's eligible ids only.
+
+### Alignment check (before any value)
+
+* scripts/rq2lcb_align.py touches only task names, config ids, config blocks, budget keys and curve lengths, and
+  writes results/rq2lcb/alignment.json: per task, the share of lw config ids whose config block equals the 3seed
+  budget-50 block of the same id (all seven hyperparameters equal within 1e-12 relative), and which curve index in lw
+  is epoch 1 and which is epoch 50. If the epoch field does not identify epoch 1 and epoch 50 uniquely in every task,
+  the script stops and writes nothing, and this registration is amended before any value.
+* Branch, fixed now. "Aligned" when every task has at least 99% of its ids equal: the label (true value) is then the
+  mean over the three seeds of the budget-50 final validation cross-entropy, for ids with all three seeds finite.
+  Otherwise the label is lw's epoch-50 validation cross-entropy, so tau_true equals tau_final and shares the
+  referee's run (as most ETTh1 labels share seed 2021), stated in every caption.
+
+### Referee per task (E2's recipe: scripts/fidelity.py, scripts/e5_referee.py; LCBench features)
+
+* Eligible ids: finite lw validation and training cross-entropy at epochs 1 to 50 and a finite label. A task with
+  fewer than 1,000 eligible ids is refused.
+* numpy.random.default_rng(150).permutation over the eligible ids in id order. The first 150 choose k in (1, 2, 3):
+  the highest Kendall tau of epoch-k (best validation cross-entropy in epochs 1 to k) against lw's epoch-50 value, tau
+  rounded to six decimals and ties to the smaller k, as scripts/fidelity.py. The next 300 train
+  GradientBoostingRegressor(n_estimators=100, max_depth=3, random_state=0) on the seven hyperparameters (log scale for
+  max_units, batch_size and learning_rate) plus log validation and log training cross-entropy at epochs 1 to k; target
+  log of lw's epoch-50 validation cross-entropy. Pool: eligible ids minus the 300 training ids.
+
+### Sets per task
+
+* Search-like: regularised evolution (population 20, sample 5) and TPE (Optuna TPESampler, multivariate, 10 start-up
+  trials, sampler seed drawn from the run's generator as replay.tpe), each at search seeds 0 to 9, seeded as
+  replay.run_method (Oracle seed = search seed; generator default_rng(seed + 1_000_003)), budget 100 distinct full
+  lookups (5,000 epochs; each config charged 50 epochs once). The search sees lw's epoch-50 validation
+  cross-entropy without added noise. The unit cube: the seven hyperparameters (log for max_units, batch_size and
+  learning_rate), each scaled to [0, 1] by its minimum and maximum over the task's 2,000 configs (config values
+  only). A proposal snaps to the eligible config not yet looked up that is nearest in the cube (Euclidean, ties to
+  the smaller id). RE: the initial population is 20 eligible configs drawn by the run's generator; a child is the
+  parent's cube point with one coordinate, chosen uniformly, redrawn uniformly in [0, 1], then snapped; the
+  population holds snapped configs and their values. TPE: one FloatDistribution(0, 1) per coordinate; each asked
+  point is snapped, the asked trial is told FAIL, and the snapped config is added as a completed trial with its own
+  cube coordinates and the log of its value, as replay.tpe does, so the model learns only from configs that were
+  charged. A run's set is its distinct looked-up configs minus the 300 referee-training configs; runs with fewer
+  than five are skipped before they touch the draw generator (E5's rule). Random search's set is a plain random set
+  by construction, so the plain draws stand for it.
+* Comparison sets per run (E5's design): 200 quality-matched sets (for each member, a random pick among the five pool
+  configs nearest in label rank that are neither in the set nor already picked, widening as e5_referee.matched_set
+  does; E5's instance_norm condition has no LCBench analogue and is dropped) and 200 plain random sets of the same size
+  from the pool minus the set. One numpy.random.default_rng(0) per task; runs in the order RE seeds 0 to 9 then TPE
+  seeds 0 to 9; per run, the 200 matched draws then the 200 plain draws (E5's stream order).
+
+### Metrics per set
+
+* Kendall tau-b of the referee's prediction against the label (tau_true, headline) and against lw's epoch-50 value
+  (tau_final).
+* Top-2 regret in pooled seed-SD units, s_t = root mean over the task's configs of the ddof-1 variance of the three
+  budget-50 seeds (available in either branch), with A24 addendum 4's exact random-pair regret R and the excess.
+* Spread: label SD (ddof 1); share of pairs with |difference| < s_t; tau over pairs with |difference| >= s_t.
+* Baselines on the same sets: tau of epoch-k; tau of a config-only model (the same regressor on the seven
+  hyperparameters only, the same 300 configs); tau of parameter count (lw's model_parameters field, its direction
+  fixed by the sign of its Kendall tau with lw's epoch-50 value on the 300 training configs).
+
+### Statistics (unit = task)
+
+* Per task and method: the mean over search seeds of each metric on the search-like sets, of search-like minus the mean
+  of its matched draws, and of search-like minus the mean of its plain draws.
+* Across tasks (n = 35 less refusals; each test uses the tasks where its method has a value), for tau_true, four
+  registered tests with Holm at 0.05: T1 RE search-like minus matched; T2 TPE search-like minus matched; T3 RE
+  search-like minus plain; T4 TPE search-like minus plain. Exact two-sided Wilcoxon signed-rank on the per-task
+  differences (zero differences dropped and counted), with the Hodges-Lehmann estimate and its distribution-free 95% interval, which the test readings use. Beside each, printed and never used for a reading: a paired percentile
+  bootstrap over tasks of the mean difference (4,000 resamples, seed 0). Matched non-inferiority, E5's rule on E5's
+  margin: for a method, the lower end of the distribution-free Hodges-Lehmann interval at level 1 - 0.05/2 (97.5%; A24's Bonferroni over the k = 2 methods) of search-like minus matched lies above -0.05 (A24's margin, kept for comparability and not re-derived for LCBench). These are tests about the referee on
+  LCBench; no method of this project is compared.
+* Descriptive: per-task distributions; referee minus epoch-k on search-like sets (the A24 addendum 3 analogue);
+  every baseline's matched and plain differences; regret and excess; spread.
+* Power (planning arithmetic, normal approximation with the Wilcoxon's 0.955 efficiency, not a result): 35 tasks
+  detect a mean per-task difference of about 0.48 SD of those differences with 80% power two-sided at 0.05, and about
+  0.58 SD at Holm's smallest level 0.0125.
+
+### Reading (fixed now)
+
+* Applied per method: RE reads T3 and T1, TPE reads T4 and T2.
+* Plain drop (T3 or T4 rejects, search-like lower) with matched non-inferiority: "consistent with range restriction
+  on these tasks: search-chosen sets were [narrower than | not narrower than] plain random sets (median label-SD
+  ratio [r]), and against random sets of the same label range the referee's tau was non-inferior at E5's margin 0.05 (Hodges-Lehmann [d], 97.5% interval [lo, hi])."
+* Plain drop without matched non-inferiority and without a matched rejection: "a drop on search-chosen sets; whether
+  it goes beyond range restriction is not resolved at E5's margin (matched Hodges-Lehmann [d], 97.5% interval [lo, hi])."
+* Matched drop (T1 or T2 rejects, search-like lower): "on these tasks the referee ranks search-chosen configs worse
+  than random configs of the same label range"; when epoch-k's matched difference has a Hodges-Lehmann 95% interval
+  below 0, add "epoch-k ranking shows the same on these sets, so the drop is not specific to the learned referee".
+* No plain rejection: "no evidence of a drop on search-chosen sets on LCBench (Hodges-Lehmann [d], 95% interval [lo,
+  hi]; 35 tasks detect about 0.48 SD of the per-task differences with 80% power); E5's ETTh1 pattern was not
+  reproduced here."
+* A rejection with the search-like mean higher is reported as such, with its interval.
+* None of these is RQ2's answer; none changes E5's rows, flags, margin or families. No value existed when this was
+  written.
+
+### Stated now
+
+* A different benchmark (tabular classification MLPs trained with SGD and a cosine schedule), a continuous space
+  sampled at 2,000 points rather than a grid, and 35 referees refitted per task on their own 300 configs: "a different
+  referee on a different benchmark" (critic 4.3).
+* Low fidelity is strong on LCBench (L9 reports high Spearman between 12 and 50 epochs on its small space), which may
+  leave little room for any drop.
+* The search-like sets come from RE and TPE, not from the LLM architect: they share concentration in good regions,
+  not the architect's biases.
+* rq2lcb.py reports, at run time, the share of eligible ids whose lw epoch-50 value equals one of their three 3seed
+  budget-50 values within 1e-9; it selects no branch. Where it does, the label shares a run with the features, as
+  E5's ILI label shares the referee's seed. 3seed's validation split is assumed to be lw's; this is not checked.
+* Selection on noise: the search picks on lw's single run, while matched sets are matched on the label, so the
+  winner's curse on the search's own values can lower tau on search-chosen sets beyond range restriction, as on
+  ETTh1 in E5, where searches saw one seed.
+* Prior exposure: at fetch on 5 Dec, /Users/diyap/leaguetst_external/logs/lookup/lcbench_lw.stats.json and
+  lcbench_3seed.stats.json were written; the drafter and the critic did not open them, and whether they hold a
+  metric statistic, or whether anyone read one, is not known to them. The fourth attempt's RL code names LCBench
+  tables among its training tables. The committer records in STATE, without opening a value, what is known on both
+  points; if any LCBench validation statistic is known to have been displayed, every RQ2-LCB sentence carries
+  "registered after LCBench summary values were seen".
+* E5's instance_norm matching condition is dropped; the k grid (1 to 3 of 50 epochs) follows E2 and is not tuned.
+* LCBench's licence is inferred (README decision 9): derived arrays stay outside the repository and committed outputs
+  hold per-set metrics only.
+* Nothing here is an input to attempt 4; attempt 4's use of LCBench tables as RL training data is not an input here.
+* Rule 5. Owner, 8 Dec 2026: "Rule 5: RQ3X's external-table records and RQ2-LCB's result files keep their own
+  append-only result files and count under rule 5 as long as numbers reach docs only through report.py and are never
+  typed or edited by hand; the main ledger stays ETTh1/ILI." RQ2-LCB has no ledger rows (it reads a public benchmark);
+  its result files under results/rq2lcb/ are written once by the single run and never edited, and its numbers reach
+  docs/ and the report only through scripts/report.py.
+* Rule 6. Owner, 8 Dec 2026: "Rule 6: for RQ2-LCB the unit is the LCBench task; the Holm-corrected task-level
+  Wilcoxon is the registered test, with the paired bootstrap over tasks printed beside it but used by no reading,
+  plus verifier and critic as usual." (Statistics; Gates.)
+
+### Seeds and constants
+
+* Permutation seed 150; regressor random_state 0; search seeds 0 to 9 per method; matched and plain stream
+  default_rng(0) per task; 200 and 200 draws; budget 100 lookups; k grid (1, 2, 3); thresholds (99% alignment, 1,000
+  eligible ids, five-config minimum) in configs/rq2lcb.json; cube bounds from the task's configs; non-inferiority
+  margin 0.05; task bootstrap 4,000 resamples, seed 0.
+
+### Refusals (each printed with its reason; no threshold relaxed; no task replaced)
+
+* An input file that fails its SHA-256 check, or any test field found in the derived arrays: the script stops and
+  writes nothing.
+* A task with fewer than 1,000 eligible ids: refused.
+* A method with fewer than five scored runs on a task: that method's task value is missing, and counted.
+* An epoch index that cannot be identified (Alignment check): the script stops and writes nothing.
+
+### Scripts and outputs (names only)
+
+* configs/rq2lcb.json; scripts/rq2lcb_align.py -> results/rq2lcb/alignment.json.
+* scripts/rq2lcb_convert.py -> /Users/diyap/leaguetst_external/derived/lcbench/<task>.npz and
+  derived/lcbench/MANIFEST.json (SHA-256 per file; validation and training fields, config vectors, model_parameters;
+  no test field).
+* leaguetst/lcbench/ (sampled table, unit-cube snap, RE and TPE on a sampled table, referee features).
+* scripts/rq2lcb.py -> results/rq2lcb/per_task.json and results/rq2lcb/summary.json (git hash, input digests, k per
+  task, every refusal).
+* tests/test_rq2lcb.py (synthetic fixtures: the test-field drop, the snap, the matched draw against e5_referee's on a
+  shared fixture, R against brute-force enumeration, Holm, the Wilcoxon and Hodges-Lehmann against enumeration; TPE
+  and RE tell the optimiser the snapped config (fixture against replay.tpe's behaviour); integer id order; the
+  non-inferiority rule; the task bootstrap).
+* scripts/report.py section "RQ2 mechanism check on LCBench (not RQ2's answer)", after E5; results/verify/RQ2LCB/;
+  docs/verdicts/RQ2LCB.md.
+
+### Gates
+
+* Code verifier before the run; one run at a clean commit, detached with a status file.
+* The independent verifier re-scores with its own code (alignment, k, referee fits, sets, every metric, within 1e-9);
+  verdict in results/verify/RQ2LCB/verdict.txt, marker results/verify/RQ2LCB/rq2lcb_verified.
+* Critic on the report section; verdict appended verbatim to docs/verdicts/RQ2LCB.md; the owner writes
+  results/verify/RQ2LCB/critic_accept after committing the accepted state.
+* scripts/report.py prints the registered sentences only when both markers exist.
+
+### Compute
+
+* Zero GPU, zero SU, zero API dollars; Mac CPU, run detached with a status file (CLAUDE.md, "Long jobs").
+
+### Committed before the first value
+
+1. This amendment in docs/PLAN.md, and configs/rq2lcb.json.
+2. results/rq2lcb/alignment.json from one run of rq2lcb_align.py (configs only).
+3. rq2lcb_convert.py, leaguetst/lcbench/, rq2lcb.py and tests/test_rq2lcb.py, with the code verifier's report.
+4. Before any attempt-4 converter reads an LCBench value, or the Prior-exposure disclosure applies.
+* Then the conversion once and rq2lcb.py once.
+
+### May write (after both markers)
+
+* "On LCBench's [n] tasks (a different benchmark, a referee refitted per task on 300 of its configs, sets chosen by
+  [RE | TPE] at 100 lookups, not by the architect), the referee's Kendall tau on search-chosen sets was [lower than |
+  higher than | not shown to differ from] that on quality-matched random sets (Hodges-Lehmann [d], 95% interval
+  [lo, hi], Wilcoxon p [p], Holm-adjusted [h]; non-inferiority at E5's margin 0.05 [shown | not shown], 97.5% lower end [l]) and [lower
+  than | higher than | not shown to differ from] that on plain random sets ([the same fields])."
+* "Search-chosen sets were [narrower than | not narrower than] plain random sets: median ratio of label SD [r]
+  across tasks."
+* "On [k] of [n] tasks the referee's tau on search-chosen sets was below its tau on matched sets."
+* The reading sentence that the rule above selects.
+* Every sentence ends with: "A check of the referee mechanism on another benchmark; not RQ2's answer."
+
+### May not write
+
+* That this answers RQ2, or anything about the architect's proposals, PatchTST, ETTh1, ILI or the LLM.
+* "Range restriction explains E5" (say "consistent with", with the spread values); "LCBench confirms E5".
+* "Skill", "picks near-best configs", "would work as a screener or reward"; "generalises", "robust".
+* "Significant" without the Holm-adjusted p; any p from a descriptive row; any pooling with E5's runs or rows.
+* Any test-metric value of LCBench.
+* "Lose as much", "no drop", "equivalent", "the same as on ETTh1" from a non-rejection or from non-inferiority (say
+  "non-inferior at E5's margin 0.05" or "no evidence of").
+* Any single LCBench task's value as a finding; per-task values appear only as the whole distribution.
+* Any balanced-accuracy reading (not registered); the paired task bootstrap as the interval of a reading.
+
+### Sources (docs/web_research_RQ23_2026-12-05.md; URLs https://arxiv.org/html/<id> as recorded there)
+
+* L9 2006.13799; L28 2104.01177; L29 2201.13396; L30 2210.03230; L31 2105.11871; L33 2307.15422;
+  L35 Demšar, JMLR 7, https://www.jmlr.org/papers/volume7/demsar06a/demsar06a.pdf.
+
+---
+
+## Owner decisions for the fourth RQ1 attempt, 8 Dec 2026 (before A42 and A43 are committed)
+
+Asked because the attempt-4 critic marked them OWNER-ONLY (critic_registration_RQ1_attempt4, section 4):
+
+* Nexus: the sponsor approved LeagueTST's use of Nexus tron for the Qwen3-8B training, with no GPU-hour cap or job
+  limit named beyond the default QoS (at most 4 GPUs at once); recorded in docs/ISSUES.md.
+* Rule 10: venue lines for Nexus and Zaratan MIG added beside rule 10 in CLAUDE.md, worded as the critic gave them.
+* Rule 5 for attempt 4: picks go to results/ledger.jsonl (PICK_V4); every other attempt-4 number (gates on V,
+  deployment records, A43's HPO-B and forecasting results, costs) lives in append-only files under results/attempt4/
+  and, for A43's seed-2022 and seed-2023 tables, results/external/ledger.jsonl, written once, and reaches docs/ and
+  the report only through scripts/report.py, never typed or edited by hand.
+* Timeline: the critic's dates stand (RL gate G-RL passed by 2027-01-10, kill date 2027-02-26); attempt 4 is not
+  aimed at the ICML 2027 deadlines.
+* First public push: the GitHub repository was public from its creation on 2026-10-29; under the critic's rule a
+  Claude model released after that date (Fable 5.2, 2026-11-09) runs on anonymised tables only.
+
+## Owner decision on the 8B venue, 8 Dec 2026 evening (before A42 is committed)
+
+* Nexus is dropped as a venue ("avoid nexus"). The Qwen3-8B SFT, training, gates and LLM deployment run on Zaratan
+  GPUs of any available type (A100, H100, V100) under msai635-class, inside the LeagueTST SU cap and the registered
+  cut ladder; the smoke run times each card type and the cheapest per unit of work is used per stage. The owner
+  accepted that the primary may be recorded "not run for compute" if the smoke's projection cannot fit the remaining
+  SU after the cut ladder; no smaller base replaces Qwen3-8B (5 Dec decision stands). The rule-10 venue line in
+  CLAUDE.md is updated to match. The Nexus sponsor approval recorded in docs/ISSUES.md on 8 Dec is not used.
