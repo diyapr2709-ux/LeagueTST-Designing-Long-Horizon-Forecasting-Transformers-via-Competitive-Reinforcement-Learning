@@ -23,8 +23,8 @@ inputs of A42.14 go to measure.json with its sha256 in measure.json.sha256.
 proposals per step, search budget (pick budgets at half and all of it) and
 completion cap (with the token_sum_constant) in a copy that both the core and
 the trainer use: timings only, never a registered size. --out must be
-an attempt4 folder (artifacts.check_root). Examples (Nexus, one A6000;
-nexus_smoke.sbatch calls these):
+an attempt4 folder (artifacts.check_root). On Zaratan, scripts/rl4_launch/zaratan_8b.py smoke builds the
+job per card (SMOKE_SPEC); by hand inside a job:
     python scripts/rl4_launch/smoke.py --model qwen3-8b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/qwen3-8b
     python scripts/rl4_launch/smoke.py --model qwen2.5-7b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/q7
 CPU check of the plumbing (tiny random model, seconds):
