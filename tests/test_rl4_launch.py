@@ -68,12 +68,15 @@ def test_the_8b_stages_run_through_the_job_wrapper_with_resume_on_a_persistent_r
     assert (card, name) == ("h100", "attempt4-uniform_v3-p2")
     assert command.startswith("bash scripts/rl4_launch/zaratan_job.sh scripts/rl4_launch/train.py grpo")
     assert "--resume" in command and f"--root {Z.RUN_ROOT}" in command and "attempt4" in Z.RUN_ROOT.split("/")
-    card, name, command = Z.stage(Z.parse(["smoke", "--card", "a100", "--arm", "league_v3", "--time", "04:00:00"]))
-    assert "--updates 4" in command and "--dtype bfloat16" in command and "--card a100" in command
-    assert "--group" not in command and "--k " not in command and "--budget" not in command
-    with pytest.raises(SystemExit, match="zrun offers"):
-        Z.stage(Z.parse(["smoke", "--card", "v100", "--arm", "grpo_v3", "--time", "01:00:00"]))
-    assert Z.SMOKE_SPEC["v100"]["dtype"] == "float16" and Z.SMOKE_UPDATES == {"grpo_v3": 3, "league_v3": 4}
+    card, name, command = Z.stage(Z.parse(["smoke", "--card", "a100"]))
+    assert (card, name) == ("a100", "attempt4-smoke-a100") and "--card a100" in command
+    for flag in ("--group", "--k ", "--budget", "--dtype", "--arm", "--updates", "--tables"):
+        assert flag not in command, flag
+    with pytest.raises(SystemExit, match="bfloat16"):
+        Z.stage(Z.parse(["smoke", "--card", "v100"]))
+    with pytest.raises(SystemExit, match="bfloat16"):
+        Z.stage(Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--card", "v100", "--time", "1:00:00"]))
+    assert Z.parse(["smoke", "--card", "h100"]).time == Z.SMOKE_TIME == "01:30:00"
     _, _, gate = Z.stage(Z.parse(["gates", "--gate", "g-rl", "--card", "a100", "--time", "02:00:00", "--tables", "16"]))
     assert "scripts/rl4_gates.py g-rl" in gate
     with pytest.raises(SystemExit):
@@ -115,62 +118,68 @@ def test_requirements_pin_the_gpu_and_claude_stacks():
     assert "anthropic==2.17.0" in (REPO / "requirements-claude.txt").read_text()
 
 
-@pytest.mark.parametrize("core,arm", [("leaguetst.rl4.core:make_core", "grpo_v3"),
-                                      ("leaguetst.rl4.core:make_core", "league_v3"),
-                                      ("leaguetst.rl4.llm.synthetic:make_core", "grpo_v3")])
-def test_cpu_smoke_script_writes_timings_and_checks(tmp_path, core, arm):
+def smoke_module():
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import smoke
+    finally:
+        sys.path.remove(str(LAUNCH))
+    return smoke
+
+
+def test_cpu_g_s_smoke_runs_every_part_and_writes_its_measure(tmp_path, monkeypatch):
+    """The tiny random model never writes a valid answer, so its policy gets the integration test's fallback proposer
+    (completions and log-probabilities stay the model's own) and the update pass runs."""
     pytest.importorskip("torch")
     pytest.importorskip("peft")
-    sys.path.insert(0, str(LAUNCH))
-    try:
-        import smoke
-    finally:
-        sys.path.remove(str(LAUNCH))
+    from test_rl4_integration import FallbackPolicy
+
+    smoke = smoke_module()
+    real_build = smoke.build
+
+    def build(*a, **k):
+        tok, model, policy = real_build(*a, **k)
+        policy.__class__ = FallbackPolicy
+        return tok, model, policy
+
+    monkeypatch.setattr(smoke, "build", build)
     out = tmp_path / "attempt4" / "smoke" / "tiny"
-    kwargs = ({"space": {"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]}, "validation": 1} if "rl4.core" in core
-              else {"validation": 1, "n_fields": 4})
-    report = smoke.main(["--model", "tiny", "--backend", "hf", "--device", "cpu", "--tables", "2", "--drawn", "2",
-                         "--group", "2", "--budget", "4", "--reasoning", "6", "--cap", "30", "--updates", "2",
-                         "--arm", arm, "--deploy-tables", "1", "--deploy-seeds", "1", "--core", core,
+    kwargs = {"space": {"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]}, "prior": {"seeds": [1, 2], "epochs": [10, 30]}}
+    report = smoke.main(["--model", "tiny", "--backend", "hf", "--device", "cpu", "--group", "2", "--budget", "4",
+                         "--reasoning", "6", "--cap", "30", "--sft-rows", "12", "--deploy-searches", "2",
+                         "--v-searches", "2", "--h-searches", "1", "--h-lookups", "10",
                          "--core-kwargs", json.dumps(kwargs), "--out", str(out)])
-    saved = json.loads((out / "smoke.json").read_text())
-    assert saved["seconds_per_update"] and saved["decode_tokens_per_s"] > 0
-    assert set(saved["k_v3_1"]) == {"mismatch_within_0.05", "answers_parse", "spans_close", "peak_within_card"}
-    assert saved["k_v3_1"]["peak_within_card"] is None and saved["memory"]["card"] is None
-    assert saved["k_v3_1"]["mismatch_within_0.05"] and report["note"].startswith("timings")
-    assert saved["sizes"]["answer"] == 30 - 6 - 8 and saved["sizes"]["k"] == 8 and saved["sizes"]["group"] == 2
-    assert (out / "speed.jsonl").exists() and (out / arm / "p0" / "job.json").exists()
     measure = (out / "measure.json").read_bytes()
     assert hashlib.sha256(measure).hexdigest() == report["measure_sha256"]
-    assert (out / "measure.json.sha256").read_text().split()[0] == report["measure_sha256"]
     body = json.loads(measure)
-    assert body["kind"] == "MEASURE" and len(body["seconds_per_update"]) == 2 and body["git_hash"]
-    if "rl4.core" in core:
-        assert body["t_D"]["searches"] == 1 and body["t_D"]["seconds_per_search"] > 0
-    else:
-        assert body["t_D"]["seconds_per_search"] is None
-    if arm == "league_v3":
-        league = [json.loads(x) for x in (out / arm / "p0" / "league.jsonl").read_text().splitlines()]
-        assert [r["snapshot"] for r in league] == ["snap0000", "snap0001", "snap0002"]
+    for key in ("t_G_rollout2", "t_G_group", "t_L_rollout2", "t_L_group", "t_D", "t_V", "t_H", "t_F"):
+        assert body[key] > 0, key
+    assert body["dtype"] == "bfloat16" and body["bf16_supported"] is None and body["r"] is None
+    assert body["league_pool"] == ["snap0000", "fresh1", "fresh2"] and body["sizes"]["tables"] == 2
+    assert set(body["passed_parts"]) == {"a_every_part", "b_gap", "c_memory"} and body["passed"]
+    assert "parse_failure_rate" in body["descriptive"]
+    league = [json.loads(x) for x in (out / "league_v3" / "p0" / "league.jsonl").read_text().splitlines()]
+    assert league[0]["snapshot"] == "snap0000"
+    with pytest.raises(SystemExit):
+        smoke.parse(["--model", "qwen3-8b", "--group", "2", "--out", "x"])
 
 
-@pytest.mark.parametrize("card,total,peak,ok", [("NVIDIA RTX A6000", 48, 40.0, True), ("NVIDIA RTX A6000", 48, 46.5, False),
-                                                 ("NVIDIA RTX A5000", 24, 20.0, True), ("NVIDIA RTX A5000", 24, 30.0, False)])
-def test_smoke_checks_peak_memory_against_the_card_it_runs_on(monkeypatch, card, total, peak, ok):
+def test_smoke_refuses_a_card_without_bfloat16_and_reads_the_billed_rate(monkeypatch, tmp_path):
     torch = pytest.importorskip("torch")
-    from types import SimpleNamespace
-
-    sys.path.insert(0, str(LAUNCH))
-    try:
-        import smoke
-    finally:
-        sys.path.remove(str(LAUNCH))
+    smoke = smoke_module()
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
-    monkeypatch.setattr(torch.cuda, "get_device_properties",
-                        lambda device: SimpleNamespace(name=card, total_memory=total * 2**30))
-    check = smoke.memory_check(peak, "cuda")
-    assert check["card"] == card and check["card_gb"] == total and check["peak_within_card"] is ok
-    assert smoke.memory_check(peak, "cpu")["peak_within_card"] is None
+    monkeypatch.setattr(torch.cuda, "is_bf16_supported", lambda: False)
+    assert smoke.bf16_supported("cuda") is False and smoke.bf16_supported("cpu") is None
+    with pytest.raises(SystemExit, match="bfloat16"):
+        smoke.main(["--model", "tiny", "--backend", "hf", "--device", "cuda", "--out", str(tmp_path / "attempt4")])
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "sacct").write_text("#!/bin/bash\necho 'billing=48,cpu=16,gres/gpu=1,mem=64G,node=1'\n")
+    (fake / "sacct").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ['PATH']}")
+    assert smoke.billed_rate("123") == 48.0
+    monkeypatch.delenv("SLURM_JOB_ID", raising=False)
+    assert smoke.billed_rate() is None
 
 
 def test_no_registered_launch_can_select_the_continuity_model():
@@ -202,18 +211,6 @@ def test_train_resumes_by_flag():
         sys.path.remove(str(LAUNCH))
     args = train.parse(["grpo", "--arm", "uniform_v3", "--policy-index", "1", "--root", "x", "--resume"])
     assert args.resume and not train.parse(["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", "x"]).resume
-
-
-def test_smoke_reports_su_per_update_at_the_card_rate():
-    sys.path.insert(0, str(LAUNCH))
-    try:
-        import smoke
-    finally:
-        sys.path.remove(str(LAUNCH))
-    rows = [{"seconds_update": 3600.0}, {"seconds_update": 1800.0}]
-    assert smoke.su_per_update(rows, "a100") == [48.0, 24.0] and smoke.su_per_update(rows, "h100") == [144.0, 72.0]
-    assert smoke.su_per_update(rows, None) is None
-    assert smoke.parse(["--out", "x", "--dtype", "float16"]).dtype == "float16"
 
 
 def test_rerun_comparison_reports_the_spread(tmp_path):

@@ -30,17 +30,14 @@ LEAGUETST = "/scratch/zt1/project/msai635/user/diyapr/leaguetst"
 RUN_ROOT = f"{LEAGUETST}/rl4/attempt4"
 JOB = "scripts/rl4_launch/zaratan_job.sh"
 SMOKE_SPEC: dict[str, dict[str, Any]] = {
-    "a100": {"available": True, "dtype": "bfloat16", "label": "a100", "memory_gb": 40,
-             "vllm": {"gpu_memory_utilization": 0.45, "sleep_mode": True}},
-    "h100": {"available": True, "dtype": "bfloat16", "label": "h100", "memory_gb": 80,
-             "vllm": {"gpu_memory_utilization": 0.45, "sleep_mode": True}},
-    "v100": {"available": False, "dtype": "float16", "label": "v100", "memory_gb": 32,
-             "reason": "zrun offers --gpu mig, a100 and h100 only; a V100 run needs the owner to add it to zrun, and "
-                       "then runs in float16 (no bf16 on a V100) under the same mismatch stop"},
+    "a100": {"bf16": True, "label": "a100", "memory_gb": 40, "rate": 48},
+    "h100": {"bf16": True, "label": "h100", "memory_gb": 80, "rate": 144},
+    "v100": {"bf16": False, "label": "v100", "memory_gb": 32, "rate": 12},
 }
-"""One short 8B smoke per card: 3 updates as grpo_v3 and 4 as league_v3 (snapshot every update), recording seconds
-per update, decode tokens per second, peak memory against the card and SU per update (smoke.py)."""
-SMOKE_UPDATES = {"grpo_v3": 3, "league_v3": 4}
+"""Card types: a card without native bfloat16 (V100, compute capability 7.0) is not eligible for any stage and is never
+smoked (A42.4, W3); zrun offers mig, a100 and h100. One G-S job per card type, 90 minutes (A42.13 row 2): A100
+first, H100 only when rl4_cost.h100_smoke_needed says so."""
+SMOKE_TIME = "01:30:00"
 
 
 def job_command(script: str, *args: Any) -> str:
@@ -50,18 +47,13 @@ def job_command(script: str, *args: Any) -> str:
 def stage(args) -> tuple[str, str, str]:
     """(card, job name, command) of one stage."""
     model = args.model
+    if not SMOKE_SPEC[args.card]["bf16"]:
+        raise SystemExit(f"refused: {args.card} has no native bfloat16 and is not eligible for any stage (W3)")
     if args.command == "smoke":
-        spec = SMOKE_SPEC[args.card]
-        if not spec["available"]:
-            raise SystemExit(f"refused: {spec['reason']}")
-        out = f"{RUN_ROOT}/smoke/{model}_{args.card}_{args.arm}"
-        return args.card, f"attempt4-smoke-{args.card}-{args.arm}", job_command(
-            "scripts/rl4_launch/smoke.py", "--model", model, "--backend", "vllm", "--device", "cuda", "--arm",
-            args.arm, "--updates", SMOKE_UPDATES[args.arm], "--dtype", spec["dtype"], "--card", spec["label"],
-            "--gpu-memory-utilization", spec["vllm"]["gpu_memory_utilization"], "--out", out)
-    if SMOKE_SPEC[args.card]["available"] is False:
-        raise SystemExit(f"refused: {SMOKE_SPEC[args.card]['reason']}")
-    dtype = SMOKE_SPEC[args.card]["dtype"]
+        out = f"{RUN_ROOT}/smoke/{model}_{args.card}"
+        return args.card, f"attempt4-smoke-{args.card}", job_command(
+            "scripts/rl4_launch/smoke.py", "--model", model, "--backend", "vllm", "--device", "cuda", "--card",
+            SMOKE_SPEC[args.card]["label"], "--out", out)
     if args.command == "sft":
         return args.card, f"attempt4-sft-s{args.student}", job_command(
             "scripts/rl4_launch/train.py", "sft", "--student", args.student, "--model", model, "--rows", args.rows,
@@ -88,13 +80,13 @@ def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="command", required=True)
     parsers = {name: sub.add_parser(name) for name in ("smoke", "sft", "train", "gates")}
-    for s in parsers.values():
+    for name, s in parsers.items():
         s.add_argument("--card", required=True, choices=sorted(SMOKE_SPEC))
-        s.add_argument("--time", required=True, help="the job's time limit HH:MM:SS")
+        s.add_argument("--time", required=name != "smoke", default=SMOKE_TIME if name == "smoke" else None,
+                       help="the job's time limit HH:MM:SS (the smoke's is fixed at 90 minutes)")
         s.add_argument("--model", default=models.MAIN, choices=models.REGISTERED)
         s.add_argument("--worktree", default=str(ROOT))
         s.add_argument("--submit", action="store_true")
-    parsers["smoke"].add_argument("--arm", required=True, choices=sorted(SMOKE_UPDATES))
     parsers["sft"].add_argument("--student", type=int, required=True)
     parsers["sft"].add_argument("--rows", required=True)
     parsers["train"].add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
@@ -108,6 +100,8 @@ def parse(argv=None):
 
 def main(argv=None) -> subprocess.CompletedProcess:
     args = parse(argv)
+    if args.command == "smoke" and args.time != SMOKE_TIME:
+        raise SystemExit(f"refused: the smoke's time limit is {SMOKE_TIME} (A42.13 row 2)")
     card, name, command = stage(args)
     if args.command == "train" and args.submit and busy(name):
         raise SystemExit(f"refused: {name} is queued or running; submit the next link after it ends")

@@ -1,56 +1,51 @@
-"""Smoke run of the LLM layer: seconds per update and decode tokens per second, before any cost is registered.
+"""G-S, the smoke of A42.13 row 2 (with W2, W3, W9): one job per card type, in bfloat16, writing every [MEASURE] input.
 
-It runs a few full-size GRPO updates of an arm's registered preset (MAIN_V4:
-40 tables drawn (32 + 8) x 16 searches, 8 proposals per LLM step,
-completions capped at 296 tokens) on the RL core (leaguetst.rl4.core:make_core, Tier B surrogates over
-the PatchTST space), or on the synthetic timing core
-(leaguetst.rl4.llm.synthetic:make_core, timing jitter on, so groups are never
-flat), and writes smoke.json:
-seconds per update (rollout, train, total), decode tokens per second, peak GPU
-memory against the card's own memory (read from the device: an A6000's 48 GB,
-an A5000's 24 GB), and the K-V3-1 checks (answers that parse, reasoning spans that close
-on their own, sampler and trainer log-probabilities within 0.05 per token).
-These are timings, not results; nothing here enters docs/ or the ledger.
+On the RL core's Tier B surrogates at the registered sizes per table (16 searches, k 8, budget 50, reasoning 96,
+answer 192) on 2 tables instead of the 40 drawn, it runs: one update's rollout and its full update pass as grpo_v3;
+the same as league_v3 with its rival pool seeded with three distinct adapters (the start adapter and two copies with
+fresh LoRA initialisations); 8 deployment searches through the deployment harness (t_D); 8 searches on V-type
+surrogates through scripts/rl4_gates.py (t_V); 2 searches of 105 lookups on Tier B surrogates (t_H); and one SFT
+epoch over 1,000 rows of TPE episodes on Tier B surrogates (t_F). It records the runtime's bfloat16 support (a card
+without it is refused, before any part and, in zaratan_8b.py, before submission), the billed SU per GPU-hour from
+sacct, peak device memory (vLLM's pool included: total minus free, sampled after every part, and torch's own peak)
+against 0.95 of the card, decode tokens per second, the storage sizes, and descriptively the base's parse-failure and
+forced-close rates, the return SD and the anchor hit rate. It passes when (a) every part completes, (b) the mean
+sampler/trainer gap is at most 0.05 per token in every update and (c) peak memory stays below 0.95 of the card.
+measure.json holds it all, with its sha256 in measure.json.sha256.
 
-In a league arm the copy snapshots the policy every update (so checkpoint
-rivals run from the second update on). After training, t_D, the seconds per
-deployment search, is measured through the deployment harness
-(leaguetst.rl4.arena.run_arena, an LLM arm under the LLM step rules) on
---deploy-tables meta-validation tables x --deploy-seeds seeds. The measured
-inputs of A42.14 go to measure.json with its sha256 in measure.json.sha256.
+--group, --budget, --cap, --sft-rows, --deploy-searches, --v-searches, --h-searches and --h-lookups shrink the run
+for the tiny CPU check only; a registered base refuses them.
 
---group, --k, --budget and --cap replace the preset's group size, LLM
-proposals per step, search budget (pick budgets at half and all of it) and
-completion cap (with the token_sum_constant) in a copy that both the core and
-the trainer use: timings only, never a registered size. --out must be
-an attempt4 folder (artifacts.check_root). On Zaratan, scripts/rl4_launch/zaratan_8b.py smoke builds the
-job per card (SMOKE_SPEC); by hand inside a job:
-    python scripts/rl4_launch/smoke.py --model qwen3-8b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/qwen3-8b
-    python scripts/rl4_launch/smoke.py --model qwen2.5-7b --backend vllm --out $SCRATCH/rl4/attempt4/smoke/q7
-CPU check of the plumbing (tiny random model, seconds):
-    python scripts/rl4_launch/smoke.py --model tiny --backend hf --device cpu --tables 2 --drawn 2 --group 2 \
-        --budget 4 --reasoning 6 --updates 1 --core-kwargs '{"space": {"a": [0, 1, 2], "b": [0, 1, 2]},
-        "validation": 1}' --out /tmp/attempt4/smoke_tiny
+    python scripts/rl4_launch/smoke.py --model qwen3-8b --backend vllm --out $ROOT/smoke/qwen3-8b_a100
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import os
+import re
+import subprocess
 import sys
 import time
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from leaguetst.rl4.llm import artifacts, models  # noqa: E402
 from leaguetst.rl4.llm.generate import DecodeSpec  # noqa: E402
 from leaguetst.rl4.llm.prompt import PromptSpec  # noqa: E402
-from leaguetst.rl4.llm.stack import build, load_object  # noqa: E402
-from leaguetst.rl4.llm.trainer import MIN_TABLES, GRPOTrainer, TrainConfig  # noqa: E402
+from leaguetst.rl4.llm.stack import build  # noqa: E402
+from leaguetst.rl4.llm.trainer import GRPOTrainer, TrainConfig  # noqa: E402
+
+MEMORY_SHARE = 0.95
+SHRINK = ("group", "budget", "cap", "sft_rows", "deploy_searches", "v_searches", "h_searches", "h_lookups")
 
 
 def parse(argv=None):
@@ -59,178 +54,220 @@ def parse(argv=None):
                    help="a registered base, or the tiny random model for the CPU check")
     p.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
     p.add_argument("--device", default="cuda")
-    p.add_argument("--arm", default="grpo_v3", choices=artifacts.TRAINED_ARMS)
-    p.add_argument("--updates", type=int, default=3)
-    p.add_argument("--tables", type=int, default=None, help="default: the preset's")
-    p.add_argument("--drawn", type=int, default=None, help="default: tables plus the preset's oversample")
-    p.add_argument("--group", type=int, default=None, help="default: the preset's")
-    p.add_argument("--k", type=int, default=None, help="default: the preset's")
-    p.add_argument("--budget", type=float, default=None, help="default: the preset's search budget")
-    p.add_argument("--cap", type=int, default=None, help="default: the preset's completion cap")
+    p.add_argument("--card", default=os.environ.get("ZRUN_DEVICE_LABEL"), help="the card's zrun label")
     p.add_argument("--reasoning", type=int, default=96)
     p.add_argument("--micro-batch", type=int, default=4)
-    p.add_argument("--deploy-tables", type=int, default=2)
-    p.add_argument("--deploy-seeds", type=int, default=2)
-    p.add_argument("--core", default="leaguetst.rl4.core:make_core")
-    p.add_argument("--core-kwargs", default="{}")
-    p.add_argument("--dtype", default="bfloat16", choices=("bfloat16", "float16"),
-                   help="float16 only on a card without bf16 (V100); the mismatch stop applies as always")
-    p.add_argument("--card", default=os.environ.get("ZRUN_DEVICE_LABEL"),
-                   help="the card's zrun label (a100, h100, mig-1g.5gb), for SU per update")
-    p.add_argument("--objective", default="leaguetst.rl4.objective")
     p.add_argument("--gpu-memory-utilization", type=float, default=0.45)
     p.add_argument("--max-model-len", type=int, default=8192)
+    p.add_argument("--core-kwargs", default="{}")
     p.add_argument("--out", required=True)
-    return p.parse_args(argv)
+    p.add_argument("--group", type=int, default=None)
+    p.add_argument("--budget", type=float, default=None)
+    p.add_argument("--cap", type=int, default=None)
+    p.add_argument("--sft-rows", type=int, default=1000)
+    p.add_argument("--deploy-searches", type=int, default=8)
+    p.add_argument("--v-searches", type=int, default=8)
+    p.add_argument("--h-searches", type=int, default=2)
+    p.add_argument("--h-lookups", type=int, default=105)
+    args = p.parse_args(argv)
+    defaults = {"sft_rows": 1000, "deploy_searches": 8, "v_searches": 8, "h_searches": 2, "h_lookups": 105}
+    shrunk = [k for k in SHRINK if getattr(args, k) not in (None, defaults.get(k))]
+    if shrunk and args.model != "tiny":
+        p.error(f"{shrunk} shrink the smoke for the tiny CPU check only")
+    return args
 
 
-def deployment_seconds(policy, core, preset, n_tables: int, n_seeds: int) -> dict:
-    """Seconds per deployment search through arena.run_arena (an LLM arm, LLM step rules) on the core's
-    meta-validation tables; None when the core has no Table objects (the synthetic timing core)."""
-    from leaguetst.rl4.arena import Arm, run_arena, step_rules
-    from leaguetst.rl4.tables import Table
-
-    tables = [t for t in list(core.validation_tables())[:n_tables] if isinstance(t, Table)]
-    if not tables or n_seeds < 1:
-        return {"seconds_per_search": None, "searches": 0}
-    k = step_rules("llm", preset)["k"]
-    mark = time.perf_counter()
-    result = run_arena([Arm("smoke", [policy], k=k, kind="llm")], tables, list(range(n_seeds)),
-                       preset.reward.pick_budgets, preset=preset)
-    seconds = time.perf_counter() - mark
-    return {"seconds_per_search": seconds / len(result.runs), "searches": len(result.runs),
-            "steps_mean": sum(r.steps for r in result.runs) / len(result.runs)}
-
-
-def write_measure(out: Path, report: dict, preset, args) -> str:
-    """measure.json: the measured inputs of the compute formulas, with the run's identity; returns its sha256 (also
-    written to measure.json.sha256)."""
-    import hashlib
-
-    body = {"kind": "MEASURE", "preset": preset.name, "arm": args.arm, "model": report["model"]["key"],
-            "backend": report["backend"], "git_hash": artifacts.git_hash(), "venue": artifacts.venue(),
-            "seconds_per_update": report["seconds_per_update"], "seconds_rollout": report["seconds_rollout"],
-            "seconds_train": report["seconds_train"], "decode_tokens_per_s": report["decode_tokens_per_s"],
-            "t_D": report["t_D"], "peak_gb": report["peak_gb"], "memory": report["memory"], "sizes": report["sizes"],
-            "card": report["card"], "dtype": report["dtype"], "su_per_update": report["su_per_update"],
-            "k_v3_1": report["k_v3_1"], "note": report["note"]}
-    text = json.dumps(body, indent=1, sort_keys=True, default=str) + "\n"
-    (out / "measure.json").write_text(text)
-    digest = hashlib.sha256(text.encode()).hexdigest()
-    (out / "measure.json.sha256").write_text(f"{digest}  measure.json\n")
-    return digest
-
-
-SU_PER_GPU_HOUR = {"a100": 48.0, "h100": 144.0, "v100": 12.0, "mig-1g.5gb": 7.0}
-"""Zaratan msai635-class billing per GPU-hour (zrun README; V100 per the owner's decision of 8 Dec)."""
-
-
-def su_per_update(rows, card: str | None) -> list[float] | None:
-    """Zaratan SU of each update at the card's rate; None when the card is unknown (a CPU run)."""
-    rate = SU_PER_GPU_HOUR.get(str(card)) if card else None
-    return None if rate is None else [r["seconds_update"] * rate / 3600 for r in rows]
-
-
-MEMORY_SHARE = 0.95
-"""The share of the card's memory a smoke's peak may reach."""
-
-
-def card_memory(device: str) -> tuple[str | None, float | None]:
-    """The card a run is on and its memory in GiB, read from the device (None, None on the CPU)."""
+def bf16_supported(device: str) -> bool | None:
+    """The runtime's bfloat16 support on the job's card (None on the CPU)."""
     import torch
 
     if not str(device).startswith("cuda") or not torch.cuda.is_available():
-        return None, None
-    props = torch.cuda.get_device_properties(torch.device(device))
-    return props.name, props.total_memory / 2**30
+        return None
+    return bool(torch.cuda.is_bf16_supported())
 
 
-def memory_check(peak_gb: float, device: str) -> dict:
-    """Peak memory against the card it ran on: within MEMORY_SHARE of the card's memory (None on the CPU)."""
-    name, total = card_memory(device)
-    return {"card": name, "card_gb": total, "peak_gb": peak_gb,
-            "peak_within_card": None if total is None else peak_gb <= MEMORY_SHARE * total}
+def billed_rate(job_id: str | None = None) -> float | None:
+    """SU per GPU-hour Slurm bills this job (sacct AllocTRES billing), None outside Slurm."""
+    job_id = job_id or os.environ.get("SLURM_JOB_ID")
+    if not job_id:
+        return None
+    out = subprocess.run(["sacct", "-j", str(job_id), "-X", "-n", "-P", "-o", "AllocTRES"], capture_output=True,
+                         text=True).stdout
+    found = re.search(r"billing=(\d+(?:\.\d+)?)", out)
+    return float(found.group(1)) if found else None
+
+
+class Memory:
+    """Peak device memory in GiB: torch's own peak and total minus free (vLLM's pool included), sampled per part."""
+
+    def __init__(self, device: str):
+        import torch
+
+        self.torch = torch
+        self.cuda = str(device).startswith("cuda") and torch.cuda.is_available()
+        self.samples: list[float] = []
+        self.total = torch.cuda.get_device_properties(0).total_memory / 2**30 if self.cuda else None
+
+    def sample(self) -> None:
+        if self.cuda:
+            free, total = self.torch.cuda.mem_get_info()
+            self.samples += [(total - free) / 2**30, self.torch.cuda.max_memory_allocated() / 2**30]
+
+    def check(self) -> dict[str, Any]:
+        peak = max(self.samples) if self.samples else None
+        return {"peak_gb": peak, "card_gb": self.total,
+                "peak_within_card": None if peak is None else peak <= MEMORY_SHARE * self.total}
+
+
+def timed(fn, *a, **k) -> tuple[Any, float]:
+    start = time.perf_counter()
+    out = fn(*a, **k)
+    return out, time.perf_counter() - start
+
+
+def seed_pool(trainer: GRPOTrainer, spec) -> list[str]:
+    """W2: the start adapter and two copies with fresh LoRA initialisations, as three distinct rival adapters."""
+    from leaguetst.rl4.llm.policy import LLMPolicy, lora_config
+
+    names = [trainer.snapshot(0)]
+    for j in (1, 2):
+        name = f"fresh{j}"
+        trainer.model.add_adapter(name, lora_config(spec))
+        path = artifacts.save_adapter(trainer.model, name, trainer.out / "league" / name)
+        trainer.model.delete_adapter(name)
+        trainer.backend.add_adapter(name, path)
+        trainer.pool[name] = LLMPolicy(name, trainer.policy.generator, trainer.policy.prompt_spec,
+                                       trainer.policy.chat_kwargs, name, trainer.policy.feasible)
+        trainer.pool_paths[name] = path
+        names.append(name)
+    return names
+
+
+def storage(paths: dict[str, str | None]) -> dict[str, int | None]:
+    def size(p):
+        if not p or not Path(p).exists():
+            return None
+        return sum(f.stat().st_size for f in Path(p).rglob("*") if f.is_file())
+    return {k: size(v) for k, v in paths.items()}
 
 
 def main(argv=None) -> dict:
     import importlib
 
+    import numpy as np
+
+    from leaguetst.rl4 import objective
+    from leaguetst.rl4.arena import Arm, run_arena, step_rules
+    from leaguetst.rl4.baselines import CategoricalTPE
+    from leaguetst.rl4.core import make_core
+    from leaguetst.rl4.env import Episode, run_search, step_seed
+    from leaguetst.rl4.llm import sft
+    import rl4_gates
+
     args = parse(argv)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    start = time.perf_counter()
-    objective = importlib.import_module(args.objective)
-    preset = getattr(objective, artifacts.ARM_PRESETS[args.arm])
-    reward, trainer_spec = preset.reward, preset.trainer
-    if args.group is not None:
-        reward = replace(reward, group_size=args.group)
-    if args.budget is not None:
-        reward = replace(reward, pick_budgets=(args.budget / 2, args.budget))
-    if args.k is not None:
-        trainer_spec = replace(trainer_spec, llm_proposals_per_step=args.k)
-    algo = preset.algo
-    if args.cap is not None:
-        trainer_spec = replace(trainer_spec, max_new_tokens=args.cap)
-        algo = replace(algo, token_sum_constant=float(args.cap))
-    tables = args.tables if args.tables is not None else trainer_spec.tables_per_update
-    drawn = max(args.drawn if args.drawn is not None else tables + trainer_spec.oversample_tables, tables)
-    trainer_spec = replace(trainer_spec, updates=args.updates, tables_per_update=tables, oversample_tables=drawn - tables)
-    league = replace(preset.league, checkpoint_every=1) if preset.league is not None else None
-    preset = replace(preset, reward=reward, trainer=trainer_spec, algo=algo, league=league)
-    prompt = PromptSpec(reasoning_tokens=args.reasoning)
-    decode = DecodeSpec.capped(trainer_spec.max_new_tokens, args.reasoning, trainer_spec.temperature)
-    factory = load_object(args.core)
-    synthetic = args.core.startswith("leaguetst.rl4.llm.synthetic")
+    bf16 = bf16_supported(args.device)
+    if bf16 is False:
+        raise SystemExit("refused: this card has no native bfloat16 (A42.4, W3); it is not eligible")
     core_kwargs = json.loads(args.core_kwargs)
-    if synthetic:
-        core = factory(budget=reward.search_budget, timing_jitter=0.02, **core_kwargs)
-    else:
-        core = factory(preset=preset, **core_kwargs)
-    vllm_kwargs = {"gpu_memory_utilization": args.gpu_memory_utilization, "max_model_len": args.max_model_len}
-    tok, model, policy = build(args.model, args.backend, args.device, prompt, decode,
-                               speed_log=out / "speed.jsonl", vllm_kwargs=vllm_kwargs,
-                               feasible=None if synthetic else getattr(core, "feasible", None), dtype=args.dtype)
-    loaded = time.perf_counter() - start
-    cfg = TrainConfig.from_preset(preset, args.arm, min_tables=min(MIN_TABLES, tables), smoke=tables < MIN_TABLES,
-                                  micro_batch=args.micro_batch, eval_every=args.updates, eval_searches=1,
-                                  checkpoint_every=args.updates)
-    trainer = GRPOTrainer(model, tok, policy, core, cfg, out, models.get(args.model), algo=preset.algo,
-                          objective=objective, device=args.device,
-                          extra_config={"smoke": True, "core": args.core, "core_kwargs": core_kwargs,
-                                        "preset": artifacts.plain_config(preset)})
-    summary = trainer.run()
-    t_d = deployment_seconds(policy, core, preset, args.deploy_tables, args.deploy_seeds)
-    rows = [json.loads(line) for line in (trainer.out / "updates.jsonl").read_text().splitlines()]
-    steps = sum(r["steps"] for r in rows)
-    totals = policy.generator.totals
-    report = {
-        "model": models.get(args.model).record(), "backend": args.backend, "arm": args.arm, "core": args.core,
-        "load_seconds": loaded, "seconds_per_update": [r["seconds_update"] for r in rows],
-        "seconds_rollout": [r["seconds_rollout"] for r in rows], "seconds_train": [r["seconds_train"] for r in rows],
-        "decode_tokens_per_s": totals.tokens_per_second, "decode_tokens": totals.new_tokens,
-        "prompt_tokens": totals.prompt_tokens, "peak_gb": max((r.get("peak_gb") or 0) for r in rows),
-        "answer_error_rate": sum(r["answer_errors"] for r in rows) / max(steps, 1),
-        "forced_close_rate": sum(r["forced_close"] for r in rows) / max(steps, 1),
-        "mismatch_max": max((r.get("mismatch") or {}).get("max", 0.0) for r in rows),
-        "mismatch_mean": max((r.get("mismatch") or {}).get("mean", 0.0) for r in rows),
-        "sizes": {"tables": tables, "drawn": drawn, "group": reward.group_size, "k": trainer_spec.llm_proposals_per_step,
-                  "budget": reward.search_budget, "reasoning": decode.reasoning_tokens, "answer": decode.answer_tokens,
-                  "max_steps": cfg.max_steps},
-        "trainer_summary": summary, "t_D": t_d, "wall_seconds": time.perf_counter() - start,
-        "card": args.card, "dtype": args.dtype, "su_per_update": su_per_update(rows, args.card),
-        "note": "timings on the smoke core; not a result",
-    }
-    report["k_v3_1"] = {"mismatch_within_0.05": report["mismatch_mean"] <= 0.05,
-                        "answers_parse": report["answer_error_rate"] == 0.0,
-                        "spans_close": report["forced_close_rate"] == 0.0,
-                        "peak_within_card": None}
-    report["memory"] = memory_check(report["peak_gb"], args.device)
-    report["k_v3_1"]["peak_within_card"] = report["memory"]["peak_within_card"]
-    (out / "smoke.json").write_text(json.dumps(report, indent=1, default=str))
-    report["measure_sha256"] = write_measure(out, report, preset, args)
-    print(json.dumps({k: report[k] for k in ("seconds_per_update", "decode_tokens_per_s", "peak_gb", "k_v3_1")},
-                     default=str))
+    presets = {}
+    for arm in ("grpo_v3", "league_v3"):
+        preset = getattr(objective, artifacts.ARM_PRESETS[arm])
+        reward, t, algo = preset.reward, preset.trainer, preset.algo
+        if args.group is not None:
+            reward = replace(reward, group_size=args.group)
+        if args.budget is not None:
+            reward = replace(reward, pick_budgets=(args.budget / 2, args.budget))
+        if args.cap is not None:
+            t, algo = replace(t, max_new_tokens=args.cap), replace(algo, token_sum_constant=float(args.cap))
+        t = replace(t, updates=1, tables_per_update=2, oversample_tables=0)
+        presets[arm] = replace(preset, reward=reward, trainer=t, algo=algo)
+    cap = presets["grpo_v3"].trainer.max_new_tokens
+    prompt = PromptSpec(reasoning_tokens=args.reasoning)
+    decode = DecodeSpec.capped(cap, args.reasoning, presets["grpo_v3"].trainer.temperature)
+    memory = Memory(args.device)
+    cores = {arm: make_core(presets[arm], validation=2, **core_kwargs) for arm in presets}
+    tok, model, policy = build(args.model, args.backend, args.device, prompt, decode, speed_log=out / "speed.jsonl",
+                               vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization,
+                                            "max_model_len": args.max_model_len},
+                               feasible=cores["grpo_v3"].feasible, dtype="bfloat16")
+    memory.sample()
+    parts, rows, report = {}, {}, {"model": args.model, "card": args.card, "dtype": "bfloat16", "bf16_supported": bf16}
+    for arm in ("grpo_v3", "league_v3"):
+        cfg = TrainConfig.from_preset(presets[arm], arm, min_tables=2, smoke=True, micro_batch=args.micro_batch)
+        trainer = GRPOTrainer(model, tok, policy, cores[arm], cfg, out, models.get(args.model), algo=presets[arm].algo,
+                              objective=importlib.import_module("leaguetst.rl4.objective"), device=args.device,
+                              extra_config={"smoke": True})
+        trainer._sync(0)
+        if cfg.league:
+            report["league_pool"] = seed_pool(trainer, models.get(args.model))
+        row = trainer.update(0)
+        rows[arm] = row
+        memory.sample()
+        kind = "G" if arm == "grpo_v3" else "L"
+        parts[f"t_{kind}_rollout2"] = row["seconds_rollout"]
+        parts[f"t_{kind}_group"] = row["seconds_train"] / max(row["groups_kept"], 1)
+    preset = presets["grpo_v3"]
+    tables = cores["grpo_v3"].validation_tables()
+    per_table = max(1, args.deploy_searches // len(tables))
+    _, seconds = timed(run_arena, [Arm("smoke", [policy], kind="llm")], tables, list(range(per_table)),
+                       preset.reward.pick_budgets, preset=preset)
+    parts["t_D"] = seconds / (per_table * len(tables))
+    memory.sample()
+    space = core_kwargs.get("space")
+    v = rl4_gates.v_tables(2, None if space in (None, "patchtst") else __import__(
+        "leaguetst.rl4.tables", fromlist=["Space"]).Space.product(dict(space)))
+    seeds = list(rl4_gates.V_SEARCH_SEEDS)[:max(1, args.v_searches // len(v))]
+    _, seconds = timed(rl4_gates.search_returns, policy, v, seeds, preset)
+    parts["t_V"] = seconds / (len(v) * len(seeds))
+    rules = step_rules("llm", preset)
+    start = time.perf_counter()
+    for j in range(args.h_searches):
+        episode = Episode(tables[j % len(tables)], 1e6, 300 + j, idle_limit=rules["idle_limit"])
+        run_search(policy, episode, rules["k"], step_seed(300 + j, 1), max_steps=math.ceil(args.h_lookups / rules["k"]))
+    parts["t_H"] = (time.perf_counter() - start) / max(args.h_searches, 1)
+    memory.sample()
+    rows_sft, j = [], 0
+    core = cores["grpo_v3"]
+    while len(rows_sft) < args.sft_rows:
+        table = core.training_tables(1, 1000 + j, np.random.default_rng(j))[0]
+        rows_sft += sft.episode_rows(core.teacher_episode(table, CategoricalTPE(), 4000 + j), "tpe", f"e{j}")
+        j += 1
+    examples, dropped = sft.build_examples(rows_sft[:args.sft_rows], tok, prompt, models.get(args.model).chat_kwargs)
+    _, seconds = timed(sft.train_sft, model, tok, examples, sft.SFTConfig(epochs=1), out, models.get(args.model), prompt,
+                       device=args.device)
+    parts["t_F"] = seconds * 1000 / max(len(examples), 1)
+    memory.sample()
+    gaps = [r.get("mismatch", {}).get("mean", 0.0) for r in rows.values()]
+    mem = memory.check()
+    steps = sum(r["steps"] for r in rows.values())
+    passed = {"a_every_part": True, "b_gap": all(g <= 0.05 for g in gaps),
+              "c_memory": mem["peak_within_card"] is not False}
+    report.update({
+        **parts, "r": billed_rate(), "decode_tokens_per_s": policy.generator.totals.tokens_per_second,
+        "memory": mem, "passed_parts": passed, "passed": all(passed.values()), "stopped_at_limit": False,
+        "storage": storage({"weights": os.environ.get("HF_HUB_CACHE"), "env": os.environ.get("VIRTUAL_ENV")}),
+        "descriptive": {"parse_failure_rate": sum(r["answer_errors"] for r in rows.values()) / max(steps, 1),
+                        "forced_close_rate": sum(r["forced_close"] for r in rows.values()) / max(steps, 1),
+                        "return_sd": {a: r.get("return_sd") for a, r in rows.items()},
+                        "anchor_hit_rate": {a: (r.get("core") or {}).get("anchor_hit_rate_mean")
+                                            for a, r in rows.items()}},
+        "sft_dropped": dropped, "git_hash": artifacts.git_hash(), "venue": artifacts.venue(),
+        "sizes": {"tables": 2, "group": preset.reward.group_size, "k": preset.trainer.llm_proposals_per_step,
+                  "budget": preset.reward.search_budget, "reasoning": decode.reasoning_tokens,
+                  "answer": decode.answer_tokens},
+        "note": "timings on the RL core's Tier B surrogates; not a result"})
+    report["measure_sha256"] = write_measure(out, report)
     return report
+
+
+def write_measure(out: Path, report: dict) -> str:
+    text = json.dumps({"kind": "MEASURE", **report}, indent=1, sort_keys=True, default=str) + "\n"
+    (out / "measure.json").write_text(text)
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    (out / "measure.json.sha256").write_text(f"{digest}  measure.json\n")
+    return digest
 
 
 if __name__ == "__main__":
