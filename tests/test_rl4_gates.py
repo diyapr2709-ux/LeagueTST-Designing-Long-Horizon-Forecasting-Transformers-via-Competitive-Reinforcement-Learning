@@ -1,0 +1,104 @@
+"""scripts/rl4_gates.py with stub policies of known effect on small V surrogates."""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import replace
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+
+import rl4_gates as G  # noqa: E402
+
+from leaguetst.rl4.baselines import RandomSearch  # noqa: E402
+from leaguetst.rl4.interfaces import StepOutput  # noqa: E402
+from leaguetst.rl4.core import V_SEEDS, surrogate_seed  # noqa: E402
+from leaguetst.rl4.objective import MAIN_V4  # noqa: E402
+from leaguetst.rl4.tables import Space, SurrogatePrior  # noqa: E402
+
+SPACE = Space.product({"a": [0, 1, 2, 3], "b": [0, 1, 2, 3], "c": [0, 1, 2], "d": [0, 1]})
+PRESET = replace(MAIN_V4, reward=replace(MAIN_V4.reward, pick_budgets=(3.0, 6.0)))
+SEEDS = list(range(4))
+
+
+@pytest.fixture(scope="module")
+def tables():
+    return G.v_tables(3, SPACE, SurrogatePrior(seeds=(1, 2), epochs=(10, 30)))
+
+
+class Oracle:
+    """Proposes the k best unseen configs by the table's truth; with ``uses_feedback`` only once the observed values
+    rank the evaluated configs as the truth does (Spearman above 0.5), else k random ones: a stub of known effect."""
+
+    name = "oracle"
+
+    def __init__(self, tables, uses_feedback=False):
+        self.tables, self.uses_feedback = {t.table_id: t for t in tables}, uses_feedback
+
+    def step(self, obs, k, rng_seed):
+        table = self.tables[obs.table_id]
+        truth = lambda c: table.true_value(table.space.to_id(c))  # noqa: E731
+        seen = {repr(sorted(c.items())) for c, _, _ in obs.history}
+        options = [c for c in obs.configs if repr(sorted(c.items())) not in seen]
+        trusting = True
+        if self.uses_feedback:
+            shown = [v for _, v, _ in obs.history]
+            real = [truth(c) for c, _, _ in obs.history]
+            trusting = len(shown) >= 3 and np.corrcoef(np.argsort(np.argsort(shown)),
+                                                       np.argsort(np.argsort(real)))[0, 1] > 0.5
+        if trusting:
+            return StepOutput(sorted(options, key=truth)[:k])
+        rng = np.random.default_rng(rng_seed)
+        return StepOutput([options[int(i)] for i in rng.choice(len(options), size=min(k, len(options)), replace=False)])
+
+
+def returns(policy, tables, feedback=False, lookups=None):
+    return G.search_returns(policy, tables, SEEDS, PRESET, feedback=feedback, lookups=lookups)
+
+
+def test_v_tables_use_the_registered_v_seeds(tables):
+    assert [surrogate_seed(t) for t in tables] == list(V_SEEDS[:3])
+    with pytest.raises(ValueError):
+        G.v_tables(101, SPACE)
+
+
+def test_g_rl_passes_a_policy_that_beats_its_start_and_uses_feedback(tables):
+    good, start = Oracle(tables, uses_feedback=True), RandomSearch()
+    passed = G.gate_rl(returns(good, tables), returns(good, tables, feedback=True), returns(start, tables), 400)
+    assert passed["passed"] and passed["p0_minus_s0"]["interval"][0] > 0
+    same = G.gate_rl(returns(start, tables), returns(start, tables, feedback=True), returns(start, tables), 400)
+    assert not same["passed"] and same["real_minus_permuted"]["interval"] == [0.0, 0.0]
+
+
+def test_g_id_and_g_fp_are_three_level_with_policy_i_paired_with_student_i(tables):
+    arm = {i: returns(Oracle(tables), tables) for i in range(3)}
+    sft = {i: returns(RandomSearch(), tables) for i in range(3)}
+    base = returns(RandomSearch(), tables)
+    result = G.gate_id(arm, sft, base, "grpo_v3", 400)
+    assert result["passed"] and set(result["minus_sft"]["policy_means"]) == {0, 1, 2}
+    flat = G.gate_id(sft, sft, base, "grpo_v3", 400)
+    assert not flat["passed"]
+    with pytest.raises(ValueError, match="paired"):
+        G.gate_id(arm, {0: sft[0]}, base, "grpo_v3", 400)
+    looked = []
+    real = {i: returns(Oracle(tables, uses_feedback=True), tables, lookups=looked) for i in range(2)}
+    perm = {i: returns(Oracle(tables, uses_feedback=True), tables, feedback=True) for i in range(2)}
+    assert G.gate_fp(real, perm, "grpo_v3", 400)["passed"]
+    blind = {0: returns(RandomSearch(), tables)}
+    assert not G.gate_fp(blind, {0: returns(RandomSearch(), tables, feedback=True)}, "base_v3", 400)["passed"]
+    div = G.gate_div(looked, "grpo_v3")
+    assert div["gate"] == "G-DIV" and "passed" in div
+
+
+def test_three_level_interval_reflects_policy_spread():
+    tight = {i: {"t0": np.full(4, 0.1), "t1": np.full(4, 0.1)} for i in range(3)}
+    spread = {0: {"t0": np.full(4, -0.3), "t1": np.full(4, -0.3)}, 1: tight[1], 2: {"t0": np.full(4, 0.5),
+                                                                                     "t1": np.full(4, 0.5)}}
+    low, high = G.three_level(tight, 200)
+    assert low == pytest.approx(0.1) and high == pytest.approx(0.1)
+    low, high = G.three_level(spread, 400)
+    assert low < 0 < high
