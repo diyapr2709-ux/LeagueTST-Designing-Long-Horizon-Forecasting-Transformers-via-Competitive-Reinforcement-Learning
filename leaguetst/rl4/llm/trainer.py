@@ -139,6 +139,14 @@ def _preset_values(preset: Any) -> dict[str, Any]:
     return values
 
 
+def device_peak_gb() -> float:
+    """Peak device memory in GiB: torch's own peak, or total minus free if larger (vLLM's pool is not torch's)."""
+    import torch
+
+    free, total = torch.cuda.mem_get_info()
+    return max(torch.cuda.max_memory_allocated(), total - free) / 2**30
+
+
 REGISTERED_REASONING = 96
 REGISTERED_ENCODING = "values"
 LADDER_UPDATES = 100
@@ -608,7 +616,8 @@ class GRPOTrainer:
             self.pool_paths.pop(oldest, None)
             if self.backend.shares_model and oldest in getattr(self.model, "peft_config", {}):
                 self.model.delete_adapter(oldest)
-        artifacts.append_jsonl(self.out / "league.jsonl", {"update": update, "snapshot": name, "path": str(path),
+        artifacts.append_jsonl(self.out / "league.jsonl", {"update": update, "snapshot": name,
+                                                           "path": str(Path(path).relative_to(self.out)),
                                                            "pool": list(self.pool)})
         return name
 
@@ -683,7 +692,7 @@ class GRPOTrainer:
         row.update({"seconds_rollout": rollout, "seconds_train": train_seconds,
                     "seconds_update": time.perf_counter() - start, "decode_tokens": tokens,
                     "decode_tokens_per_s": tokens / gen_seconds if gen_seconds > 0 else None,
-                    "peak_gb": torch.cuda.max_memory_allocated() / 2**30 if cuda else None})
+                    "peak_gb": device_peak_gb() if cuda else None})
         return row
 
     def _state_path(self) -> Path:

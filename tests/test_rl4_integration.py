@@ -180,7 +180,7 @@ def test_the_trainer_drives_the_core_end_to_end(tmp_path, monkeypatch, arm):
         record = json.loads((folder / "checkpoint.json").read_text())
         assert re.fullmatch(r"[0-9a-f]{40}", record["git_hash"] or "")
         assert re.fullmatch(r"[0-9a-f]{64}", record["adapter_sha256"]) and record["files"]
-        assert record["venue"]["host"] and record["arm"] == arm
+        assert "host" not in record["venue"] and record["arm"] == arm and record["adapter_dir"] == "adapter"
         assert record["config"]["algo"] == artifacts.plain_config(preset.algo)
         assert record["config"]["train"]["group_size"] == 4 and record["config"]["train"]["k"] == 8
         assert record["config"]["train"]["is_cap"] == 2.0 and record["config"]["train"]["peak_lr"] == 2e-5

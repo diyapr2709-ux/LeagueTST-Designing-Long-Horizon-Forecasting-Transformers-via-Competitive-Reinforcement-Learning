@@ -144,7 +144,7 @@ def run_grpo(args) -> dict:
     trainer = GRPOTrainer(model, tok, policy, core, cfg, args.root, spec, algo=algo, objective=objective,
                           ref_adapter="ref" if ref is not None else None, device=args.device,
                           extra_config={"core": args.core, "core_kwargs": core_kwargs,
-                                        "preset": artifacts.plain_config(preset), "sft_student": str(student),
+                                        "preset": artifacts.plain_config(preset), "sft_student": str(student.relative_to(Path(args.root))),
                                         "sft_adapter_sha256": json.loads((student / "checkpoint.json").read_text())
                                         ["adapter_sha256"]})
     from leaguetst.rl4.llm.trainer import PolicyFailed

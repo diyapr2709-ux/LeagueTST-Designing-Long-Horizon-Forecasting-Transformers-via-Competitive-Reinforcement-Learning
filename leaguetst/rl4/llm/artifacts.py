@@ -23,7 +23,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import platform
 import subprocess
 import time
 from dataclasses import asdict, is_dataclass
@@ -75,8 +74,9 @@ def policy_dir(root: str | Path, arm: str, index: int, tag: str | None = None) -
 
 
 def venue() -> dict[str, Any]:
-    """Where a job ran: the launch template's LEAGUETST_VENUE plus Slurm and device facts."""
-    record: dict[str, Any] = {"venue": os.environ.get("LEAGUETST_VENUE"), "host": platform.node(),
+    """Where a job ran: the launch template's LEAGUETST_VENUE plus Slurm and device facts; never a host name or an
+    absolute path (Z5)."""
+    record: dict[str, Any] = {"venue": os.environ.get("LEAGUETST_VENUE"),
                               "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
                               "slurm_array_task_id": os.environ.get("SLURM_ARRAY_TASK_ID"),
                               "slurm_partition": os.environ.get("SLURM_JOB_PARTITION"),
@@ -175,7 +175,7 @@ def save_checkpoint(model, adapter: str, folder: str | Path, config: Mapping[str
     folder = Path(folder)
     adapter_dir = save_adapter(model, adapter, folder / "adapter")
     files, combined = tree_digests(adapter_dir)
-    record = {"time": time.time(), "adapter": adapter, "adapter_dir": str(adapter_dir), "files": files,
+    record = {"time": time.time(), "adapter": adapter, "adapter_dir": adapter_dir.name, "files": files,
               "adapter_sha256": combined, "git_hash": git_hash(), "venue": venue(), "versions": versions(),
               "config": plain_config(config), **plain_config(dict(extra or {}))}
     (folder / "checkpoint.json").write_text(json.dumps(record, indent=1, sort_keys=True))

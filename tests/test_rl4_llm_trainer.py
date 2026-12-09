@@ -105,7 +105,12 @@ def test_cpu_smoke_end_to_end_under_a_minute(tmp_path):
         assert record["config"]["lora"]["r"] == 4 and record["config"]["train"]["tables_per_update"] == 2
         assert "venue" in record and "git_hash" in record and record["arm"] == "grpo_v3"
     job = json.loads((out / "job.json").read_text())
-    assert set(job["adapter_sha256"]) == {"1", "2"} and job["venue"]["host"]
+    assert set(job["adapter_sha256"]) == {"1", "2"} and "host" not in job["venue"]
+    import platform
+
+    for path in out.rglob("*.json*"):
+        text = path.read_text()
+        assert platform.node() not in text and str(tmp_path) not in text, path.name
     run = json.loads((out / "run.json").read_text())
     assert run["config"]["objective_module"] == "leaguetst.rl4.objective"
     assert run["config"]["algo"]["token_sum_constant"] == objective.MAIN.token_sum_constant == 296.0
