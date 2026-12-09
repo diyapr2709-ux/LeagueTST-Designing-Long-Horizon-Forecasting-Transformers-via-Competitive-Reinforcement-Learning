@@ -1,0 +1,827 @@
+{
+ "kind": "leaguetst_rq2lcb_alignment",
+ "amendment": "A41 (RQ2-LCB), docs/PLAN.md",
+ "reads": "task names, config ids, config blocks, budget keys and curve lengths only, the epoch index field and key names",
+ "keys": {
+  "lw_val_cross_entropy": {
+   "object": "lw:log",
+   "suffix": "val_cross_entropy",
+   "key": "Train/val_cross_entropy"
+  },
+  "lw_train_cross_entropy": {
+   "object": "lw:log",
+   "suffix": "train_cross_entropy",
+   "key": "Train/train_cross_entropy"
+  },
+  "lw_epoch": {
+   "object": "lw:log",
+   "suffix": "epoch",
+   "key": "epoch"
+  },
+  "lw_model_parameters": {
+   "object": "lw:results",
+   "suffix": "model_parameters",
+   "key": "model_parameters"
+  },
+  "three_seed_val_cross_entropy": {
+   "object": "3seed:<budget>/results/<seed>",
+   "suffix": "val_cross_entropy",
+   "key": "final_val_cross_entropy"
+  }
+ },
+ "equal_rel_tol": 1e-12,
+ "aligned_if_share_at_least": 0.99,
+ "aligned": false,
+ "branch": "lw_epoch50",
+ "label": "lw's epoch-50 validation cross-entropy",
+ "min_equal_share": 0.0015,
+ "tasks": {
+  "APSFailure": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 1998,
+   "three_seed_ids_without_budget": 2,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "Amazon_employee_access": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "Australian": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "Fashion-MNIST": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "KDDCup09_appetency": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "MiniBooNE": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "adult": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "airlines": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "albert": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "bank-marketing": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "blood-transfusion-service-center": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "car": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "christine": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "cnae-9": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "connect-4": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "covertype": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "credit-g": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "dionis": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "fabert": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "helena": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "higgs": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "jannis": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "jasmine": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "jungle_chess_2pcs_raw_endgame_complete": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "kc1": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "kr-vs-kp": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 1999,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "mfeat-factors": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "nomao": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "numerai28.6": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "phoneme": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "segment": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "shuttle": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 1979,
+   "three_seed_ids_without_budget": 21,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "sylvine": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "vehicle": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  },
+  "volkert": {
+   "lw_ids": 2000,
+   "lw_id_range": [
+    0,
+    1999
+   ],
+   "three_seed_ids_at_budget": 2000,
+   "three_seed_ids_without_budget": 0,
+   "three_seed_seed_keys": [
+    "1",
+    "2",
+    "3"
+   ],
+   "equal_ids": 3,
+   "equal_share": 0.0015,
+   "epoch_1_index": 1,
+   "epoch_50_index": 50,
+   "curve_lengths": [
+    52
+   ]
+  }
+ },
+ "git_hash": "557049659e245ab3b9eccf74556f2132030828bb",
+ "inputs": {
+  "lw": {
+   "path": "/Users/diyap/leaguetst_external/raw/lookup/lcbench_lw/data_2k_lw.json",
+   "sha256": "65455e2719a5cf9c024868bfa99c72ec8a0204292db7bc4d6810975827e4b5a2"
+  },
+  "three_seed": {
+   "path": "/Users/diyap/leaguetst_external/raw/lookup/lcbench_3seed/bench_full.zip",
+   "sha256": "e490969c4f068fc7d96c880f9d3051bc2ae285feae995f6610d6a92092bc1198"
+  }
+ },
+ "config": {
+  "path": "configs/rq2lcb.json",
+  "sha256": "b1023de59b358507794164e7652797e5cd484987bd92b7fd6feca040346e70e2"
+ },
+ "task_order": [
+  "APSFailure",
+  "Amazon_employee_access",
+  "Australian",
+  "Fashion-MNIST",
+  "KDDCup09_appetency",
+  "MiniBooNE",
+  "adult",
+  "airlines",
+  "albert",
+  "bank-marketing",
+  "blood-transfusion-service-center",
+  "car",
+  "christine",
+  "cnae-9",
+  "connect-4",
+  "covertype",
+  "credit-g",
+  "dionis",
+  "fabert",
+  "helena",
+  "higgs",
+  "jannis",
+  "jasmine",
+  "jungle_chess_2pcs_raw_endgame_complete",
+  "kc1",
+  "kr-vs-kp",
+  "mfeat-factors",
+  "nomao",
+  "numerai28.6",
+  "phoneme",
+  "segment",
+  "shuttle",
+  "sylvine",
+  "vehicle",
+  "volkert"
+ ]
+}
