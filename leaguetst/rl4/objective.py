@@ -353,13 +353,17 @@ MAIN_V4 = Preset(
     league=None,
     shuffle_rewards=False,
     reasons={
-        "group_size": "16 searches per table (the lit-scout's G = 16 for noisy lookups, S49) on 32 tables per update "
-                      "(the trainer's registered minimum, IsoCompute): 512 searches per update, twice v3's 256; "
-                      "16 searches on 16 tables or 8 on 32 keep 256 if compute binds (an owner decision)",
-        "baseline": "group mean of league2's centred rank scores; the median is the registered alternative if lookup "
-                    "noise exceeds a stated share of within-group spread (S49)",
-        "score": "tail score with the within-group rank transform: a linear percentile has almost no spread near the "
-                 "top (S52, S53; critic 6a)",
+        "group_size": "16 searches per table follows the lit-scout's G = 16 for noisy lookups (S49); one draw of 40 "
+                      "tables, at most 32 groups kept; smaller sizes only through A42.14's cut ladder",
+        "baseline": "the median baseline is not adopted: on Tier B surrogates the return reads the latent value, and on "
+                    "one-seed Tier A and Tier C tables the return is the table's single value, which is also what the "
+                    "search observed, so lookup noise of the kind S49 addresses is not in the return on any tier; the "
+                    "policy meets seed noise only on Tier B surrogates (1 to 3 seeds, noise-to-signal 0.02 to 0.3), and "
+                    "only there is chasing a lucky draw paid negatively",
+        "updates": "150 updates follows v3",
+        "score": "the tail score and the within-group rank give spread near the top that a linear percentile lacks "
+                 "(S52, S53; critic 3.1.6(a)); the smoke logs the return SD and the anchor hit rate, which change "
+                 "nothing",
         "step_credit": "similarity-grouped step credit with a quarter of the search-level advantage's SD, never more "
                        "than half (verifier check 1; critic 6b); the anchor hit rate is logged",
         "kl": "0 (DAPO; AB-G found 0, 0.04 and 0.1 indistinguishable); direction named for any run that turns it on",
@@ -372,9 +376,8 @@ MAIN_V4 = Preset(
     },
 )
 """The main configuration. Reasons: the tail score and the within-group rank transform give the within-group spread
-a linear percentile lacks near the top (lit-scout Q5, critic 6a); groups of 16 searches with a mean baseline on 32
-tables per update (512 searches, twice v3's); variance filtering keeps the top 75% of groups
-(RAGEN); step credit at a quarter of the search-level advantage's SD, never above half (verifier check 1); KL 0
+a linear percentile lacks near the top (S52, S53); groups of 16 searches with a mean baseline, at most 32 groups
+kept of one draw of 40 tables; the streaming variance filter on antithetic pairs (S47); step credit at a quarter of the search-level advantage's SD, never above half (verifier check 1); KL 0
 (DAPO; AB-G found 0, 0.04 and 0.1 indistinguishable) with its direction named for any run that turns it on;
 truncated importance weight 2 for the sampler gap (verifier 13); 8 configs per LLM step and 1 per classical step,
 completions capped at 296 tokens. The values per field are in ``reasons``."""

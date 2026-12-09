@@ -5,8 +5,8 @@ leaguetst.rl4.llm.prompt for fixed fixture observations, named and anonymised, e
 PromptSpec, the decoder (DecodeSpec.capped at the preset's 296-token cap with a 96-token reasoning span), the
 registered bases' ids, revisions and chat arguments, and the Claude request body (ClaudeClient.request) per teacher
 model at the registered effort and max_tokens. Not covered: Qwen's own chat template, which lives in the model's
-tokenizer files; chat_template_digest() computes it where the pinned tokenizer is cached (the Nexus environment job),
-never by downloading here.
+tokenizer files; chat_template_digest() computes it where the pinned tokenizer is cached (the Zaratan Hugging Face
+cache staged by scripts/rl4_launch/zaratan_stage.sh), never by downloading here.
 
     python scripts/rl4_template_digests.py --out results/attempt4/template_digests.json
 """

@@ -5,7 +5,7 @@
   them, and this check refuses to start otherwise.
 * A calendar kill date is a parameter of every launch: after it, nothing
   starts.
-* Each venue has a cap (Nexus in GPU-hours, Zaratan in SU) kept in a usage
+* Each venue has a cap (Zaratan in SU; the GPU-hour unit remains for other venues) kept in a usage
   ledger on the venue's scratch: a job reserves its worst case (time limit x
   GPUs, or SU) before it starts and settles its measured use at the end; open
   reservations count at their worst case, so concurrent jobs cannot overrun.

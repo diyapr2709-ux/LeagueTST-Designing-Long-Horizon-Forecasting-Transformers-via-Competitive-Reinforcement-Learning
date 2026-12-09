@@ -104,8 +104,10 @@ def prompt_safe(table: Table) -> bool:
 
 
 class StreamingFilter:
-    """Variance filtering one group at a time: keep a group whose return SD reaches ``min_return_sd`` and the
-    (1 - keep_fraction) quantile of the last ``window`` groups' SDs (the first ``warm`` groups face the minimum only)."""
+    """Variance filtering one unit (an antithetic pair, or a single table) at a time: keep a unit whose mean return SD
+    reaches ``min_return_sd`` and the (1 - keep_fraction) quantile of the last ``window`` units' means. The first
+    ``warm`` (8) units of a run face only the ``min_return_sd`` minimum, because a quantile of fewer values is not a
+    filter; this warm-up is not in A42.6's text and is flagged for a clause there (verifier B9 (b))."""
 
     def __init__(self, spec: RewardSpec, window: int = 64, warm: int = 8):
         self.spec, self.warm = spec, warm
