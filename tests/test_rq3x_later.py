@@ -92,9 +92,11 @@ def test_scorer_relaunch_after_a_failed_run(sw, monkeypatch):
     task = sw["train_task"]
     assert not (sw["root"] / rc.LATER_JSON / f"{task}.json").exists()
     monkeypatch.setattr(rq3x_later, "score", real)
-    with pytest.raises(SystemExit, match="written once"):
-        run(sw)  # no relaunch named: the loader refuses the read, and arrays are not overwritten
+    assert run(sw) == 1  # no relaunch named: the loader refuses the read; the task stops and nothing is written
+    assert not (sw["root"] / rc.LATER_JSON / f"{task}.json").exists()
     line = later.AccessLog(sw["root"] / rc.ACCESS_LOG).reads(task)[0]["line_id"]
+    assert run(sw, "--relaunch", f"{task}=0000000000000000") == 1  # a wrong id stops it too
+    assert not (sw["root"] / rc.LATER_JSON / f"{task}.json").exists()
     assert run(sw, "--relaunch", f"{task}={line}") == 0
     assert (sw["root"] / rc.LATER_JSON / f"{task}.json").exists()
 
@@ -104,8 +106,10 @@ def test_scorer_refuses_without_final_v2_or_a_quoted_owner_decision(sw):
     fx.commit_all(sw["root"], "no final_v2")
     assert run(sw) == 1
     assert run(sw, "--final-v2-decision", "made up 2026-12-09") == 1
-    quote = 'Owner, 2026-12-09: "Stage T may run before prereg/final_v2.json is committed."'
-    assert run(sw, "--final-v2-decision", quote) == 0
+    assert run(sw, "--final-v2-decision", "8 Dec 2026") == 1  # a bare date (code verifier F3)
+    a40_line = 'Owner, 2026-12-09: "Stage T may run before prereg/final_v2.json is committed, says this amendment line."'
+    assert run(sw, "--final-v2-decision", a40_line) == 1  # not under a dated "## Owner decision" heading
+    assert run(sw, "--final-v2-decision", fx.DECISION_T) == 0
 
 
 def test_scorer_refuses_the_held_out_stage_without_the_release_file(sw):
@@ -114,8 +118,64 @@ def test_scorer_refuses_the_held_out_stage_without_the_release_file(sw):
     fx.commit_all(sw["root"], "release")
     assert rq3x_later.main(["--stage", "heldout", "--root", str(sw["root"]), "--runs", *sw["runs_args"]]) == 0
     doc = json.loads((sw["root"] / rc.LATER_JSON / f"{sw['held_task']}.json").read_text())
-    assert not doc["later"]["read"] and "later store check failed" in doc["later"]["refused"]
-    assert all(c["reason"] == "missing" for c in doc["checkpoints"])
+    assert doc["later"]["read"] and all(c["reason"].startswith("missing") for c in doc["checkpoints"])
+
+
+def test_a_task_without_a_store_or_a_logged_build_refusal_writes_nothing(tmp_path, reference_dir):
+    """Code verifier F7: only families.json's refusal and a registered build refusal become the family's refusal."""
+    w = fx.world(tmp_path, External, reference_dir)
+    fx.write_families(w, fx.families_for(w))
+    for t in (w["train_task"], w["held_task"]):
+        fx.pinning_spec(w, t)
+    (w["root"] / "prereg").mkdir()
+    (w["root"] / "prereg" / "final_v2.json").write_text("{}")
+    (w["root"] / rc.EXTERNAL_LEDGER).write_text("")
+    fx.commit_all(w["root"])
+    assert rq3x_later.main(["--stage", "train", "--root", str(w["root"])]) == 1
+    assert not (w["root"] / rc.LATER_JSON).exists()
+    assert later.AccessLog(w["root"] / rc.ACCESS_LOG).lines()[-1]["outcome"] == "refused"
+
+
+def test_a_registered_build_refusal_is_written_with_its_reason(tmp_path, reference_dir):
+    w = fx.world(tmp_path, External, reference_dir, later_nan=True)  # fam_a_short's later rows are all missing
+    fx.write_families(w, fx.families_for(w))
+    specs = {t: fx.pinning_spec(w, t) for t in (w["train_task"], w["held_task"])}
+    task = "fam_a_short"
+    with pytest.raises(later.LaterRowsRefused, match="missing-data cap"):
+        later.build_later(task, [specs[task]], external_root=w["ext"].root, tasks_root=w["tasks_root"],
+                          reference_dir=reference_dir, root=w["root"], held_out_manifest=w["held"], git_hash=fx.COMMIT)
+    build = later.AccessLog(w["root"] / rc.ACCESS_LOG).last_build(task)
+    assert build["outcome"] == "refused" and build["kind"] == "registered"
+    (w["root"] / "prereg").mkdir()
+    (w["root"] / "prereg" / "final_v2.json").write_text("{}")
+    (w["root"] / rc.RELEASE).write_text("{}")
+    (w["root"] / rc.EXTERNAL_LEDGER).write_text("")
+    fx.commit_all(w["root"])
+    stage = "train" if task == w["train_task"] else "heldout"
+    assert rq3x_later.main(["--stage", stage, "--root", str(w["root"])]) == 0
+    doc = json.loads((w["root"] / rc.LATER_JSON / f"{task}.json").read_text())
+    assert not doc["later"]["read"] and "missing-data cap" in doc["later"]["refused"]
+    assert "Refusals, item 2" in doc["later"]["refused"]
+
+
+def test_an_operational_build_refusal_is_not_written(tmp_path, reference_dir):
+    w = fx.world(tmp_path, External, reference_dir)
+    fx.write_families(w, fx.families_for(w))
+    task = w["train_task"]
+    spec = fx.pinning_spec(w, task)
+    uncommitted = w["root"] / "results" / "external" / "specs" / "XT_uncommitted.json"
+    uncommitted.write_text(spec.read_text())
+    with pytest.raises(later.LaterRefused):
+        later.build_later(task, [uncommitted], external_root=w["ext"].root, tasks_root=w["tasks_root"],
+                          reference_dir=reference_dir, root=w["root"], held_out_manifest=w["held"], git_hash=fx.COMMIT)
+    assert later.AccessLog(w["root"] / rc.ACCESS_LOG).last_build(task)["kind"] == "operational"
+    uncommitted.unlink()
+    (w["root"] / "prereg").mkdir()
+    (w["root"] / "prereg" / "final_v2.json").write_text("{}")
+    (w["root"] / rc.EXTERNAL_LEDGER).write_text("")
+    fx.commit_all(w["root"])
+    assert rq3x_later.main(["--stage", "train", "--root", str(w["root"])]) == 1
+    assert not (w["root"] / rc.LATER_JSON / f"{task}.json").exists()
 
 
 def test_scorer_refuses_a_dirty_worktree(sw):

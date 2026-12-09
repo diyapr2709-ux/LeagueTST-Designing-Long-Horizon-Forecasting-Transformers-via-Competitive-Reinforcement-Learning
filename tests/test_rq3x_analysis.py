@@ -279,7 +279,19 @@ def test_end_to_end_numbers_recompute_from_the_records(analysed):
                   for s in fx.PT42_SEEDS[:5]])
     assert lpt["later"]["d"] == pytest.approx(ld) and lpt["validation_cpu"]["d"] == pytest.approx(vd)
     assert lpt["agreement"] == (np.sign(vd) == np.sign(ld) != 0)
+    assert lpt["validation_record_sign"] == f["pt42"]["sign"]
+    assert lpt["record_and_cpu_signs_differ"] == (f["pt42"]["sign"] != lpt["validation_cpu"]["sign"])
     assert set(lpt["halves"]) == {"later_1", "later_2"} and lpt["halves"]["later_1"]["windows"] == 47
+    # F11: each half carries the PatchTST/42 interval and sign agreement (descriptive), on that half's window columns.
+    first, last = later_doc["later"]["halves"]["later_1"]
+    seeds5 = fx.PT42_SEEDS[:5]
+    arr = lambda key, s: np.load(lp[(key, s)]["later_array"]["path"])[first:last + 1]  # noqa: E731
+    half_boot = endpoint_bootstrap({24: np.stack([arr("patchtst42_short_in1", s) for s in seeds5])},
+                                   {24: np.stack([arr("patchtst42_short_in0", s) for s in seeds5])}, {24: 128},
+                                   n_resamples=4000, level=0.95, seed=0)
+    h1 = lpt["halves"]["later_1"]
+    assert (h1["low"], h1["high"]) == (half_boot["low"], half_boot["high"]) and h1["descriptive"]
+    assert h1["agreement"] == (lpt["validation_cpu"]["sign"] != 0 and lpt["validation_cpu"]["sign"] == h1["sign"])
     # 5 and 6.
     assert f["shift"] >= 0 and "refused" in f["split_half"]
     # Across: one counted training-side family, interim label.
@@ -296,6 +308,35 @@ def test_analysis_refuses_when_a_per_window_file_differs_from_its_ledger_row(tmp
     np.save(path, np.load(path) * 2)
     with pytest.raises(SystemExit, match="nothing written"):
         ra.main(["--stage", "train", "--root", str(sw["root"]), "--runs", *sw["runs_args"]])
+    assert not (sw["root"] / "results" / "rq3x" / "rq3x_train.json").exists()
+
+
+def test_analysis_refuses_without_every_scorer_output(tmp_path, reference_dir, monkeypatch, capsys):
+    sw = fx.scored_world(tmp_path, External, reference_dir, monkeypatch)
+    assert ra.main(["--stage", "train", "--root", str(sw["root"]), "--runs", *sw["runs_args"]]) == 1
+    assert "no scorer output" in capsys.readouterr().err
+    assert not (sw["root"] / "results" / "rq3x" / "rq3x_train.json").exists()
+
+
+def test_analysis_refuses_when_a_spec_or_a_record_changed_since_scoring(tmp_path, reference_dir, monkeypatch):
+    sw = fx.scored_world(tmp_path, External, reference_dir, monkeypatch)
+    argv = ["--stage", "train", "--root", str(sw["root"]), "--runs", *sw["runs_args"]]
+    assert rq3x_later.main(argv) == 0
+    spec = sw["specs"][sw["train_task"]]
+    original = spec.read_text()
+    spec.write_text(original.replace('"seed": 2021', '"seed": 2021, "note": "edited"'))
+    fx.commit_all(sw["root"], "spec edited after scoring")
+    with pytest.raises(SystemExit, match="specs changed since scoring"):
+        ra.main(argv)
+    spec.write_text(original)
+    fx.commit_all(sw["root"], "spec restored")
+    doc_path = sw["root"] / rc.LATER_JSON / f"{sw['train_task']}.json"
+    doc = json.loads(doc_path.read_text())
+    row = next(c for c in doc["checkpoints"] if c["kind"] == "pt42" and c.get("usable"))
+    row["best_val_mse"] += 1e-3
+    doc_path.write_text(json.dumps(doc))
+    with pytest.raises(SystemExit, match="differs from the current one"):
+        ra.main(argv)
     assert not (sw["root"] / "results" / "rq3x" / "rq3x_train.json").exists()
 
 

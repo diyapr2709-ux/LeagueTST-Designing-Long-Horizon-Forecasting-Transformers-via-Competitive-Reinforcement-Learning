@@ -36,8 +36,15 @@ PLAN_TEXT = """# Plan
 
 ## Amendment A40 (RQ3X: instance normalisation across external source families, with a later-segment check)
 
-* Owner, 2026-12-09: "Stage T may run before prereg/final_v2.json is committed."
+* Owner, 2026-12-09: "Stage T may run before prereg/final_v2.json is committed, says this amendment line."
+
+## Owner decisions on RQ3X ordering (9 Dec 2026)
+
+* Stage T of RQ3X may be scored and analysed before prereg/final_v2.json is committed; it will not be committed first.
+* RQ3X_S296 may run for the family task fam_a_short at seed 2021, outside the 500 SU cap, as the owner decided today.
 """
+DECISION_T = ("Stage T of RQ3X may be scored and analysed before prereg/final_v2.json is committed; it will not be "
+              "committed first.")
 
 
 def git(root: Path, *args: str) -> str:
@@ -276,7 +283,8 @@ def scored_world(tmp: Path, ext_cls, reference_dir: Path, monkeypatch) -> dict[s
     (folder / f"{small[0]}.pt").write_bytes((folder / f"{small[0]}.pt").read_bytes() + b"tampered")
     pt_folder = runs / "RQ3X_PT42" / f"{task}_T24_s2026" / "ckpt"
     (pt_folder / "patchtst42_short_in1.pt").write_bytes((pt_folder / "patchtst42_short_in1.pt").read_bytes() + b"x")
-    build_later(task, [specs[task]], external_root=w["ext"].root, tasks_root=w["tasks_root"], reference_dir=reference_dir,
-                root=w["root"], held_out_manifest=w["held"], git_hash=COMMIT)
+    for t in (task, w["held_task"]):
+        build_later(t, [specs[t]], external_root=w["ext"].root, tasks_root=w["tasks_root"], reference_dir=reference_dir,
+                    root=w["root"], held_out_manifest=w["held"], git_hash=COMMIT)
     runs_args = [f"{item}={runs / item}" for item in ("XT", "RQ3X_Y16", "RQ3X_PT42")]
     return {**w, "small": small, "yard": yard, "runs": runs, "runs_args": runs_args, "specs": specs}

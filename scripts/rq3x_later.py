@@ -44,6 +44,7 @@ from leaguetst.external import guard  # noqa: E402
 from leaguetst.external import rq3x_config as rc  # noqa: E402
 from leaguetst.external import rq3x_records as rr  # noqa: E402
 from leaguetst.external.later import (  # noqa: E402
+    AccessLog,
     LaterRefused,
     half_windows,
     later_dataset,
@@ -56,6 +57,10 @@ from leaguetst.external.tasks import MANIFEST_NAME, build_task_splits, load_task
 from leaguetst.utils import sha256_file  # noqa: E402
 
 FORBIDDEN_OUTPUTS = (Path("results") / "runs", rc.EXTERNAL_LEDGER)
+
+
+class TaskStopped(RuntimeError):
+    """A task the scorer stops without writing anything for it (an operational refusal of the later read)."""
 
 
 def check_output_path(path: Path, root: Path) -> None:
@@ -101,14 +106,19 @@ def score_task(group: str, task: str, entry: dict[str, Any], *, root: Path, rq3x
     n_vars = datasets["val"].n_vars
     later_doc: dict[str, Any] = {"read": False}
     later_set = None
+    build = AccessLog(root / rc.ACCESS_LOG).last_build(task)
     if entry.get("later_refused"):
         later_doc["refused"] = entry["later_refused"]
+    elif build and build["outcome"] == "refused" and build.get("kind") == "registered":
+        later_doc["refused"] = f"later rows refused at build (A40, Refusals, item 2): {build['reason']}"
     else:
+        # Only the two registered refusals above are written (code verifier F7). Any other loader refusal (no store,
+        # a second read, a wrong relaunch id) stops this task and writes nothing for it.
         try:
             values, later_manifest = load_later(task, "scorer", relaunch=relaunch, root=root,
                                                 store_root=rq3x["later"]["store_root"], git_hash=git_hash)
         except LaterRefused as error:
-            later_doc["refused"] = str(error)
+            raise TaskStopped(f"{task}: {error}; nothing written for this task") from error
         else:
             scaled = standardizer.transform(raw)
             later_set = later_dataset(scaled, standardizer.transform(values), input_len, horizon)
@@ -163,8 +173,6 @@ def score_task(group: str, task: str, entry: dict[str, Any], *, root: Path, rq3x
 
 
 def _last_read_line(root: Path, task: str) -> str:
-    from leaguetst.external.later import AccessLog
-
     reads = AccessLog(root / rc.ACCESS_LOG).reads(task)
     return reads[-1]["line_id"] if reads else ""
 
@@ -201,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
     git_hash = checked_git_hash(root, ("leaguetst", "scripts"))
     if git_hash.endswith("-dirty"):
         problems.append("the worktree is not clean")
+    if not (root / rc.EXTERNAL_LEDGER).is_file():
+        problems.append(f"{rc.EXTERNAL_LEDGER} is missing")
     if problems:
         print("refused, nothing written: " + "; ".join(problems), file=sys.stderr)
         return 1
@@ -225,15 +235,21 @@ def main(argv: list[str] | None = None) -> int:
         print(f"refused, nothing written: {error}", file=sys.stderr)
         return 1
     written = 0
+    stopped: list[str] = []
     for group, task, entry in tasks:
         out = root / rc.LATER_JSON / f"{task}.json"
         check_output_path(out, root)
         if out.exists():
             print(f"{task}: scored already ({out}); a stage is scored once")
             continue
-        document = score_task(group, task, entry, root=root, rq3x=rq3x, records=records, specs=specs,
-                              tasks_root=tasks_root, scores_root=scores_root, relaunch=relaunch.get(task, ""),
-                              git_hash=git_hash, stage=args.stage)
+        try:
+            document = score_task(group, task, entry, root=root, rq3x=rq3x, records=records, specs=specs,
+                                  tasks_root=tasks_root, scores_root=scores_root, relaunch=relaunch.get(task, ""),
+                                  git_hash=git_hash, stage=args.stage)
+        except TaskStopped as error:
+            stopped.append(str(error))
+            print(f"stopped: {error}", file=sys.stderr)
+            continue
         document["inputs_sha256"] = inputs
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(document, indent=2, sort_keys=True, default=rc.jsonable) + "\n", encoding="utf-8")
@@ -242,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{task}: {usable} usable checkpoints of {len(document['checkpoints'])}; later "
               + ("read" if document["later"]["read"] else f"refused ({document['later'].get('refused')})"))
     print(f"wrote {written} file(s) under {rc.LATER_JSON}")
-    return 0
+    return 1 if stopped else 0
 
 
 if __name__ == "__main__":

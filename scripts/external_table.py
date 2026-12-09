@@ -114,16 +114,23 @@ def check_registered_later(spec, external_root, families: dict, allow_ett2: bool
     """A40 R8: once families.json exists, refuse a task whose used rows intersect a registered later segment.
 
     The used rows come from R3's metadata function on the task's TaskSpec (make-task's code path), as defined under
-    Isolated; the external MANIFEST.json gives the Jena pair's per-file times. A task whose fields cannot be
-    derived is left to build_task, which refuses it for the same reason.
+    Isolated; the Jena pair's per-file times are the ones families.json recorded. A task that reads no file of a
+    registered later segment and no Jena-pair file cannot meet one and is not read. Otherwise the check fails
+    closed: a task whose fields cannot be derived is refused here (code verifier R-b).
     """
     from leaguetst.external import isolation
 
+    segments = isolation.later_segments(families)
+    later_files = {i["file"] for s in segments for i in s["later"]}
+    jena = any(s.get("jena_later_span") for s in segments) and any(isolation.jena_side(f) for f in spec.files)
+    if not (set(spec.files) & later_files) and not jena:
+        return
     try:
         fields = isolation.block_fields(spec, external_root, allow_ett2=allow_ett2)
-    except Exception:  # build_task raises the same refusal
-        return
-    hits = isolation.registered_later_hits(fields, families, isolation.read_manifest(external_root))
+        hits = isolation.registered_later_hits(fields, families)
+    except Exception as error:
+        raise ValueError(f"{spec.name}: the registered-later-segment check could not run ({type(error).__name__}: "
+                         f"{error}); refused (A40 R8 fails closed once results/rq3x/families.json exists)") from error
     if hits:
         raise ValueError(f"{spec.name}: its used rows intersect the registered later segment of "
                          f"{sorted({h['family_task'] for h in hits})} (results/rq3x/families.json; A40 R8)")
@@ -227,20 +234,28 @@ def plan(args: argparse.Namespace) -> int:
 def plan_rq3x(args: argparse.Namespace, split: dict, task_dirs: list, others: list[dict], tasks_root: Path) -> dict:
     """A40: an RQ3X_Y16, RQ3X_PT42 or RQ3X_S296 spec on family tasks (R5, R6, R7, R9)."""
     from leaguetst.external import rq3x_config as rc
-    from leaguetst.external.jobs import RQ3X_ITEMS, pilot_seconds, plan_rq3x_spec
+    from leaguetst.external.jobs import RQ3X_ITEMS, pilot_seconds, plan_rq3x_spec, rq3x_spec_names
     from leaguetst.utils import sha256_file
 
     if args.item not in RQ3X_ITEMS or RQ3X_ITEMS[args.item] != args.subset:
         raise SystemExit(f"RQ3X items and subsets go together: {RQ3X_ITEMS}")
+    folder = (ROOT / rc.SPECS).resolve()
+    out = Path(args.out).resolve()
+    if out.parent != folder:
+        raise SystemExit(f"an RQ3X spec is written only to {rc.SPECS}/ (code verifier F5), not {out.parent}")
+    # The cap and the one-spec-per-task rule read every spec in results/external/specs/, wherever --out points.
+    others = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("*.json"))]
     try:
         families = rc.load_families(ROOT)
     except (FileNotFoundError, ValueError) as error:
         raise SystemExit(f"{error}") from error
     decision = ""
     if args.item == "RQ3X_S296":
-        reason = rc.committed_text_problem(args.owner_decision or "", ROOT)
+        reason = rc.owner_decision_problem(args.owner_decision or "", ["RQ3X_S296", *(Path(d).name for d in task_dirs)],
+                                           ROOT)
         if reason:
-            raise SystemExit(f"RQ3X_S296 needs the owner's dated decision, quoted from committed docs/PLAN.md: {reason}")
+            raise SystemExit(f"RQ3X_S296 needs the owner's dated decision, one full line naming RQ3X_S296 and the task, "
+                             f"quoted from a dated '## Owner decision' block of committed docs/PLAN.md: {reason}")
         decision = args.owner_decision
     xt_covered = sorted({t for s in others if s.get("item") == "XT" and int(s.get("seed") or -1) == 2021
                          and s.get("subset") in ("s296", "s592", "all") for t in s.get("tasks", {})})
@@ -251,6 +266,9 @@ def plan_rq3x(args: argparse.Namespace, split: dict, task_dirs: list, others: li
                               xt_covered=xt_covered)
     except ValueError as error:
         raise SystemExit(f"refused: {error}") from error
+    names = rq3x_spec_names(spec)
+    if out.name not in names:
+        raise SystemExit(f"refused: {args.item} specs are named {sorted(names)} (A40, Scripts and outputs), not {out.name}")
     spec["families_sha256"] = sha256_file(ROOT / rc.FAMILIES)
     return spec
 

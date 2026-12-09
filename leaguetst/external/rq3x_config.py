@@ -78,17 +78,41 @@ def registration_problems(root: str | Path = REPO_ROOT) -> list[str]:
     return problems
 
 
-def committed_text_problem(text: str, root: str | Path = REPO_ROOT, path: Path = PLAN) -> str:
-    """'' when ``text`` (an owner's dated decision) appears verbatim in a committed, unchanged ``path``."""
+DECISION_HEADING = "## Owner decision"
+DATE = r"\b(20\d\d-\d\d-\d\d|\d{1,2} [A-Z][a-z]{2,8} 20\d\d)\b"
+MIN_DECISION_CHARS = 60
+
+
+def owner_decision_problem(text: str, required: list[str], root: str | Path = REPO_ROOT, path: Path = PLAN) -> str:
+    """'' when ``text`` is one full line of the committed, unchanged ``path`` (60 characters or more, a leading
+    "* " or "> " ignored) inside a block whose heading starts "## Owner decision" and carries a date, and the line
+    names every word in ``required``; otherwise the reason (code verifier F3)."""
     import re
 
     reason = git_problem(path, root)
     if reason:
         return reason
-    if not text or not re.search(r"\b(20\d\d-\d\d-\d\d|\d{1,2} [A-Z][a-z]{2,8} 20\d\d)\b", text):
-        return "an owner's decision must carry a date (YYYY-MM-DD or '8 Dec 2026')"
-    if text not in (Path(root) / path).read_text(encoding="utf-8"):
-        return f"the decision text is not in {path}"
+    quoted = (text or "").strip()
+    if len(quoted) < MIN_DECISION_CHARS:
+        return f"quote one full line ({MIN_DECISION_CHARS} characters or more) of an owner's decision, not {quoted!r}"
+    heading = ""
+    found = None
+    for line in (Path(root) / path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            heading = line
+        body = line.strip()
+        for marker in ("* ", "> "):
+            body = body[len(marker):] if body.startswith(marker) else body
+        if quoted in (line.strip(), body):
+            found = heading
+            break
+    if found is None:
+        return f"the quoted line is not a full line of {path}"
+    if not found.startswith(DECISION_HEADING) or not re.search(DATE, found):
+        return f"the quoted line is not under a dated '{DECISION_HEADING} ...' heading (it is under {found!r})"
+    absent = [word for word in required if word not in quoted]
+    if absent:
+        return f"the quoted decision line does not name {absent}"
     return ""
 
 
@@ -130,14 +154,15 @@ def stage_tasks(families: dict[str, Any], rq3x: dict[str, Any], stage: str) -> l
 def stage_gate(root: str | Path, stage: str, decision: str = "") -> str:
     """'' when a stage may be scored and analysed (A40, Order); otherwise why not.
 
-    Stage T: prereg/final_v2.json committed, or the owner's dated decision that it will not be committed first,
-    quoted verbatim from committed docs/PLAN.md. Stage H: results/rq3x/heldout_release.json committed.
+    Stage T: prereg/final_v2.json committed, or the owner's dated decision that it will not be committed first: one
+    full line naming final_v2, quoted from a dated "## Owner decision" block of committed docs/PLAN.md. Stage H:
+    results/rq3x/heldout_release.json committed.
     """
     root = Path(root)
     if stage == "train":
         if not git_problem(Path("prereg") / "final_v2.json", root):
             return ""
-        reason = committed_text_problem(decision, root) if decision else "no decision given"
+        reason = owner_decision_problem(decision, ["final_v2"], root) if decision else "no decision given"
         return "" if not reason else ("stage T waits for prereg/final_v2.json to be committed, or for the owner's dated "
                                       "decision that it will not be committed first (quoted from committed "
                                       f"docs/PLAN.md): {reason}")

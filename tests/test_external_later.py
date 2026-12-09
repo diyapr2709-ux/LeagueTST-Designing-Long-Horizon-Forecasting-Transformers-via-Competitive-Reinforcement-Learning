@@ -153,25 +153,56 @@ def test_forward_fill_across_a_block_start_reads_rows_before_the_offset(ext, tmp
 
 # ---------------------------------------------------------------------------------------- R3: the Jena time map
 
-def jena_manifest(files_b: dict[str, dict], first_a="2020-01-01 00:10:00", last_a="2021-01-01 00:00:00", rows_a=52696):
+def jena_manifest(first_a="2020-01-01 00:10:00", last_a="2021-01-01 00:00:00", rows_a=52696):
+    """The external MANIFEST.json's structure: the roof files carry sha256 and bytes only (code verifier, section 6)."""
     return {"datasets": [
         {"name": "Weather (Jena, 2020)", "folder": "raw/weather_jena", "frequency": "10min", "rows": rows_a,
          "first_timestamp_kept": first_a, "last_timestamp_kept": last_a, "files": {"weather.csv": {"sha256": "x"}}},
         {"name": "Jena roof", "folder": "raw/jena_roof_raw", "frequency": "10min", "rows": 999,
          "first_timestamp_kept": "2003-01-01 00:00:00", "last_timestamp_kept": "2025-12-31 23:50:00",
-         "files": files_b}]}
+         "files": {"mpi_roof_2021a.csv": {"sha256": "y", "bytes": 1}, "mpi_roof_2021b.csv": {"sha256": "z", "bytes": 1}}}]}
+
+
+ROOF = {"mpi_roof_2021a.csv": {"first": "2021-01-02 00:00:00", "last": "2021-01-11 23:50:00", "rows": 1440},
+        "mpi_roof_2021b.csv": {"first": "2021-07-01 00:00:00", "last": "2021-12-31 23:50:00", "rows": 100}}
+
+
+def inspection_log(root: Path, per_file: dict) -> tuple[dict, Path]:
+    """A synthetic logs/jena_roof_raw.inspect.json with the real log's structure, and its pin."""
+    log = {"n_files": len(per_file), "rows_total": sum(v["rows"] for v in per_file.values()), "first": "x", "last": "y",
+           "header_variants": [], "step_seconds_top": [], "n_gaps_gt_10min": 3, "duplicate_timestamps": 1,
+           "backward_steps": 0, "missing_-9999_by_col": {}, "per_file": per_file}
+    path = root / "logs" / "jena_roof_raw.inspect.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(log))
+    pin = {**rc.load_rq3x()["isolation"]["jena_roof_raw_times"], "sha256": fx.sha256_file(path)}
+    return pin, path
+
+
+def test_the_registration_pins_the_inspection_log():
+    pin = rc.load_rq3x()["isolation"]["jena_roof_raw_times"]
+    assert pin["path"] == "logs/jena_roof_raw.inspect.json" and pin["section"] == "per_file"
+    assert pin["sha256"] == "c4cad1b9ea148e093d989d6b80abd06fca577bd605eb805a855ea11b6e1b1a12"
+    assert pin["fields"] == ["first", "last", "rows"] and pin["timestamp_format"] == iso.TIME_FORMAT
+
+
+def test_the_pinned_log_loader_reads_per_file_only_at_the_pinned_digest(tmp_path):
+    pin, path = inspection_log(tmp_path, ROOF)
+    roof, digest = iso.load_roof_times(tmp_path, pin)
+    assert roof == ROOF and digest == pin["sha256"]
+    with pytest.raises(iso.MissingTimestamps, match="not the pinned"):
+        iso.load_roof_times(tmp_path, {**pin, "sha256": "0" * 64})
+    with pytest.raises(iso.MissingTimestamps, match="missing"):
+        iso.load_roof_times(tmp_path / "nowhere", pin)
 
 
 def test_jena_row_to_time_mapping_whole_file_fallback_and_widening():
-    m = jena_manifest({"mpi_roof_2021a.csv": {"sha256": "y", "first_timestamp": "2021-01-02 00:00:00",
-                                               "last_timestamp": "2021-01-11 23:50:00", "rows": 1440},
-                       "mpi_roof_2021b.csv": {"sha256": "z", "first_timestamp": "2021-07-01 00:00:00",
-                                               "last_timestamp": "2021-12-31 23:50:00", "rows": 100}})
+    m = jena_manifest()
     a = iso.file_times(m, "raw/weather_jena/weather.csv")
-    assert a["source"] == "dataset entry (one file)" and not a["whole_file"]
-    b = iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv")
-    assert b["source"] == "file entry" and b["expected_rows"] == 1440 and not b["whole_file"]
-    whole = iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021b.csv")
+    assert a["source"] == "MANIFEST entry (one file)" and not a["whole_file"]
+    b = iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv", ROOF, "c4cad1b9ea14" + "0" * 52)
+    assert b["source"] == "inspection log c4cad1b9ea14" and b["expected_rows"] == 1440 and not b["whole_file"]
+    whole = iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021b.csv", ROOF)
     assert whole["whole_file"]  # 100 rows against about 26,500 expected: off by more than 144
     start, end = iso.interval_span(b, 6, 12)
     assert start == datetime(2021, 1, 2, 1, 0) and end == datetime(2021, 1, 2, 1, 50)
@@ -189,22 +220,40 @@ def test_jena_row_to_time_mapping_whole_file_fallback_and_widening():
     assert not iso.jena_hits(later, used_early, times)
 
 
-def test_jena_isolation_refuses_without_per_file_timestamps():
-    m = jena_manifest({"mpi_roof_2021a.csv": {"sha256": "y"}, "mpi_roof_2021b.csv": {"sha256": "z"}})
+def test_jena_times_refuse_a_missing_name_field_or_format():
+    m = jena_manifest()
+    with pytest.raises(iso.MissingTimestamps, match="per_file"):
+        iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv", {})  # no log, or no entry for the name
     with pytest.raises(iso.MissingTimestamps):
-        iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv")
-    with pytest.raises(iso.MissingTimestamps):
-        iso.jena_times(m, ["raw/weather_jena/weather.csv", "raw/jena_roof_raw/mpi_roof_2021a.csv"])
+        iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv", {"mpi_roof_2021a.csv": {"first": "2021-01-02 00:00:00",
+                                                                                         "last": "2021-01-11 23:50:00"}})
+    with pytest.raises(iso.MissingTimestamps, match="is not"):
+        iso.file_times(m, "raw/jena_roof_raw/mpi_roof_2021a.csv",
+                       {"mpi_roof_2021a.csv": {"first": "02.01.2021 00:00:00", "last": "2021-01-11 23:50:00", "rows": 9}})
+    two = jena_manifest()
+    two["datasets"][0]["files"]["other.csv"] = {"sha256": "q"}
+    with pytest.raises(iso.MissingTimestamps, match="one-file"):
+        iso.file_times(two, "raw/weather_jena/weather.csv")  # the dataset fields describe one file only
+
+
+def test_row_counts_beyond_144_stop_and_smaller_ones_are_printed():
+    times = iso.jena_times(jena_manifest(), ["raw/weather_jena/weather.csv", "raw/jena_roof_raw/mpi_roof_2021a.csv"],
+                           ROOF, "s" * 64)
+    stops, notes = iso.row_count_problems(times, {"raw/weather_jena/weather.csv": 52696 + 10,
+                                                  "raw/jena_roof_raw/mpi_roof_2021a.csv": 1440})
+    assert stops == [] and len(notes) == 1 and times["raw/weather_jena/weather.csv"]["reader_rows"] == 52706
+    stops, _ = iso.row_count_problems(times, {"raw/weather_jena/weather.csv": 52696,
+                                              "raw/jena_roof_raw/mpi_roof_2021a.csv": 1440 + 145})
+    assert len(stops) == 1 and "mpi_roof_2021a.csv" in stops[0]
 
 
 def test_isolation_uses_the_jena_pair_across_files():
-    m = jena_manifest({"mpi_roof_2021a.csv": {"sha256": "y", "first_timestamp": "2021-01-02 00:00:00",
-                                               "last_timestamp": "2021-01-11 23:50:00", "rows": 1440}})
+    m = jena_manifest()
     roof = fields(task="roof", files=("raw/jena_roof_raw/mpi_roof_2021a.csv",), rows_per_file=(1440,), rows=1440,
                   train_end=800, val_end=1000)
     weather = fields(task="weather", files=("raw/weather_jena/weather.csv",), rows_per_file=(52696,), rows=52696,
                      train_end=30000, val_end=40000)
-    times = iso.jena_times(m, iso.jena_files([roof, weather]))
+    times = iso.jena_times(m, iso.jena_files([roof, weather]), ROOF)
     assert iso.isolation("roof", {"roof": roof, "weather": weather}, times)["isolated"]  # 2020-10 vs 2021-01-09
     late = fields(task="weather", files=("raw/weather_jena/weather.csv",), rows_per_file=(52696,), rows=52696,
                   train_end=30000, val_end=52696)  # used to 2021-01-01
@@ -215,20 +264,63 @@ def test_isolation_uses_the_jena_pair_across_files():
     assert not iso.isolation("roof", {"roof": early_roof, "weather": late}, times)["isolated"]
 
 
+def test_only_tasks_that_can_share_rows_with_a_candidate_are_read():
+    files = {"cand": ("raw/a/x.csv",), "sibling": ("raw/a/x.csv",), "etth2_long_ablation": ("raw/ETTh2/e.csv",),
+             "roof": ("raw/jena_roof_raw/r.csv",), "lone": ("raw/b/y.csv",)}
+    candidates = {"cand"}
+    assert [t for t in files if iso.needs_fields(t, files, candidates)] == ["cand", "sibling", "roof"]
+
+
 # --------------------------------------------------------------------------- R8: make-task refuses a later overlap
 
-def families_with_later(task: str, file: str, start: int, end: int, jena_span=None) -> dict:
+def families_with_later(task: str, file: str, start: int, end: int, jena_span=None, jena_times=None) -> dict:
     return {"groups": {"g": {"task": task, "later_segment": {"source_rows": [{"file": file, "start": start, "end": end}],
-                                                             "jena_span": jena_span}}}}
+                                                             "jena_span": jena_span}}},
+            "jena_times": jena_times or {}}
 
 
 def test_registered_later_hits_and_the_refused_family_is_not_listed():
     f = fields(task="new", offset=0, rows=5000, val_end=4000)
-    assert iso.registered_later_hits(f, families_with_later("x", "raw/x/a.csv", 3990, 4100), None)
-    assert not iso.registered_later_hits(f, families_with_later("x", "raw/x/a.csv", 4000, 4100), None)
+    assert iso.registered_later_hits(f, families_with_later("x", "raw/x/a.csv", 3990, 4100))
+    assert not iso.registered_later_hits(f, families_with_later("x", "raw/x/a.csv", 4000, 4100))
     refused = families_with_later("x", "raw/x/a.csv", 3990, 4100)
     refused["groups"]["g"]["later_refused"] = "not isolated"
-    assert not iso.registered_later_hits(f, refused, None)
+    assert not iso.registered_later_hits(f, refused)
+
+
+def test_make_task_jena_check_reads_the_times_families_json_recorded():
+    times = iso.jena_times(jena_manifest(), ["raw/weather_jena/weather.csv", "raw/jena_roof_raw/mpi_roof_2021a.csv"],
+                           ROOF, "s" * 64)
+    roof = fields(task="roof", files=("raw/jena_roof_raw/mpi_roof_2021a.csv",), rows_per_file=(1440,), rows=1440,
+                  train_end=800, val_end=1000)
+    span = iso.later_spans(roof, times)
+    later = iso.source_intervals(roof, "later")[0]
+    families = families_with_later("roof", later["file"], later["start"], later["end"], span, times)
+    weather_late = fields(task="w", files=("raw/weather_jena/weather.csv",), rows_per_file=(52696,), rows=52696,
+                          train_end=30000, val_end=52696)
+    assert not iso.registered_later_hits(weather_late, families)  # ends 2021-01-01, later starts 2021-01-08 22:40
+    longer = fields(task="w", files=("raw/weather_jena/weather.csv",), rows_per_file=(60000,), rows=60000,
+                    train_end=30000, val_end=60000)
+    assert iso.registered_later_hits(longer, families)[0]["jena_time_spans"]
+    unrecorded = families_with_later("roof", later["file"], later["start"], later["end"], span,
+                                     {"raw/jena_roof_raw/mpi_roof_2021a.csv": times["raw/jena_roof_raw/mpi_roof_2021a.csv"]})
+    with pytest.raises(iso.MissingTimestamps, match="records no times"):
+        iso.registered_later_hits(weather_late, unrecorded)
+
+
+def test_make_task_check_fails_closed_and_never_reads_a_task_that_cannot_meet_a_segment(monkeypatch):
+    import external_table
+
+    families = families_with_later("x", "raw/x/a.csv", 10, 20)
+    calls = []
+    monkeypatch.setattr(iso, "block_fields", lambda *a, **k: calls.append(a) or (_ for _ in ()).throw(OSError("gone")))
+    ablation = TaskSpec(name="etth2_long_ablation", file="raw/ETTh2/e.csv", shape="long", channel_seed=0, block_seed=0,
+                        ablation_only=True)
+    external_table.check_registered_later(ablation, "/nowhere", families, False)
+    assert calls == []  # reads no file of a registered later segment: not read at all
+    sharing = TaskSpec(name="s", file="raw/x/a.csv", shape="long", channel_seed=0, block_seed=0)
+    with pytest.raises(ValueError, match="fails closed"):
+        external_table.check_registered_later(sharing, "/nowhere", families, False)
 
 
 def test_make_task_refuses_a_task_whose_used_rows_intersect_a_registered_later_segment(ext, tmp_path, reference_dir):
@@ -553,8 +645,15 @@ def test_plan_pt42_packs_one_shard_of_20_runs_per_task_with_the_100_epoch_recipe
     assert spec["estimate"]["worst_case_su"] == round(jobs.booking([seconds])["worst_case_su"], 2)
     with pytest.raises(ValueError, match="seeds"):
         jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=[2031])
+    with pytest.raises(ValueError, match="exactly the registered seeds"):
+        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=range(2021, 2030))
     with pytest.raises(ValueError, match="MIG"):
-        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=[2021], gpu="a100")
+        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=range(2021, 2031),
+                            gpu="a100")
+    with pytest.raises(ValueError, match="already in another RQ3X_PT42 spec"):
+        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=range(2021, 2031),
+                            existing=[spec])
+    assert jobs.rq3x_spec_names(spec) == {"RQ3X_PT42_short.json"}
 
 
 def test_plan_refuses_a_task_that_is_not_a_family_task(plan_world):
@@ -562,7 +661,7 @@ def test_plan_refuses_a_task_that_is_not_a_family_task(plan_world):
     for group in families["groups"].values():
         group["task"] = None
     with pytest.raises(ValueError, match="not a family task"):
-        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, plan_world.w["split"], families, seeds=[2021])
+        jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, plan_world.w["split"], families, seeds=range(2021, 2031))
 
 
 def test_plan_y16_takes_exactly_the_32_yardstick_ids_at_a_yardstick_seed(plan_world):
@@ -590,6 +689,45 @@ def test_rq3x_cap_counts_every_capped_spec_and_one_relaunch():
     assert jobs.booking([7661.0])["worst_case_su"] == 24.5  # A40's planning arithmetic: 3.5 h booked per long family
 
 
+def test_booking_is_array_size_times_the_largest_shard_limit_as_zrun_books():
+    """Short tasks of different training windows give shards of different lengths; zrun books one --time for all."""
+    short_small, short_large = 0.38 * 300 / 549 * 2000, 0.38 * 2000 / 549 * 2000
+    out = jobs.booking([short_small, short_large])
+    alone = jobs.booking([short_large])
+    assert out["largest_shard_su"] == alone["largest_shard_su"] == alone["worst_case_su"]
+    assert out["worst_case_su"] == 2 * alone["worst_case_su"] and out["suggested_time"] == alone["suggested_time"]
+    assert out["worst_case_su"] > jobs.booking([short_small])["worst_case_su"] + alone["worst_case_su"] - 1e-9
+
+
+def test_rq3x_specs_go_only_to_the_specs_folder_under_registered_names(tmp_path):
+    import external_table
+
+    args = SimpleNamespace(item="RQ3X_PT42", subset="pt42", out=str(tmp_path / "RQ3X_PT42_long.json"))
+    with pytest.raises(SystemExit, match="only to results/external/specs"):
+        external_table.plan_rq3x(args, {}, [], [], tmp_path)
+    y16 = {"item": "RQ3X_Y16", "shape": "long", "seed": 2022, "tasks": {"a": {}, "b": {}}}
+    assert jobs.rq3x_spec_names(y16) == {"RQ3X_Y16_s2022.json", "RQ3X_Y16_s2022_long.json"}
+    s296 = {"item": "RQ3X_S296", "shape": "long", "seed": 2021, "tasks": {"pems03_long": {}}}
+    assert jobs.rq3x_spec_names(s296) == {"RQ3X_S296_s2021.json", "RQ3X_S296_s2021_pems03_long.json"}
+
+
+def test_owner_decisions_need_a_full_quoted_line_of_a_dated_owner_decision_block(tmp_path):
+    root = fx.scratch_repo(tmp_path, fx.registration())
+    assert rc.owner_decision_problem(fx.DECISION_T, ["final_v2"], root) == ""
+    assert rc.owner_decision_problem("* " + fx.DECISION_T, ["final_v2"], root) == ""
+    assert "60 characters" in rc.owner_decision_problem("8 Dec 2026", ["final_v2"], root)  # a bare date
+    a40_line = 'Owner, 2026-12-09: "Stage T may run before prereg/final_v2.json is committed, says this amendment line."'
+    assert "Owner decision" in rc.owner_decision_problem(a40_line, ["final_v2"], root)  # under the A40 heading
+    assert "not a full line" in rc.owner_decision_problem(fx.DECISION_T[:-10], ["final_v2"], root)
+    assert "does not name" in rc.owner_decision_problem(fx.DECISION_T, ["RQ3X_S296"], root)
+    s296 = ("RQ3X_S296 may run for the family task fam_a_short at seed 2021, outside the 500 SU cap, as the owner "
+            "decided today.")
+    assert rc.owner_decision_problem(s296, ["RQ3X_S296", "fam_a_short"], root) == ""
+    assert "does not name" in rc.owner_decision_problem(s296, ["RQ3X_S296", "pems03_long"], root)
+    assert rc.stage_gate(root, "train", "8 Dec 2026")  # refused
+    assert rc.stage_gate(root, "train", fx.DECISION_T) == ""
+
+
 def test_plan_s296_needs_the_owner_decision_and_an_uncovered_task(plan_world):
     w = plan_world.w
     with pytest.raises(ValueError, match="owner"):
@@ -605,9 +743,10 @@ def test_plan_s296_needs_the_owner_decision_and_an_uncovered_task(plan_world):
 
 def test_shard_job_pt42_refuses_other_configs_recipes_and_devices(plan_world, monkeypatch):
     w = plan_world.w
-    spec = jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=[2021, 2022])
+    spec = jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=range(2021, 2031))
     job, entries = jobs.shard_job(spec, 0, w["tasks_root"], w["split"], "mig-1g.5gb")
-    assert sorted(job["runs"]) == sorted([[k, s] for k in jobs.pt42_configs("short") for s in (2021, 2022)])
+    assert sorted(job["runs"]) == sorted([[k, s] for k in jobs.pt42_configs("short") for s in range(2021, 2031)])
+    assert len(job["runs"]) == 20
     assert dict(entries) == jobs.pt42_configs("short")
     with pytest.raises(ValueError, match="runs on mig"):
         jobs.shard_job(spec, 0, w["tasks_root"], w["split"], "a100")
@@ -630,7 +769,7 @@ def test_run_trains_each_pt42_seed_into_its_own_folder(plan_world, monkeypatch, 
     from leaguetst.external import table
 
     w = plan_world.w
-    spec = jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=[2021, 2023])
+    spec = jobs.plan_rq3x_spec("RQ3X_PT42", plan_world.dirs, w["split"], plan_world.families, seeds=range(2021, 2031))
     spec_path = tmp_path / "pt42.json"
     spec_path.write_text(json.dumps(spec))
     calls = []
@@ -642,8 +781,7 @@ def test_run_trains_each_pt42_seed_into_its_own_folder(plan_world, monkeypatch, 
                            runs_root=str(tmp_path / "runs"))
     assert external_table.run(args) == 0
     task = w["train_task"]
-    assert calls == [(2021, ["patchtst42_short_in0", "patchtst42_short_in1"], f"{task}_T24_s2021"),
-                     (2023, ["patchtst42_short_in0", "patchtst42_short_in1"], f"{task}_T24_s2023")]
+    assert calls == [(s, ["patchtst42_short_in0", "patchtst42_short_in1"], f"{task}_T24_s{s}") for s in range(2021, 2031)]
 
 
 def test_later_scoring_runs_on_the_mac_only(monkeypatch):

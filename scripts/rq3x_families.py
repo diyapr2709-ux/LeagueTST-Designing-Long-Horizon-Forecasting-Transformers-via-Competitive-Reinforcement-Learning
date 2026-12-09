@@ -5,14 +5,19 @@ The rule (A40, Families, with the critic's E1 and E2):
 1. Refuse unless configs/rq3x.json and configs/external_tasks.json are committed and unchanged at HEAD, the
    worktree is clean under leaguetst/ and scripts/, the split digest equals configs/rq3x.json's split.sha256,
    and results/rq3x/families.json does not exist yet.
-2. For every task of the tasks section (any side; ablation and excluded tasks included), R3's metadata function
-   (leaguetst.external.isolation.block_fields, make-task's code path) gives the block fields; nothing else of a
-   task is read (no task folder, no train_stats, missing or content_check). A task whose fields cannot be derived
-   stops the script: isolation needs every task's used rows.
+2. For every task of the tasks section (any side; ablation and excluded tasks included) that can share a source
+   row with a candidate (a candidate itself, a task reading a file a candidate reads, or a task holding a Jena-pair
+   file), R3's metadata function (leaguetst.external.isolation.block_fields, make-task's code path) gives the block
+   fields; nothing else of a task is read (no task folder, no train_stats, missing or content_check). Every other
+   task shares no source row with any candidate by its file list alone and is not read: the ETTh2 and ETTm2
+   ablation tasks are never read and no block field of theirs is written (code verifier F2). A task whose fields are
+   needed but cannot be derived stops the script.
 3. Rows map to source-row coordinates per file as E2 states (isolation.source_intervals).
-4. For the Jena pair, the external MANIFEST.json's per-file first and last timestamps and row counts map rows to
-   times (10 minutes a row; the whole file when the count is off by more than 144 rows); spans are widened by a day.
-   A Jena-pair file without those fields stops the script.
+4. For the Jena pair (the note on A40 of 8 Dec 2026): a raw/jena_roof_raw file's first and last timestamps and row
+   count come from per_file of logs/jena_roof_raw.inspect.json, read only at the SHA-256 configs/rq3x.json pins;
+   weather.csv's from its one-file MANIFEST entry. Rows map to times (10 minutes a row; the whole file when the count
+   is off by more than 144 rows); spans are widened by a day. A missing name or field, another digest, or a file
+   whose recorded row count differs from the reader's by more than 144 rows stops the script.
 5. A candidate is isolated when no other task's used rows share a source row with its later rows.
 6. Per group, classes (isolated, long), (isolated, short), (not isolated, long), (not isolated, short); one fresh
    numpy.random.default_rng(20261208) per group; for each non-empty class in that order one call permutation(m) over
@@ -156,16 +161,26 @@ def preconditions(root: Path, rq3x: dict[str, Any], config: dict[str, Any], out:
     return problems
 
 
-def derive_all(config: dict[str, Any], external_root: Path, root: Path) -> tuple[dict[str, iso.BlockFields], list[str]]:
-    """Rule item 2: block fields of every task of the tasks section; problems for any task that cannot be derived."""
-    fields, problems = {}, []
+def derive_all(config: dict[str, Any], external_root: Path, root: Path
+               ) -> tuple[dict[str, iso.BlockFields], dict[str, Any], list[str]]:
+    """Rule item 2: block fields of every task that can share a source row with a candidate; the others by file list.
+
+    Never with the ETTh2/ETTm2 ablation flag: a needed ablation-only task is refused by the guard and stops the script.
+    """
+    files = {t["name"]: TaskSpec.from_dict(t).files for t in config["tasks"]}
+    candidates = {t for tasks in config["split"]["groups"].values() for t in tasks}
+    fields, skipped, problems = {}, {}, []
     for entry in config["tasks"]:
         spec = TaskSpec.from_dict(entry)
+        if not iso.needs_fields(spec.name, files, candidates):
+            skipped[spec.name] = {"files": list(spec.files), "reason": "reads no file a candidate reads and no Jena-pair "
+                                  "file: shares no source row with any candidate; not read"}
+            continue
         try:
-            fields[spec.name] = iso.block_fields(spec, external_root, allow_ett2=spec.ablation_only, repo_root=root)
-        except Exception as error:  # the isolation of every candidate needs every task's used rows
+            fields[spec.name] = iso.block_fields(spec, external_root, repo_root=root)
+        except Exception as error:  # the isolation of a candidate needs this task's used rows
             problems.append(f"{spec.name}: block fields not derived ({type(error).__name__})")
-    return fields, problems
+    return fields, skipped, problems
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -192,13 +207,21 @@ def main(argv: list[str] | None = None) -> int:
     if stamp.endswith("-dirty"):
         print("refused, nothing written: the worktree is not clean", file=sys.stderr)
         return 1
-    fields, problems = derive_all(config, external_root, root)
+    fields, skipped, problems = derive_all(config, external_root, root)
     manifest = iso.read_manifest(external_root)
+    pin = rq3x["isolation"]["jena_roof_raw_times"]
+    times: dict[str, Any] = {}
+    roof_sha = ""
+    jena = iso.jena_files(fields.values())
     try:
-        times = iso.jena_times(manifest, iso.jena_files(fields.values()))
+        roof, roof_sha = iso.load_roof_times(external_root, pin) if any(iso.jena_side(f) == "b" for f in jena) else ({}, "")
+        times = iso.jena_times(manifest, jena, roof, roof_sha)
+        stops, notes = iso.row_count_problems(times, iso.reader_rows(fields.values()))
+        problems += stops
+        for note in notes:
+            print(f"row count (within 144 rows, no effect): {note}")
     except iso.MissingTimestamps as error:
         problems.append(str(error))
-        times = {}
     if problems:
         print("refused, nothing written: " + "; ".join(problems), file=sys.stderr)
         return 1
@@ -212,6 +235,8 @@ def main(argv: list[str] | None = None) -> int:
     inputs = {str(rc.CONFIG): sha256_file(root / rc.CONFIG), str(rc.TASKS_CONFIG): sha256_file(root / rc.TASKS_CONFIG),
               "external MANIFEST.json": sha256_file(external_root / "MANIFEST.json"),
               "data/trainval/MANIFEST.json": sha256_file(trainval / "MANIFEST.json")}
+    if roof_sha:
+        inputs[pin["path"]] = roof_sha
     families = {
         "kind": "leaguetst_rq3x_families", "registration": rc.REGISTRATION, "git_hash": stamp,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -220,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
                  "tie_break": rq3x["family_rule"]["tie_break"], "build_check": rq3x["family_rule"]["build_check"],
                  "isolation": rq3x["isolation"]},
         "jena_times": times, "tasks": {name: f.to_dict() for name, f in sorted(fields.items())},
+        "tasks_not_read": skipped,
         "never_used": rq3x.get("never_used"), "inputs_sha256": inputs, **result,
     }
     out.parent.mkdir(parents=True, exist_ok=True)

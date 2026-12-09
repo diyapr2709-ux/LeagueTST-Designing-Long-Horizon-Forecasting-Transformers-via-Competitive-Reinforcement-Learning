@@ -324,15 +324,21 @@ def pt42_later(doc: dict[str, Any], input_len: int, horizon: int, stats: dict[st
     out = {"pairs": len(seeds), "validation_cpu": val, "later": later,
            "agreement": val["sign"] != 0 and val["sign"] == later["sign"], "halves": {}}
     counts = doc["later"].get("half_windows", {})
+    ranges = doc["later"].get("halves", {})
     for half in ("later_1", "later_2"):
         if counts.get(half, 0) < min_half:
             out["halves"][half] = {"refused": f"{counts.get(half, 0)} windows, fewer than {min_half}"}
             continue
-        diffs = [on[s][f"{half}_mse"] - off[s][f"{half}_mse"] for s in seeds]
-        mean_off = float(np.mean([off[s][f"{half}_mse"] for s in seeds]))
-        out["halves"][half] = {"windows": counts[half], "d": float(np.mean(diffs)),
-                               "r": float(np.mean(diffs)) / mean_off if mean_off else float("nan"),
-                               "sign": sign_of(float(np.mean(diffs)))}
+        first, last = ranges[half]
+        index = np.arange(first, last + 1)
+        if len(index) != counts[half]:
+            raise InputDigestError(f"{half}: the scorer's window range and count disagree; nothing written")
+        part = contrast({s: on[s][f"{half}_mse"] for s in seeds}, {s: off[s][f"{half}_mse"] for s in seeds},
+                        {s: later_pw_on[s][index] for s in seeds}, {s: later_pw_off[s][index] for s in seeds},
+                        input_len, horizon, stats)
+        part["agreement"] = val["sign"] != 0 and val["sign"] == part["sign"]
+        part["descriptive"] = True
+        out["halves"][half] = part
     return out
 
 
@@ -377,6 +383,34 @@ def later_item(doc: dict[str, Any] | None, twin_ok: bool, rq3x: dict[str, Any], 
     return out
 
 
+SCORER_KEYS = ("item", "checkpoint_sha256", "best_val_mse")
+
+
+def check_scorer_doc(doc: dict[str, Any], checkpoints: list[dict[str, Any]], specs: dict[str, dict[str, Any]],
+                     task: str) -> None:
+    """Refusals, item 5 (code verifier F8): the scorer's rows and spec digests must be the current ones."""
+    recorded = {k[len("specs/"):]: v for k, v in doc.get("inputs_sha256", {}).items() if k.startswith("specs/")}
+    current = {name: s["_sha256"] for name, s in specs.items()}
+    pinning = {name for name, s in specs.items() if task in s.get("tasks", {})}
+    changed = sorted(n for n, digest in recorded.items() if current.get(n) != digest)
+    unseen = sorted(pinning - set(recorded))
+    if changed or unseen:
+        raise InputDigestError(f"{task}: specs changed since scoring ({changed}) or are new ({unseen}); nothing written")
+    now = {(c["kind"], c["config_id"], int(c["seed"])): c for c in checkpoints}
+    then = {(c["kind"], c["config_id"], int(c["seed"])): c for c in doc["checkpoints"]}
+    if set(now) != set(then):
+        raise InputDigestError(f"{task}: the scorer's checkpoints are not the current ones; nothing written")
+    for key, c in now.items():
+        old = then[key]
+        if bool(old.get("usable")) != bool(c["usable"]):
+            raise InputDigestError(f"{task} {key}: usable now {c['usable']}, at scoring {old.get('usable')}; nothing written")
+        if c["usable"]:
+            row = c["row"]
+            if old.get("item") != c["item"] or old.get("checkpoint_sha256") != row["checkpoint_sha256"] or \
+                    old.get("best_val_mse") != float(row["best_val_mse"]):
+                raise InputDigestError(f"{task} {key}: the scorer's record differs from the current one; nothing written")
+
+
 def family(group: str, entry: dict[str, Any], *, rq3x: dict[str, Any], records: rr.Records,
            specs: dict[str, dict[str, Any]], tasks_root: Path, later_doc: dict[str, Any] | None,
            root: Path) -> dict[str, Any]:
@@ -392,6 +426,9 @@ def family(group: str, entry: dict[str, Any], *, rq3x: dict[str, Any], records: 
     spec_task = next(s["tasks"][task] for s in spec_list if task in s.get("tasks", {}))
     input_len, horizon = int(spec_task["input_len"]), int(spec_task["horizon"])
     checkpoints, notes = rr.family_checkpoints(records, task, spec_task, manifest_sha256, rq3x, root)
+    if later_doc is None:
+        raise InputDigestError(f"{task}: no scorer output (results/rq3x/later/{task}.json); nothing written")
+    check_scorer_doc(later_doc, checkpoints, specs, task)
     refusals: list[str] = []
     out: dict[str, Any] = {"group": group, "task": task, "role": entry["role"], "side": entry["side"],
                            "shape": spec_task["shape"], "input_len": input_len, "horizon": horizon,
@@ -457,6 +494,11 @@ def family(group: str, entry: dict[str, Any], *, rq3x: dict[str, Any], records: 
 
     # 4. Later segment.
     out["later"] = later_item(later_doc, twin_ok, rq3x, input_len, horizon)
+    lpt = out["later"].get("pt42", {}) if "refused" not in out["later"] else {}
+    if "validation_cpu" in lpt and "sign" in out["pt42"]:
+        # Code verifier, ruling 3: item 1's record sign beside item 4's CPU sign, flagged when they differ.
+        lpt["validation_record_sign"] = out["pt42"]["sign"]
+        lpt["record_and_cpu_signs_differ"] = out["pt42"]["sign"] != lpt["validation_cpu"]["sign"]
     if "refused" in out["later"]:
         refusals.append(out["later"]["refused"])
     elif "refused" in out["later"].get("pt42", {}):
@@ -548,6 +590,8 @@ def main(argv: list[str] | None = None) -> int:
     git_hash = checked_git_hash(root, ("leaguetst", "scripts"))
     if git_hash.endswith("-dirty"):
         problems.append("the worktree is not clean")
+    if not (root / rc.EXTERNAL_LEDGER).is_file():
+        problems.append(f"{rc.EXTERNAL_LEDGER} is missing")
     if problems:
         print("refused, nothing written: " + "; ".join(problems), file=sys.stderr)
         return 1
@@ -564,6 +608,10 @@ def main(argv: list[str] | None = None) -> int:
     inputs = {"families.json": families_sha, str(rc.EXTERNAL_LEDGER): sha256_file(root / rc.EXTERNAL_LEDGER),
               **{f"specs/{k}": v["_sha256"] for k, v in specs.items()}}
     per_family: dict[str, dict[str, Any]] = {}
+    absent = [t for _, t, _ in rc.stage_tasks(families, rq3x, args.stage) if not (root / rc.LATER_JSON / f"{t}.json").exists()]
+    if absent:
+        print(f"refused, nothing written: no scorer output for {absent} (scripts/rq3x_later.py first)", file=sys.stderr)
+        return 1
     refused_families = {g: e["family_refused"] for g, e in families["groups"].items()
                         if e.get("family_refused") and rc.side_of_group(rq3x, g) == ("train" if args.stage == "train" else "heldout")}
     for group, task, entry in rc.stage_tasks(families, rq3x, args.stage):

@@ -495,13 +495,14 @@ def pilot_seconds(timing_paths: Iterable[str | Path], tasks_root: str | Path) ->
 
 
 def booking(shard_seconds: list[float], gpu: str = "mig") -> dict[str, Any]:
-    """jobs.py's rule per shard: 1.5 x (planned seconds + start-up), rounded up to a quarter hour, at the GPU's rate."""
-    limits = [time_limit(TIME_MARGIN * (s + EST_TASK_START_SECONDS)) for s in shard_seconds]
-    hours = [int(t[:2]) + int(t[3:5]) / 60 for t in limits]
-    su = [round(h * GPU_SU_PER_HOUR[gpu], 2) for h in hours]
-    largest = max(range(len(su)), key=lambda i: su[i])
-    return {"shard_su": su, "worst_case_su": round(sum(su), 2), "largest_shard_su": su[largest],
-            "suggested_time": limits[largest], "shard_seconds": [round(s, 1) for s in shard_seconds]}
+    """The booking as zrun makes it: one --time for every array task, the largest shard's limit (1.5 x (planned
+    seconds + start-up), rounded up to a quarter hour), so worst case = array size x that limit x the GPU's rate."""
+    limit = time_limit(TIME_MARGIN * (max(shard_seconds) + EST_TASK_START_SECONDS))
+    hours = int(limit[:2]) + int(limit[3:5]) / 60
+    per_task = round(hours * GPU_SU_PER_HOUR[gpu], 2)
+    return {"worst_case_su": round(len(shard_seconds) * per_task, 2), "largest_shard_su": per_task,
+            "suggested_time": limit, "shard_seconds": [round(s, 1) for s in shard_seconds],
+            "rule": "array size x the largest shard's time limit x the GPU's SU per hour (zrun books one --time)"}
 
 
 def rq3x_cap(new: dict[str, Any], existing: Iterable[dict[str, Any]], cap: float) -> dict[str, Any]:
@@ -552,11 +553,12 @@ def plan_rq3x_spec(
     if (families.get("split") or {}).get("sha256") != registration["split"]["sha256"]:
         raise ValueError("families.json pins another split")
     family_tasks = {g["task"]: name for name, g in (families.get("groups") or {}).items() if g.get("task")}
+    existing = list(existing)
     if subset == "pt42":
         seeds = sorted(int(s) for s in seeds)
-        allowed = [int(s) for s in registration["runs"]["pt42"]["seeds"]]
-        if not seeds or len(set(seeds)) != len(seeds) or not set(seeds) <= set(allowed):
-            raise ValueError(f"PatchTST/42 seeds must be distinct and among {allowed}")
+        allowed = sorted(int(s) for s in registration["runs"]["pt42"]["seeds"])
+        if seeds != allowed:
+            raise ValueError(f"a PatchTST/42 spec runs exactly the registered seeds {allowed} (20 runs per shard)")
     elif subset == "y16":
         if seed not in [int(s) for s in registration["runs"]["yardstick"]["seeds"]]:
             raise ValueError(f"the yardstick runs at seeds {registration['runs']['yardstick']['seeds']}, not {seed}")
@@ -579,6 +581,10 @@ def plan_rq3x_spec(
             raise ValueError(f"task {name} is not a family task in families.json")
         if subset == "s296" and name in set(xt_covered):
             raise ValueError(f"XT covers {name} at seed 2021; RQ3X_S296 is only for a family task XT does not cover")
+        held = [s for s in existing if s.get("item") == item and name in s.get("tasks", {})
+                and (subset == "pt42" or int(s.get("seed") or -1) == int(seed))]
+        if held:
+            raise ValueError(f"task {name} is already in another {item} spec" + ("" if subset == "pt42" else f" at seed {seed}"))
         manifest = check_task(task_dir)
         if manifest["task"] != name or name in tasks:
             raise ValueError(f"{task_dir}: task {manifest['task']} given twice or under another name")
@@ -622,3 +628,15 @@ def plan_rq3x_spec(
         spec["owner_decision"] = owner_decision
         spec["rq3x_cap"] = {"note": "RQ3X_S296 is outside the 500 SU cap; it needs the owner's dated decision (A40 R9)"}
     return spec
+
+
+def rq3x_spec_names(spec: dict[str, Any]) -> set[str]:
+    """A40's registered file names for an RQ3X spec (code verifier F5): RQ3X_Y16_s<seed>[_<shape>].json,
+    RQ3X_PT42_<shape>.json, RQ3X_S296_s2021[_<task>].json (the task only for a one-task spec)."""
+    item, shape = spec["item"], spec["shape"]
+    if item == "RQ3X_PT42":
+        return {f"RQ3X_PT42_{shape}.json"}
+    if item == "RQ3X_Y16":
+        return {f"RQ3X_Y16_s{spec['seed']}.json", f"RQ3X_Y16_s{spec['seed']}_{shape}.json"}
+    tasks = list(spec["tasks"])
+    return {"RQ3X_S296_s2021.json"} | ({f"RQ3X_S296_s2021_{tasks[0]}.json"} if len(tasks) == 1 else set())

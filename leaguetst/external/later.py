@@ -65,6 +65,11 @@ class LaterRefused(RuntimeError):
     """A later-segment build or read that A40 does not allow."""
 
 
+class LaterRowsRefused(LaterRefused):
+    """A registered refusal of the later rows themselves (A40, Refusals, item 2): the missing-data cap, finiteness or
+    the content check, or no later window. Logged with kind "registered"; every other build refusal is operational."""
+
+
 # ----------------------------------------------------------------------------------------------- R1, the builder
 
 def later_rows(values: np.ndarray, fields: iso.BlockFields, spec: TaskSpec, max_missing: float
@@ -87,10 +92,11 @@ def later_rows(values: np.ndarray, fields: iso.BlockFields, spec: TaskSpec, max_
         later = raw
     fractions = counts / max(1, len(raw))
     if spec.fill != "none" and (fractions > max_missing).any():
-        raise LaterRefused(f"{spec.name}: a channel is above max_missing_fraction {max_missing} in the later rows "
-                           "(missing-data cap)")
+        raise LaterRowsRefused(f"{spec.name}: a channel is above max_missing_fraction {max_missing} in the later rows "
+                               "(missing-data cap)")
     if not np.isfinite(later).all():
-        raise LaterRefused(f"{spec.name}: missing or infinite values in the later rows (fill {spec.fill!r}; finiteness)")
+        raise LaterRowsRefused(f"{spec.name}: missing or infinite values in the later rows (fill {spec.fill!r}; "
+                               "finiteness)")
     record = {"fill": spec.fill, "rule": "forward fill from earlier values only" if spec.fill == "ffill" else spec.fill,
               "cells_per_channel": counts.astype(int).tolist(), "longest_run_per_channel": longest_runs(missing),
               "max_missing_fraction": max_missing, "rows": int(len(raw))}
@@ -182,10 +188,10 @@ def build_later(
         try:
             content = content_check(names, later, reference_dir)
         except guard.DeniedSource as error:
-            raise LaterRefused(f"{task}: the later rows fail the content check against ETTh1 and ILI") from error
+            raise LaterRowsRefused(f"{task}: the later rows fail the content check against ETTh1 and ILI") from error
         windows = later.shape[0] - fields.horizon + 1
         if windows < 1:
-            raise LaterRefused(f"{task}: the later rows hold no window")
+            raise LaterRowsRefused(f"{task}: the later rows hold no window")
         out = store / task
         if out.exists():
             raise LaterRefused(f"{out} exists; a later segment is written once")
@@ -207,12 +213,13 @@ def build_later(
         for item in (values_path, manifest_path):
             os.chmod(item, 0o444)
     except LaterRefused as error:
+        kind = "registered" if isinstance(error, LaterRowsRefused) else "operational"
         log.append(event="build", role="builder", task=task, outcome="refused", reason=str(error), git_hash=git_hash,
-                   release=release)
+                   release=release, kind=kind)
         raise
     except (guard.DeniedSource, ValueError, StopIteration, KeyError, FileNotFoundError) as error:
         log.append(event="build", role="builder", task=task, outcome="refused", reason=type(error).__name__,
-                   git_hash=git_hash, release=release)
+                   git_hash=git_hash, release=release, kind="operational")
         raise LaterRefused(f"{task}: build refused ({type(error).__name__})") from error
     log.append(event="build", role="builder", task=task, outcome="written", git_hash=git_hash, release=release)
     return manifest
@@ -232,11 +239,11 @@ class AccessLog:
         return [json.loads(t) for t in self.path.read_text(encoding="utf-8").splitlines() if t.strip()]
 
     def append(self, *, event: str, role: str, task: str, outcome: str, git_hash: str, release: bool,
-               reason: str = "", relaunch_of: str = "") -> dict[str, Any]:
+               reason: str = "", relaunch_of: str = "", kind: str = "") -> dict[str, Any]:
         line = {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_hash": git_hash,
                 "caller": {"role": role, "argv0": Path(sys.argv[0]).name if sys.argv else "", "pid": os.getpid()},
                 "task": task, "registration": rc.REGISTRATION, "heldout_release_exists": bool(release),
-                "event": event, "outcome": outcome, "reason": reason, "relaunch_of": relaunch_of}
+                "event": event, "outcome": outcome, "reason": reason, "relaunch_of": relaunch_of, "kind": kind}
         line["line_id"] = hashlib.sha256(json.dumps(line, sort_keys=True).encode()).hexdigest()[:16]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as handle:

@@ -18,8 +18,10 @@ given per file in that file's own row numbers.
 
 Isolation (A40, Later segment, Isolated). (i) Tasks that read a common file share rows when their
 intervals in that file intersect. (ii) For the Jena same-series pair, weather_jena/weather.csv against
-the jena_roof_raw files, each source row maps to its file's first timestamp in the external
-MANIFEST.json plus 10 minutes times its row offset; a file whose row count differs from
+the jena_roof_raw files, each source row maps to its file's first timestamp plus 10 minutes times its row
+offset (the note on A40 of 8 Dec 2026: a jena_roof_raw file's first and last timestamps and row count come
+from per_file of logs/jena_roof_raw.inspect.json at the SHA-256 configs/rq3x.json pins; weather.csv's from
+its one-file MANIFEST entry); a file whose row count differs from
 (last - first) / 10 minutes + 1 by more than 144 rows maps every row to the file's whole [first, last]
 span. A row set's span runs from its earliest to its latest mapped time; two row sets share rows when
 their spans, each widened by one day on both sides, intersect. No timestamp column is read.
@@ -56,9 +58,9 @@ JENA_SIDE_B_FOLDER = "raw/jena_roof_raw/"
 STEP = timedelta(minutes=10)
 ROW_TOLERANCE = 144
 WIDEN = timedelta(days=1)
-TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%d.%m.%Y %H:%M:%S", "%Y-%m-%d")
-FILE_TIME_KEYS = ("first_timestamp", "last_timestamp", "rows")
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"  # the note on A40 (8 Dec 2026): timestamps are read as YYYY-MM-DD HH:MM:SS
 DATASET_TIME_KEYS = ("first_timestamp_kept", "last_timestamp_kept", "rows")
+LOG_TIME_KEYS = ("first", "last", "rows")
 
 
 class MissingTimestamps(ValueError):
@@ -229,33 +231,58 @@ def jena_side(rel: str) -> str:
 
 
 def parse_time(text: Any) -> datetime:
-    """A manifest timestamp (ISO or the Jena files' dd.mm.YYYY form); anything else is refused."""
-    for fmt in TIME_FORMATS:
-        try:
-            return datetime.strptime(str(text).strip(), fmt)
-        except ValueError:
-            continue
-    raise MissingTimestamps(f"timestamp {text!r} is in none of the formats {TIME_FORMATS}")
+    """A timestamp as YYYY-MM-DD HH:MM:SS; anything else is refused."""
+    try:
+        return datetime.strptime(str(text).strip(), TIME_FORMAT)
+    except ValueError:
+        raise MissingTimestamps(f"timestamp {text!r} is not {TIME_FORMAT}") from None
 
 
-def file_times(manifest: dict[str, Any], rel: str) -> dict[str, Any]:
-    """First and last timestamp and row count of one file from the external MANIFEST.json (metadata only).
+def load_roof_times(external_root: str | Path, pin: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], str]:
+    """per_file of the pinned inspection log (configs/rq3x.json isolation.jena_roof_raw_times) and its SHA-256.
 
-    The file's own entry must hold first_timestamp, last_timestamp and rows. A dataset entry that declares
-    exactly one file may give them as first_timestamp_kept, last_timestamp_kept and rows (the file's).
-    Anything else is refused: no timestamp column is read to fill the gap.
+    The log is read only at the pinned SHA-256; only first, last and rows of each per_file entry are returned.
     """
-    entry, key = source_entry(manifest, rel)
-    own = (entry.get("files") or {}).get(key) or {}
-    if isinstance(own, dict) and all(own.get(k) is not None for k in FILE_TIME_KEYS):
-        first, last, rows, where = own["first_timestamp"], own["last_timestamp"], own["rows"], "file entry"
-    elif len(entry.get("files") or {}) == 1 and all(entry.get(k) is not None for k in DATASET_TIME_KEYS):
+    path = Path(external_root) / pin["path"]
+    if not path.is_file():
+        raise MissingTimestamps(f"{path} is missing; the Jena roof files' times come only from it")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != pin["sha256"]:
+        raise MissingTimestamps(f"{path}: SHA-256 {digest[:12]} is not the pinned {pin['sha256'][:12]}")
+    section = json.loads(path.read_text(encoding="utf-8")).get(pin.get("section", "per_file"))
+    if not isinstance(section, dict):
+        raise MissingTimestamps(f"{path}: no {pin.get('section', 'per_file')} section")
+    keys = tuple(pin.get("fields", LOG_TIME_KEYS))
+    return {name: {k: entry.get(k) for k in keys} for name, entry in section.items() if isinstance(entry, dict)}, digest
+
+
+def file_times(manifest: dict[str, Any], rel: str, roof_times: dict[str, dict[str, Any]] | None = None,
+               roof_sha256: str = "") -> dict[str, Any]:
+    """First and last timestamp and row count of one Jena-pair file (metadata only; no timestamp column is read).
+
+    A raw/jena_roof_raw file: per_file[<file name>] of the pinned inspection log (``roof_times``). weather.csv: the
+    first_timestamp_kept, last_timestamp_kept and rows of its MANIFEST entry, which declares that one file only.
+    A missing name, field or entry raises MissingTimestamps.
+    """
+    side = jena_side(rel)
+    if side == "b":
+        entry = (roof_times or {}).get(Path(rel).name)
+        if not entry or any(entry.get(k) is None for k in LOG_TIME_KEYS):
+            raise MissingTimestamps(f"{rel}: per_file of the pinned inspection log has no first, last and rows for "
+                                    f"{Path(rel).name}")
+        first, last, rows, where = entry["first"], entry["last"], entry["rows"], f"inspection log {roof_sha256[:12]}"
+    elif side == "a":
+        entry, _ = source_entry(manifest, rel)
+        if len(entry.get("files") or {}) != 1 or any(entry.get(k) is None for k in DATASET_TIME_KEYS):
+            raise MissingTimestamps(f"{rel}: its MANIFEST entry is not a one-file entry with first_timestamp_kept, "
+                                    "last_timestamp_kept and rows")
         first, last, rows, where = (entry["first_timestamp_kept"], entry["last_timestamp_kept"], entry["rows"],
-                                    "dataset entry (one file)")
+                                    "MANIFEST entry (one file)")
     else:
-        raise MissingTimestamps(f"{rel}: the external MANIFEST.json gives no first_timestamp, last_timestamp and rows "
-                                "for this file; the Jena isolation check cannot run on metadata")
-    first_t, last_t, rows = parse_time(first), parse_time(last), int(rows)
+        raise MissingTimestamps(f"{rel} is not a Jena-pair file")
+    if isinstance(rows, bool) or not isinstance(rows, int):
+        raise MissingTimestamps(f"{rel}: rows {rows!r} is not an integer")
+    first_t, last_t = parse_time(first), parse_time(last)
     if last_t < first_t or rows < 1:
         raise MissingTimestamps(f"{rel}: first {first}, last {last}, rows {rows} do not describe a file")
     expected = (last_t - first_t) / STEP + 1
@@ -297,8 +324,33 @@ def jena_files(fields: Iterable[BlockFields]) -> list[str]:
     return out
 
 
-def jena_times(manifest: dict[str, Any], files: Iterable[str]) -> dict[str, dict[str, Any]]:
-    return {rel: file_times(manifest, rel) for rel in files}
+def jena_times(manifest: dict[str, Any], files: Iterable[str], roof_times: dict[str, dict[str, Any]] | None = None,
+               roof_sha256: str = "") -> dict[str, dict[str, Any]]:
+    return {rel: file_times(manifest, rel, roof_times, roof_sha256) for rel in files}
+
+
+def reader_rows(fields: Iterable[BlockFields]) -> dict[str, int]:
+    """Each file's source row count as make-task's reader counted it (the block fields' rows per file)."""
+    out: dict[str, int] = {}
+    for f in fields:
+        for rel, rows in zip(f.files, f.rows_per_file):
+            if out.setdefault(rel, int(rows)) != int(rows):
+                raise MissingTimestamps(f"{rel}: two tasks count {out[rel]} and {rows} source rows")
+    return out
+
+
+def row_count_problems(times: dict[str, dict[str, Any]], counted: dict[str, int]) -> tuple[list[str], list[str]]:
+    """(stops, notes): a Jena file whose recorded row count differs from the reader's by more than 144 rows stops the
+    families script; a smaller difference is only printed."""
+    stops, notes = [], []
+    for rel, t in sorted(times.items()):
+        diff = abs(int(t["rows"]) - int(counted[rel]))
+        t["reader_rows"] = int(counted[rel])
+        if diff > ROW_TOLERANCE:
+            stops.append(f"{rel}: {t['source']} gives {t['rows']} rows, the reader counts {counted[rel]}")
+        elif diff:
+            notes.append(f"{rel}: {t['source']} gives {t['rows']} rows, the reader counts {counted[rel]}")
+    return stops, notes
 
 
 def jena_hits(x_later: list[dict[str, Any]], y_used: list[dict[str, Any]],
@@ -356,23 +408,25 @@ def spec_sha256(entry: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def registered_later_hits(fields: BlockFields, families: dict[str, Any], manifest: dict[str, Any] | None
-                          ) -> list[dict[str, Any]]:
+def registered_later_hits(fields: BlockFields, families: dict[str, Any]) -> list[dict[str, Any]]:
     """R8: the later segments listed in families.json that a task's used rows would intersect.
 
     Every family whose later reading is not refused lists its later rows (per-file intervals and, for the
     Jena pair, the later span). A task whose used rows share a row with any of them is refused at make-task.
+    Jena-pair times are those families.json recorded (``jena_times``); a Jena file it does not record is refused.
     """
     used = source_intervals(fields, "used")
     jena_used = [i for i in used if jena_side(i["file"])]
+    recorded = families.get("jena_times") or {}
     hits = []
     for entry in later_segments(families):
         common = rows_intersect(entry["later"], used)
         cross = []
         if entry.get("jena_later_span") and jena_used:
-            if manifest is None:
-                raise MissingTimestamps("the Jena-pair check needs the external MANIFEST.json")
-            times = jena_times(manifest, [i["file"] for i in jena_used])
+            missing = sorted({i["file"] for i in jena_used} - set(recorded))
+            if missing:
+                raise MissingTimestamps(f"families.json records no times for {missing}")
+            times = {i["file"]: recorded[i["file"]] for i in jena_used}
             for side, span in entry["jena_later_span"].items():
                 other = "b" if side == "a" else "a"
                 y = row_set_span([i for i in jena_used if jena_side(i["file"]) == other], times)
@@ -397,3 +451,12 @@ def later_segments(families: dict[str, Any]) -> list[dict[str, Any]]:
 
 def read_manifest(external_root: str | Path) -> dict[str, Any]:
     return read_external_manifest(Path(external_root))
+
+
+def needs_fields(task: str, files: dict[str, tuple[str, ...]], candidates: set[str]) -> bool:
+    """Whether a task's block fields are needed for isolation (F2): a candidate, or a task that reads a file a
+    candidate reads, or holds a Jena-pair file. Others share no source row with any candidate, from their file lists
+    alone, and are not read (the ETTh2 and ETTm2 ablation tasks among them)."""
+    if task in candidates or any(jena_side(rel) for rel in files[task]):
+        return True
+    return any(set(files[task]) & set(files[c]) for c in candidates if c != task)

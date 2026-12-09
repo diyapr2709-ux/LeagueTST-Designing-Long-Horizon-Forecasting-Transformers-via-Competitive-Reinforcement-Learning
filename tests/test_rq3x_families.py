@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import rq3x_families as rf  # noqa: E402
 import rq3x_fixtures as fx  # noqa: E402
-from test_external_tasks import External, reference_dir  # noqa: E402,F401 (a fixture)
+from test_external_tasks import ETT2_ENTRY, External, reference_dir  # noqa: E402,F401 (a fixture)
 
 CLASSES = [("isolated", "long"), ("isolated", "short"), ("not_isolated", "long"), ("not_isolated", "short")]
 
@@ -178,18 +178,77 @@ def test_main_writes_families_once_from_block_fields_only(tmp_path, reference_di
     assert "written once" in capsys.readouterr().err
 
 
-def test_main_refuses_a_jena_pair_file_without_per_file_timestamps(tmp_path, reference_dir, capsys):
+def jena_world(tmp_path, reference_dir, per_file=None, pin_sha=None, ablation=False):
+    """A Jena roof task over two appended daily files, optionally an ablation task on its own file, and a synthetic
+    inspection log (the real log's structure); the scratch registration pins the log's digest unless told otherwise."""
+    from leaguetst.external.split import make_split
+
     ext = External(tmp_path / "external")
     values = fx.short_values(900, 8)
     a = ext.add_csv("raw/jena_roof_raw", "r1.csv", [f"c{j}" for j in range(8)], values[:450], frequency="1d")
     b = ext.add_csv("raw/jena_roof_raw", "r2.csv", [f"c{j}" for j in range(8)], values[450:])
     specs = [{"name": "roof_short", "file": a, "append_files": [b], "shape": "short", "channel_seed": 1, "block_seed": 2}]
-    from leaguetst.external.split import make_split
-
+    if ablation:
+        e = ext.add_csv("raw/ETTh2", "ETTh2_cut.csv", [f"e{j}" for j in range(7)], values[:, :7], name="ETTh2",
+                        **ETT2_ENTRY)
+        specs.append({"name": "etth2_long_ablation", "file": e, "shape": "long", "channel_seed": 9, "block_seed": 0,
+                      "ablation_only": True})
+    per_file = per_file if per_file is not None else {
+        "r1.csv": {"first": "2003-01-01 00:00:00", "last": "2003-01-04 02:50:00", "rows": 450},
+        "r2.csv": {"first": "2003-01-04 03:00:00", "last": "2003-01-07 05:50:00", "rows": 450}}
+    log = ext.root / "logs" / "jena_roof_raw.inspect.json"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    log.write_text(json.dumps({"n_files": 2, "rows_total": 900, "per_file": per_file, "n_gaps_gt_10min": 5}))
     split = make_split(specs, {"grp_r": ["roof_short"]}, {}, seed=7, per_stratum=1)
     config = {"external_root": str(ext.root), "tasks_root": str(tmp_path / "tasks"), "tasks": specs, "split": split}
     rq3x = fx.registration(**{"split.sha256": split_digest(split), "split.seed": 7, "groups.training_side": ["grp_r"],
-                              "groups.held_out": [], "groups.counted": ["grp_r"], "groups.control": [], "never_used": {}})
+                              "groups.held_out": [], "groups.counted": ["grp_r"], "groups.control": [], "never_used": {},
+                              "isolation.jena_roof_raw_times.sha256": pin_sha or fx.sha256_file(log)})
     root = fx.scratch_repo(tmp_path, rq3x, config)
+    return root, log
+
+
+def test_main_takes_the_roof_files_times_from_the_pinned_inspection_log(tmp_path, reference_dir):
+    root, log = jena_world(tmp_path, reference_dir)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 0
+    families = json.loads((root / rc.FAMILIES).read_text())
+    times = families["jena_times"]["raw/jena_roof_raw/r1.csv"]
+    assert times["source"] == f"inspection log {fx.sha256_file(log)[:12]}" and times["rows"] == times["reader_rows"] == 450
+    assert families["inputs_sha256"]["logs/jena_roof_raw.inspect.json"] == fx.sha256_file(log)
+    assert "n_gaps_gt_10min" not in json.dumps(families)  # nothing else of the log is read
+
+
+def test_main_refuses_another_log_digest_or_a_missing_name(tmp_path, reference_dir, capsys):
+    root, _ = jena_world(tmp_path / "a", reference_dir, pin_sha="c" * 64)
     assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 1
-    assert "first_timestamp" in capsys.readouterr().err and not (root / rc.FAMILIES).exists()
+    assert "not the pinned" in capsys.readouterr().err and not (root / rc.FAMILIES).exists()
+    root, _ = jena_world(tmp_path / "b", reference_dir,
+                         per_file={"r1.csv": {"first": "2003-01-01 00:00:00", "last": "2003-01-04 02:50:00", "rows": 450}})
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 1
+    assert "r2.csv" in capsys.readouterr().err and not (root / rc.FAMILIES).exists()
+
+
+def test_main_stops_when_a_log_row_count_is_off_the_reader_by_more_than_144(tmp_path, reference_dir, capsys):
+    per_file = {"r1.csv": {"first": "2003-01-01 00:00:00", "last": "2003-01-04 02:50:00", "rows": 450 + 145},
+                "r2.csv": {"first": "2003-01-04 03:00:00", "last": "2003-01-07 05:50:00", "rows": 450}}
+    root, _ = jena_world(tmp_path / "a", reference_dir, per_file=per_file)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 1
+    assert "the reader counts 450" in capsys.readouterr().err and not (root / rc.FAMILIES).exists()
+    per_file["r1.csv"]["rows"] = 450 + 144
+    root, _ = jena_world(tmp_path / "b", reference_dir, per_file=per_file)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 0
+    assert "within 144 rows" in capsys.readouterr().out
+
+
+def test_ablation_tasks_are_never_read_and_have_no_block_fields(tmp_path, reference_dir, monkeypatch):
+    from leaguetst.external import isolation
+
+    real = isolation.block_fields
+    seen = []
+    monkeypatch.setattr(isolation, "block_fields", lambda spec, *a, **k: seen.append((spec.name, k)) or real(spec, *a, **k))
+    root, _ = jena_world(tmp_path, reference_dir, ablation=True)
+    assert rf.main(["--root", str(root), "--trainval-dir", str(reference_dir)]) == 0
+    families = json.loads((root / rc.FAMILIES).read_text())
+    assert [name for name, _ in seen] == ["roof_short"] and all("allow_ett2" not in k for _, k in seen)
+    assert "etth2_long_ablation" not in families["tasks"]
+    assert families["tasks_not_read"]["etth2_long_ablation"]["files"] == ["raw/ETTh2/ETTh2_cut.csv"]
