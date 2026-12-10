@@ -30,12 +30,14 @@ Updated by every loop iteration. Newest first.
     disclosed;
   - the sparse pool tables' relabelled and antithetic draws;
   - Tier B surrogate spaces drawn by source.
-* CG15 to CG19 (converters, pool weighting, the Tier C split check, the teacher runner, freeze hashes) and a bundle
-  stage were built on the integrator's branch. The verifier said FAIL, narrowly: F1 and F2 are settled by the note,
-  F3 to F5 are code fixes. The integrator has since fixed C1, C2, the note's item 2 and F3 to F5, and wired V into the
-  gates (1725d330: 1,389 passed, 8 skipped, 0 failed). A copy-not-mutate fix to antithetic_twin is in progress, then
-  the verifier confirms. No table has been built from real files and no teacher episode has run; the teacher run also
-  needs XT's Tier C tables.
+* CG15 to CG19 (converters, pool weighting, the Tier C split check, the teacher runner, freeze hashes), the bundle
+  stage, the critic's C1 and C2 (Addendum 6), and the verifier's F3 to F5 are merged into main (a6fb88f8). Then N1,
+  one table code per draw position, merged at 90755f66 (1,391 passed, 8 skipped, 0 failed). The reports are in
+  results/verify/attempt4/ (code_verify_cg15_19*.md). A last one-line change (tagging relabelled draws) is with the
+  integrator.
+  No table has been built from real files and no teacher episode has run. The tier-a build was deferred while the Mac
+  ran on battery. Order: tier-a, then tier-c once XT is fetched, then teachers (--a42-commit aa6097b2), then bundle,
+  then the owner commits the bundle manifest.
 * RQ3X Y16 2022 short recorded (e850d710). XT short: tasks 12 and 13 timed out and were relaunched once under A40
   Refusals item 3 (Slurm 24485605). A log-tail exposure of a few XT values was disclosed in ISSUES (3c43002a).
 
