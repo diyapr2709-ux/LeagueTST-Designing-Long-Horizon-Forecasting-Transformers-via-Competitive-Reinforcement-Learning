@@ -221,11 +221,11 @@ class TableSampler:
         by_source = list(self.sources().values())
         tables = by_source[int(rng.integers(len(by_source)))]
         parent = tables[int(rng.integers(len(tables)))]
-        here = f"u{update}-{index}"
+        drawn = parent.tagged(draw=f"u{update}-{index}")  # every pool-derived draw carries its position (its code)
         if kind == "pool":
-            return parent.tagged(draw=here)
+            return drawn
         free = relabel_fields(parent.space)
-        moved = relabel(parent, seed, free) if free else parent.tagged(draw=here)
+        moved = relabel(drawn, seed, free) if free else drawn
         if kind == "shuffled":
             return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
         if kind == "subsample":
@@ -316,10 +316,11 @@ class Core:
             raise ValueError(f"the trainer config disagrees with preset {p.name}: " + "; ".join(wrong))
 
     def table_id(self, table: Table) -> str:
-        """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in. A drawn
-        table that keeps a pool table's id (drawn as it is, or a relabel that falls back to it, and their twins)
-        carries its draw position in params["draw"], which enters the hash, so two draws of one pool table get two
-        codes; the code still reveals neither the table's id nor its source."""
+        """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in. Every
+        draw made from a pool table (as it is, relabelled, shuffled or subsampled, and its twin) carries its draw
+        position in params["draw"], which enters the hash, so two draws of one pool table get two codes even when
+        they keep its id or pick the same relabelling; the code still reveals neither the table's id nor its
+        source."""
         key = table.table_id + (f"|draw:{table.params['draw']}" if "draw" in table.params else "")
         code = "tab" + hashlib.sha256(key.encode()).hexdigest()[:12]
         self._names[code] = table.table_id
