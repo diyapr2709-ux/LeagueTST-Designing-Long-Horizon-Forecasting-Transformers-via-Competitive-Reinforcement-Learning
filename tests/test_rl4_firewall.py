@@ -41,8 +41,10 @@ for path in ({str(data / 'rows.csv')!r}, {str(tmp_path / 'link')!r}):
     except PermissionError:
         results.append('REFUSED')
 results.append(open({str(tmp_path / 'ok.txt')!r}).read())
-child_code = 'open(%r).read()' % {str(data / 'rows.csv')!r}
-child = subprocess.run([sys.executable, '-c', child_code], capture_output=True, text=True)
+# the path reaches the child only through its environment, so the child's own hook (sitecustomize) must refuse it
+import os
+child = subprocess.run([sys.executable, '-c', "import os; open(os.environ['READ_ME']).read()"], capture_output=True,
+                       text=True, env={{**os.environ, 'READ_ME': {str(data / 'rows.csv')!r}}})
 results.append('CHILD_REFUSED' if child.returncode and 'FirewallBreach' in child.stderr else 'CHILD_READ')
 import worker_stub
 if __name__ == '__main__':
@@ -114,6 +116,43 @@ print(' '.join(out))
                                   "spawn:REFUSED", "ledger:REFUSED", "fine:RAN"], out.stderr[-2000:]
     job = (REPO / "scripts" / "rl4_launch" / "zaratan_job.sh").read_text()
     assert "$LEAGUETST/code:" in job
+
+
+def test_redirections_variables_substitutions_and_globs_in_shell_strings_are_refused(tmp_path):
+    """Round-3 residue: an attached redirection, $VAR and ${VAR} (from the process's or the subprocess's own
+    environment), a command substitution and a glob all name the forbidden file, and are refused."""
+    data = fixture(tmp_path)
+    target = data / "rows.csv"
+    code = f"""
+import os, subprocess
+os.environ['SECRET_DIR'] = {str(data)!r}
+out = []
+def attempt(name, fn):
+    try:
+        fn(); out.append(name + ':RAN')
+    except PermissionError:
+        out.append(name + ':REFUSED')
+attempt('redirect', lambda: subprocess.run('cat <' + {str(target)!r}, shell=True, capture_output=True))
+attempt('redirect_out', lambda: subprocess.run('echo x 2>' + {str(target)!r}, shell=True, capture_output=True))
+attempt('separator', lambda: subprocess.run('true;cat<' + {str(target)!r}, shell=True, capture_output=True))
+attempt('variable', lambda: subprocess.run('cat $SECRET_DIR/rows.csv', shell=True, capture_output=True))
+attempt('braced', lambda: subprocess.run(['sh', '-c', 'cat ${{SECRET_DIR}}/rows.csv'], capture_output=True))
+attempt('child_env', lambda: subprocess.run('cat $ONLY_CHILD/rows.csv', shell=True, capture_output=True,
+                                            env={{**os.environ, 'ONLY_CHILD': {str(data)!r}}}))
+attempt('substitution', lambda: subprocess.run('echo $(cat ' + {str(target)!r} + ')', shell=True,
+                                               capture_output=True))
+attempt('backquote', lambda: subprocess.run('echo `cat ' + {str(target)!r} + '`', shell=True, capture_output=True))
+attempt('glob', lambda: subprocess.run('cat ' + {str(data.parent / 'dat?' / 'rows.csv')!r}, shell=True,
+                                       capture_output=True))
+attempt('glob_inside', lambda: subprocess.run(['sh', '-c', 'cat ' + {str(data / '*')!r}], capture_output=True))
+attempt('fine', lambda: subprocess.run('cat <' + {str(tmp_path / 'ok.txt')!r} + ' $HOME_NOT_SET', shell=True,
+                                       capture_output=True))
+print(' '.join(out))
+"""
+    out = run(code, tmp_path, [data])
+    assert out.stdout.split() == ["redirect:REFUSED", "redirect_out:REFUSED", "separator:REFUSED", "variable:REFUSED",
+                                  "braced:REFUSED", "child_env:REFUSED", "substitution:REFUSED", "backquote:REFUSED",
+                                  "glob:REFUSED", "glob_inside:REFUSED", "fine:RAN"], out.stderr[-2000:]
 
 
 def test_breach_lines_carry_the_policy_tag_and_later_roots_are_not_self_refused(tmp_path):

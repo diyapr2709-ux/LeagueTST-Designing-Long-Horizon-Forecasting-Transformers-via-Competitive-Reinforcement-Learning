@@ -14,11 +14,13 @@ the pre-flight refuses such a tree.
 
 from __future__ import annotations
 
+import glob
 import os
+import re
 import sys
 import threading
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 ENV_ROOTS, ENV_LOG, ENV_TAG = "LEAGUETST_FIREWALL_ROOTS", "LEAGUETST_FIREWALL_LOG", "LEAGUETST_FIREWALL_TAG"
 EVENTS = ("open", "os.listdir", "os.scandir", "os.walk", "os.chdir", "subprocess.Popen", "os.system", "os.exec",
@@ -47,8 +49,14 @@ def forbidden(path: str | None, roots: Sequence[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip(os.sep) + os.sep) for r in roots)
 
 
-def _words(value) -> list[str]:
-    """Every word of a command element: a shell string or an ``sh -c`` script is split into its words."""
+_VARIABLE = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
+
+
+def _words(value, env: Mapping[str, str] | None = None) -> list[str]:
+    """Every word of a command element. A shell string or an ``sh -c`` script is split as the shell would see it:
+    command substitutions ($(...) and backquotes) are opened into their own words, redirections (<path, >path,
+    2>path, &>path) and separators (; | &) split off, $VAR and ${VAR} expanded from the process's environment, and a
+    key=value word also gives its value."""
     import shlex
 
     if isinstance(value, bytes):
@@ -57,24 +65,54 @@ def _words(value) -> list[str]:
         return [os.fspath(value)]
     if not isinstance(value, str):
         return []
+    env = os.environ if env is None else env
+    text = value.replace("$(", " ").replace("`", " ")
     try:
-        parts = shlex.split(value)
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        parts = list(lexer)
     except ValueError:
-        parts = value.split()
+        parts = text.split()
     out = []
     for part in parts:
+        part = _VARIABLE.sub(lambda m: env.get(m.group(1) or m.group(2), m.group(0)), part)
         out.append(part)
         if "=" in part:
             out.append(part.split("=", 1)[1])
     return out
 
 
+def _expand(word: str, cwd: str | None, roots: Sequence[str]) -> list[str | None]:
+    """The paths a word can name: itself (against the cwd), and for a glob the literal folder before its first
+    pattern part (refused there without listing it) and every match."""
+    path = word if cwd is None or os.path.isabs(word) else os.path.join(cwd, word)
+    found = [_resolve(path)]
+    if glob.has_magic(path):
+        parts = Path(path).parts
+        literal = next((i for i, part in enumerate(parts) if glob.has_magic(part)), len(parts))
+        base = _resolve(os.path.join(*parts[:literal])) if literal else None
+        found.append(base)
+        if not forbidden(base, roots):
+            _guard.busy = True
+            try:
+                found += [_resolve(m) for m in glob.glob(path)]
+            finally:
+                _guard.busy = False
+    return found
+
+
 def _paths(event: str, args: tuple) -> tuple[list, str | None]:
     """(path-like words, the working directory) an event names: the executable and every argument word of a process
-    start (shell strings split), the subprocess's cwd, an os.spawn* path, or the path argument of a file event."""
+    start (shell strings split, with the subprocess's environment), the subprocess's cwd, an os.spawn* path, or the
+    path argument of a file event."""
     if event == "subprocess.Popen":
-        exe, argv, cwd = (list(args) + [None, None, None])[:3]
-        words = _words(exe) + [w for a in ([argv] if isinstance(argv, (str, bytes)) else (argv or [])) for w in _words(a)]
+        exe, argv, cwd, env = (list(args) + [None, None, None, None])[:4]
+        env = env if isinstance(env, Mapping) else None
+        if env is not None:
+            env = {(k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
+                   for k, v in env.items()}
+        words = _words(exe, env) + [w for a in ([argv] if isinstance(argv, (str, bytes)) else (argv or []))
+                                    for w in _words(a, env)]
         return words, _resolve(cwd) if cwd is not None else None
     if event == "os.system":
         return _words(args[0]), None
@@ -94,7 +132,11 @@ def install(roots: Iterable[str], log: str | None = None) -> None:
         if event not in EVENTS and not event.startswith("os.exec") or getattr(_guard, "busy", False):
             return
         words, cwd = _paths(event, args)
-        candidates = [_resolve(w if cwd is None or os.path.isabs(str(w)) else os.path.join(cwd, str(w))) for w in words]
+        if event in ("open", "os.listdir", "os.scandir", "os.walk", "os.chdir"):
+            candidates = [_resolve(w) for w in words]
+        else:
+            candidates = [p for w in words if isinstance(w, str) for p in _expand(w, cwd, resolved)]
+            candidates += [_resolve(w) for w in words if not isinstance(w, str)]
         for path in ([cwd] if cwd else []) + candidates:
             if forbidden(path, resolved):
                 _guard.busy = True
