@@ -44,7 +44,7 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -173,28 +173,52 @@ def _xy_hook(pairs: list[tuple[str, Any]]) -> Any:
     return dict(pairs)
 
 
-def read_hpob(root: Path, shas: set[str], rule: str = "pairs") -> tuple[list[tuple[T.Table | None, dict]], dict]:
-    """Every listed meta-train and meta-validation pair as (table or None, row), and the split lists' summary."""
+def read_hpob(root: Path, shas: set[str], rule: str = "pairs") -> tuple[list[tuple[T.Table | None, dict, str | None]],
+                                                                         dict]:
+    """Every listed meta-train and meta-validation pair as (table or None, row, the "tasks" rule's refusal or None),
+    and the split lists. Tables are converted under A42.5's "pairs" rule; the stricter "tasks" rule is applied after
+    the size rule (keep_or_refuse), so the overlap counts are the same under both rules."""
     sources = {side: source(root, rel, shas) for side, rel in HPOB_FILES.items()}
     lists = {side: object_keys(root / rel) for side, rel in HPOB_FILES.items()}
+    test_tasks = {t for ts in lists["test"].values() for t in ts}
     out = []
     for side in ("pool", "v"):
         with open(root / HPOB_FILES[side]) as handle:
             data = json.load(handle, object_pairs_hook=_xy_hook)
         for space in sorted(data, key=lambda s: (len(s), s)):
             for task in sorted(data[space], key=lambda d: (len(d), d)):
-                row = {"id": f"hpob-{space}-{task}", "family": "hpob", "side": side, "task": f"{space}/{task}"}
+                row = {"id": f"hpob-{space}-{task}", "family": "hpob", "side": side, "task": f"{space}/{task}",
+                       "hpob_space": str(space), "hpob_task": str(task), "meta_test_task": str(task) in test_tasks}
+                strict = hpob_refusal(space, task, side, lists, rule) if rule == "tasks" else None
                 try:
                     X, y = data[space][task]
-                    out.append((hpob_table(space, task, X, y, side, lists, sources[side], rule), row))
+                    out.append((hpob_table(space, task, X, y, side, lists, sources[side], "pairs"), row, strict))
                 except (G.HeldOutTableError, ValueError) as error:
-                    out.append((None, {**row, "status": "refused", "reason": str(error)}))
+                    out.append((None, {**row, "status": "refused", "reason": str(error), "passes": False}, None))
     summary = {"rule": rule, "files": {side: s for side, s in sources.items()},
-               "pairs": {side: sum(len(v) for v in lists[side].values()) for side in lists},
-               "meta_test_tasks_in_other_spaces": sum(
-                   1 for side in ("pool", "v") for space, tasks in lists[side].items() for t in tasks
-                   if t in {x for ts in lists["test"].values() for x in ts})}
+               "pairs": {side: sum(len(v) for v in lists[side].values()) for side in lists}, "lists": lists}
     return out, summary
+
+
+def hpob_overlap(rows: Sequence[Mapping[str, Any]], lists: Mapping[str, Mapping[str, Sequence[str]]],
+                 rule: str) -> dict:
+    """The critic's note item 1, from ids only and after the size rule: the pool and V tables whose OpenML task is a
+    meta-test task in another search space, the meta-test pairs and meta-test tasks with at least one such pool table
+    ([m] in A43.7's sentence is meta_test_pairs_with_a_pool_table), and the HPO-B rule used."""
+    passing = [r for r in rows if r.get("family") == "hpob" and r.get("passes") and r.get("meta_test_task")]
+    pool_tasks = {r["hpob_task"] for r in passing if r["side"] == "pool"}
+    test_pairs = [(s, t) for s, ts in lists["test"].items() for t in ts]
+    return {"rule": rule, "pool_tables_on_meta_test_tasks": sum(r["side"] == "pool" for r in passing),
+            "v_tables_on_meta_test_tasks": sum(r["side"] == "v" for r in passing),
+            "meta_test_pairs": len(test_pairs),
+            "meta_test_pairs_with_a_pool_table": sum(t in pool_tasks for _, t in test_pairs),
+            "meta_test_tasks_with_a_pool_table": len(pool_tasks & {t for _, t in test_pairs})}
+
+
+def a43_m(manifest_path: str | Path) -> int:
+    """[m] of A43.7's HPO-B sentence: meta-test pairs on a task that appears in training under another search space,
+    read from the tier-a manifest."""
+    return int(json.loads(Path(manifest_path).read_text())["tier_a"]["hpob_overlap"]["meta_test_pairs_with_a_pool_table"])
 
 
 # LCBench (CG15).
@@ -266,12 +290,13 @@ def pd1_tables(root: Path, shas: set[str]) -> tuple[list[T.Table], int]:
         rows = sorted(by_task[key], key=lambda r: r["trial"])
         curves = all(r["curve"] for r in rows)
         table = T.from_records(rows, list(PD1_FIELDS), "error", table_id=f"pd1-{dataset}-{model}-{batch}",
-                               dataset=f"pd1-{dataset}-{model}-{batch}", source=prov["path"],
-                               source_sha256=prov["sha256"], metric="best validation error rate (best_valid/error_rate)",
+                               dataset=f"pd1-{dataset}-{model}-{batch}",
+                               source=" + ".join(s["path"] for s in sources), source_sha256=prov["sha256"],
+                               metric="best validation error rate (best_valid/error_rate)",
                                metric_split="validation", bins=BINS, curve_key="curve" if curves else None,
                                description=f"PD1 {dataset} {model} batch {batch}: validation error rate")
         table.params.update({"pool_source": "pd1", "side": "pool", "task": f"{dataset}|{model}|{batch}",
-                             "pd1_files": [s["path"] for s in sources]})
+                             "pd1_sources": [dict(s) for s in sources]})
         out.append(table)
     return out, dropped
 
@@ -289,28 +314,33 @@ def full_guard(external_manifest: Path, extra_sources: Iterable[str] = ()) -> G.
     """HeldOutGuard with the committed fingerprints; registered sources from the external MANIFEST (HPO-B's
     unstated-metric allowance and its meta-test refusal included) plus the given Tier C source digests."""
     allow = G.ProvenanceAllowlist.from_manifest(external_manifest)
-    allow = G.ProvenanceAllowlist(sources=allow.sources | frozenset(extra_sources), unstated_sources=allow.unstated_sources,
-                                  refused_sources=allow.refused_sources)
+    allow = replace(allow, sources=allow.sources | frozenset(extra_sources), held_out_tasks=frozenset(held_out_tasks()))
     return G.HeldOutGuard.default(allow)
 
 
-def keep_or_refuse(table: T.Table, guard: G.HeldOutGuard, out: Path, folder: str) -> dict:
-    """The table's manifest row: refused by the guard, dropped under 100 cells, or kept and written."""
-    row = {"id": table.table_id, "family": table.params.get("pool_source"), "side": table.params.get("side"),
+def keep_or_refuse(table: T.Table, guard: G.HeldOutGuard, out: Path, folder: str, also_refuse: str | None = None,
+                   extra: Mapping[str, Any] | None = None) -> dict:
+    """The table's manifest row: refused by the guard, dropped under 100 cells, refused by ``also_refuse`` (the
+    "tasks" rule, after the size rule; "passes" stays true for the counts), or kept and written."""
+    row = {**dict(extra or {}), "id": table.table_id, "family": table.params.get("pool_source"),
+           "side": table.params.get("side"),
            "cells": len(table.space), "fields": len(table.space.fields), "records": table.params.get("records"),
            "draws_max": table.params.get("draws_max"), "has_curves": table.has_curves,
            "metric_split": table.provenance.metric_split, "source": table.provenance.source}
     reason = guard.reason(table)
     if reason:
-        return {**row, "status": "refused", "reason": reason}
+        return {**row, "status": "refused", "reason": reason, "passes": False}
     if len(table.space) < MIN_CELLS:
-        return {**row, "status": "dropped", "reason": f"{len(table.space)} cells, under {MIN_CELLS} (A42.5)"}
+        return {**row, "status": "dropped", "reason": f"{len(table.space)} cells, under {MIN_CELLS} (A42.5)",
+                "passes": False}
+    if also_refuse:
+        return {**row, "status": "refused", "reason": also_refuse, "passes": True}
     data = table_bytes(table)
     path = out / folder / f"{re.sub(r'[^A-Za-z0-9._-]+', '_', table.table_id)}.npz"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
-    return {**row, "status": "kept", "file": str(path.relative_to(out)), "content_digest": table.content_digest(),
-            "file_sha256": hashlib.sha256(data).hexdigest()}
+    return {**row, "status": "kept", "passes": True, "file": str(path.relative_to(out)),
+            "content_digest": table.content_digest(), "file_sha256": hashlib.sha256(data).hexdigest()}
 
 
 def write_manifest(out: Path, section: str, body: Any) -> dict:
@@ -336,15 +366,19 @@ def stage_tier_a(args: argparse.Namespace) -> dict:
     listed = G.ProvenanceAllowlist.from_manifest(ext_manifest)
     shas = set(listed.sources | listed.refused_sources)  # file identity; the meta-test file's keys only are read
     guard = full_guard(ext_manifest)
-    rows, notes = [], {}
+    rows, notes, overlap = [], {}, None
     families = args.families or ["hpob", "lcbench", "pd1", *REFUSED_FAMILIES]
     for family in families:
         if family in REFUSED_FAMILIES:
             rows.append({"id": f"{family}:*", "family": family, "side": None, "status": "refused",
                          "reason": REFUSED_FAMILIES[family], "opened": False})
         elif family == "hpob":
-            built, notes["hpob"] = read_hpob(root, shas, args.hpob_rule)
-            rows += [keep_or_refuse(t, guard, out, "tier_a/hpob") if t is not None else r for t, r in built]
+            built, hpob = read_hpob(root, shas, args.hpob_rule)
+            hpob_rows = [keep_or_refuse(t, guard, out, "tier_a/hpob", strict, r) if t is not None else r
+                         for t, r, strict in built]
+            rows += hpob_rows
+            notes["hpob"] = {k: v for k, v in hpob.items() if k != "lists"}
+            overlap = hpob_overlap(hpob_rows, hpob["lists"], args.hpob_rule)
         elif family == "lcbench":
             gate = lcbench_gate()
             notes["lcbench"] = gate
@@ -362,7 +396,8 @@ def stage_tier_a(args: argparse.Namespace) -> dict:
             rows += [keep_or_refuse(t, guard, out, "tier_a/pd1") for t in tables]
     body = {"git": git_label(), "rules": {"bins": BINS, "min_cells": MIN_CELLS, "hpob_rule": args.hpob_rule},
             "external_manifest_sha256": sha256_file(ext_manifest), "fingerprints_sha256": guard.fingerprints_sha256,
-            "notes": notes, "tables": sorted(rows, key=lambda r: (str(r["family"]), r["id"])), "counts": counts(rows)}
+            "notes": notes, "tables": sorted(rows, key=lambda r: (str(r["family"]), r["id"])), "counts": counts(rows),
+            "hpob_overlap": overlap}
     write_manifest(out, "tier_a", body)
     print(json.dumps({"tier_a": body["counts"]}, sort_keys=True))
     return body
@@ -437,9 +472,7 @@ def stage_tier_c(args: argparse.Namespace) -> dict:
                              "reason": str(error)})
             continue
         sources.append(table.provenance.source_sha256)
-        guard.allowlist = G.ProvenanceAllowlist(sources=guard.allowlist.sources | {table.provenance.source_sha256},
-                                                unstated_sources=guard.allowlist.unstated_sources,
-                                                refused_sources=guard.allowlist.refused_sources)
+        guard.allowlist = replace(guard.allowlist, sources=guard.allowlist.sources | {table.provenance.source_sha256})
         out_rows.append(keep_or_refuse(table, guard, out, "tier_c"))
     body = {"git": git_label(), "split_sha256": TIER_C_SPLIT_SHA256, "tables": out_rows, "sources": sorted(sources),
             "counts": counts(out_rows)}
@@ -449,6 +482,19 @@ def stage_tier_c(args: argparse.Namespace) -> dict:
 
 
 # Teachers (CG18).
+
+def a42_commit_problem(commit: str | None) -> str | None:
+    """Why ``commit`` is not A42's registration: it must be a commit, an ancestor of HEAD, and add A42's heading to
+    docs/PLAN.md (A42's opening paragraph lets the teacher episodes run only between its two commits)."""
+    if not commit or git("cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+        return "--a42-commit names no commit in this checkout"
+    if git("merge-base", "--is-ancestor", commit, "HEAD").returncode != 0:
+        return f"{commit} is not an ancestor of HEAD"
+    added = git("show", "--format=", commit, "--", "docs/PLAN.md").stdout
+    if not any(line.startswith("+## Amendment A42 ") for line in added.splitlines()):
+        return f"{commit} does not add '## Amendment A42' to docs/PLAN.md"
+    return None
+
 
 def built_tables(out: Path, side: str) -> list[T.Table]:
     manifest = json.loads((out / "MANIFEST.json").read_text())
@@ -463,23 +509,24 @@ def built_tables(out: Path, side: str) -> list[T.Table]:
 
 
 def teacher_core(out: Path, external: Path):
-    """The training side as the teacher sees it: the built pool (by source) and Tier B over the PatchTST and Tier A
-    spaces, MAIN_V4's reward, anonymise_share 0.5, and the full guard."""
+    """The training side as the teacher sees it: the built pool (by source) and Tier B by the sampler's two-step space
+    rule (as make_core), MAIN_V4's reward, anonymise_share 0.5, and the full guard."""
     from leaguetst.rl4 import objective
-    from leaguetst.rl4.core import Core, TableSampler, surrogate_spaces
+    from leaguetst.rl4.core import Core, TableSampler
 
     pool = built_tables(out, "pool")
     manifest = json.loads((out / "MANIFEST.json").read_text())
     guard = full_guard(external / "MANIFEST.json", manifest.get("tier_c", {}).get("sources", []))
-    sampler = TableSampler(surrogate_spaces(T.patchtst_space(), pool), pool=pool)
+    sampler = TableSampler([T.patchtst_space()], pool=pool)
     return Core(sampler, [], guard, objective.MAIN_V4, anonymise_share=0.5, seed=0)
 
 
 def stage_teachers(args: argparse.Namespace) -> dict:
     from leaguetst.rl4.teachers import run_teachers
 
-    if not args.a42_commit or git("cat-file", "-e", f"{args.a42_commit}^{{commit}}").returncode != 0:
-        raise SystemExit("refused: teacher episodes run only after A42's commit (--a42-commit names it)")
+    problem = a42_commit_problem(args.a42_commit)
+    if problem:
+        raise SystemExit(f"refused: teacher episodes run only after A42's commit ({problem})")
     out = Path(args.out)
     body = run_teachers(teacher_core(out, Path(args.external)), out / "teachers")
     body["a42_commit"] = args.a42_commit
@@ -490,6 +537,14 @@ def stage_teachers(args: argparse.Namespace) -> dict:
 
 # The training bundle (CG29 with CG15 to CG18).
 
+def held_out_tasks(split: Mapping[str, Any] | None = None) -> list[str]:
+    """The committed split's tasks that never become training data: A43's held-out groups and the ablation tasks."""
+    split = split or json.loads((ROOT / "configs" / "external_tasks.json").read_text())["split"]
+    check_split(split)
+    groups = split["groups"]
+    return sorted({t for g in split["held_out"] for t in groups[g]} | set(split.get("ablation") or []))
+
+
 def build_bundle(out: Path, bundle: Path, external: Path, bundle_manifest: Path, teachers: Path | None = None) -> dict:
     """Pack the training bundle and record its guard pass: tables/ (pool and V Tier A), pool.json, v.json,
     tier_b.json, tier_c_sources.json, the external MANIFEST, the teacher rows when given; then
@@ -497,6 +552,10 @@ def build_bundle(out: Path, bundle: Path, external: Path, bundle_manifest: Path,
     if bundle.exists() and any(bundle.iterdir()):
         raise SystemExit(f"{bundle} is not empty; a bundle is built once into a new folder")
     manifest = json.loads((out / "MANIFEST.json").read_text())
+    rule = manifest.get("tier_a", {}).get("rules", {}).get("hpob_rule")
+    if rule != "pairs":
+        raise SystemExit(f"refused: the tier-a manifest used HPO-B rule {rule!r}; the registered rule is 'pairs' "
+                         "(the critic's note to A42 and A43, item 1)")
     (bundle / "tables").mkdir(parents=True, exist_ok=True)
     lists: dict[str, list[dict]] = {"pool": [], "v": []}
     file_tables = []
@@ -521,14 +580,14 @@ def build_bundle(out: Path, bundle: Path, external: Path, bundle_manifest: Path,
          "m_seeds": f"{M_SEED_BASE} + 1000 x policy seed + i", "v_seeds": [V_SURROGATE_SEEDS[0], V_SURROGATE_SEEDS[-1]]},
         indent=1, sort_keys=True) + "\n")
     tier_c = sorted(manifest.get("tier_c", {}).get("sources", []))
-    (bundle / G.TIER_C_SOURCES).write_text(json.dumps({"sha256": tier_c}, indent=1) + "\n")
+    (bundle / G.TIER_C_SOURCES).write_text(json.dumps({"sha256": tier_c, "held_out_tasks": held_out_tasks()},
+                                                      indent=1) + "\n")
     shutil.copyfile(external / "MANIFEST.json", bundle / G.EXTERNAL_MANIFEST)
     if teachers is not None:
-        for name in ("sft_rows.jsonl", "teachers.json"):
+        for name in ("teacher_rows.jsonl", "teachers.json"):
             shutil.copyfile(teachers / name, bundle / name)
     allow = G.ProvenanceAllowlist.from_manifest(external / "MANIFEST.json")
-    allow = G.ProvenanceAllowlist(sources=allow.sources | frozenset(tier_c), unstated_sources=allow.unstated_sources,
-                                  refused_sources=allow.refused_sources)
+    allow = replace(allow, sources=allow.sources | frozenset(tier_c), held_out_tasks=frozenset(held_out_tasks()))
     record = G.build_bundle_record(file_tables, bundle, allow)
     files = G.write_bundle_files_manifest(bundle, bundle_manifest)
     return {"pool": len(lists["pool"]), "v": len(lists["v"]), "recorded": len(record["tables"]),

@@ -352,3 +352,22 @@ def test_a_restored_filter_window_makes_the_same_keep_decisions_and_holds_64_mea
     again = _core(guard)
     again.load_state_dict(first.state_dict())
     assert again.filter.recent.maxlen == 64 and list(again.filter.recent) == list(first.filter.recent)
+
+
+def test_a_table_without_a_reversible_field_is_a_unit_of_one_and_counts_once_toward_the_cap(guard):
+    """The critic's note item 2: a sparse table has no antithetic twin, passes the streaming filter as a unit of one
+    and counts as one group toward the cap."""
+    rng = np.random.default_rng(2)
+    records = [{"a": a, "b": b, "v": float(rng.random())} for a in (0, 1) for b in (0, 1, 2) if (a, b) != (1, 2)]
+    sparse = T.from_records(records, ("a", "b"), "v", table_id="tierA", dataset="d", source="s", source_sha256="a" * 64,
+                            metric="m", metric_split="validation")
+    assert T.reversible_fields(sparse.space) == []
+    drawn = TableSampler([SPACE4], pool=[sparse], mixture={"pool": 1.0})(6, 0, np.random.default_rng(1))
+    assert [t.provenance.builder for t in drawn] == ["converter.from_records"] * 6
+    assert all("pair" not in t.params for t in drawn)
+    core = _core(guard, preset=replace(PRESET, trainer=replace(PRESET.trainer, tables_per_update=3)))
+    core.filter.recent.extend(np.linspace(0.1, 0.2, 64))
+    before = len(core.filter.recent)
+    kept = [a is not None for a in core.batch_advantages([_fake_group(core, 0.4) for _ in range(4)], objective.MAIN)]
+    assert kept == [True, True, True, False]
+    assert len(core.filter.recent) == min(64, before + 4) and list(core.filter.recent)[-4:] == pytest.approx([0.4] * 4)

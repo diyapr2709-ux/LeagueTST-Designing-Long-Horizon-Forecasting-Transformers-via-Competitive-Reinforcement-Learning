@@ -686,6 +686,10 @@ class ProvenanceAllowlist:
     """Source files whose tables may carry an unstated metric split: HPO-B v3's only (A42.5)."""
     refused_sources: frozenset[str] = frozenset()
     """Source files refused whatever the converter does: HPO-B v3's meta-test file and its archive (A42.5, F3)."""
+    held_out_tasks: frozenset[str] = frozenset()
+    """Forecasting tasks of the committed split that never become training data: A43's held-out groups and the ETT2
+    ablation tasks (a second line beside the Tier C builder's split check). Their tables' digests do not exist before
+    A43's tables are built, so a Tier C table is refused by its task name."""
 
     @classmethod
     def from_manifest(cls, path: str | Path, **kwargs) -> "ProvenanceAllowlist":
@@ -728,6 +732,8 @@ class ProvenanceAllowlist:
         rq3x = is_rq3x_path(prov.source)
         if rq3x:
             return f"its source {prov.source!r} is {rq3x} (A40 R8)"
+        if prov.tier == "C" and ({table.dataset, str(table.params.get("task", ""))} & self.held_out_tasks):
+            return f"task {table.dataset!r} is held out of training by the committed split (A43, A42.5)"
         if {prov.root_sha256, prov.source_sha256} & self.refused_sources:
             return f"its source {prov.source!r} is HPO-B's meta-test split or the archive holding it (A42.5)"
         if prov.builder not in self.builders or prov.root_builder not in self.builders:

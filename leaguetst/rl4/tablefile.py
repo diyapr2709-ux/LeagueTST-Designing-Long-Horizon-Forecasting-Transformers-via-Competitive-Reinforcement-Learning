@@ -7,8 +7,10 @@ made in this process (tables.made_here), so guard.BundleGuard admits it only by 
 guard record.
 
 The training bundle holds tables/<name>.npz for every file table, pool.json (each pool table's file, its pool source:
-hpob, lcbench, pd1 or tier_c) and v.json (V's Tier A tables and its surrogate seed list). ``bundle_pool`` reads them
-at the training venue, every file first checked against the committed bundle manifest (guard.bundle_file).
+hpob, lcbench, pd1 or tier_c) and v.json (V's Tier A tables and its surrogate seed list). ``bundle_pool`` reads the
+pool at the training venue and never opens v.json or a V file (A42.5: V is never read by a training process);
+``bundle_v`` reads V for the gates. Every file is first checked against the committed bundle manifest
+(guard.bundle_file).
 """
 
 from __future__ import annotations
@@ -130,22 +132,32 @@ def load_table(path: str | Path, check: bool = True) -> T.Table:
     return table
 
 
-def bundle_pool(bundle: str | Path, manifest: str | Path | None = None) -> tuple[list[T.Table], list[T.Table]]:
-    """(pool tables, V's Tier A tables) from the training bundle, each file checked against the committed manifest;
-    every pool table carries its pool source in params["pool_source"]."""
-    from leaguetst.rl4.guard import HeldOutTableError, bundle_file, bundle_lists
+def _listed(bundle: str | Path, name: str, manifest: str | Path | None) -> dict:
+    from leaguetst.rl4.guard import bundle_file, bundle_lists
 
-    def listed(name: str) -> list[dict]:
-        return json.loads(bundle_file(bundle, name, manifest).read_text())["tables"] if bundle_lists(name, manifest) \
-            else []
+    if not bundle_lists(name, manifest):
+        return {"tables": []}
+    return json.loads(bundle_file(bundle, name, manifest).read_text())
 
-    pool, v = [], []
-    for row in listed("pool.json"):
+
+def bundle_pool(bundle: str | Path, manifest: str | Path | None = None) -> list[T.Table]:
+    """The training bundle's pool tables, each file checked against the committed manifest, each carrying its pool
+    source in params["pool_source"]; v.json and V's files are never opened."""
+    from leaguetst.rl4.guard import HeldOutTableError, bundle_file
+
+    pool = []
+    for row in _listed(bundle, "pool.json", manifest)["tables"]:
         if row.get("source") not in POOL_SOURCES:
             raise HeldOutTableError(f"pool table {row.get('file')} names no admitted pool source")
         table = load_table(bundle_file(bundle, row["file"], manifest))
         table.params["pool_source"] = row["source"]
         pool.append(table)
-    for row in listed("v.json"):
-        v.append(load_table(bundle_file(bundle, row["file"], manifest)))
-    return pool, v
+    return pool
+
+
+def bundle_v(bundle: str | Path, manifest: str | Path | None = None) -> tuple[list[T.Table], dict]:
+    """V's Tier A tables (HPO-B v3 meta-validation) and v.json's body, for the gates only."""
+    from leaguetst.rl4.guard import bundle_file
+
+    body = _listed(bundle, "v.json", manifest)
+    return [load_table(bundle_file(bundle, row["file"], manifest)) for row in body["tables"]], body

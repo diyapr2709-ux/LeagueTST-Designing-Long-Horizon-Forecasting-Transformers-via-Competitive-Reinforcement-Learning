@@ -6,8 +6,10 @@
 * Searches: per table, 4 TPE episodes (baselines.OptunaTPE, multivariate) at search seeds 0 to 3, budget 50 (the
   preset's search budget) and k = 8 at every step (eight asks before the tells: TPE proposes eight configs from the
   history, and their values reach it only at the next step), through Core.teacher_episode with MAIN_V4's reward.
-* ReST-EM: the best 2 episodes of each table by terminal return (ties by episode id, sft.select_episodes' order)
-  are selected; R is the number of SFT rows they give (A42.14).
+* ReST-EM, applied once: teacher_rows.jsonl holds every episode's rows, and the SFT (train.py, sft.select_episodes
+  at A42.6's keep fraction 0.5) keeps the best 2 of each table's 4 by terminal return, ties by episode id. R, the
+  number of rows the SFT trains on (A42.14), is counted here by that same function on that same file; the records'
+  "selected" marks agree with it.
 * Claude replacement (only after a tier passes G-T): in the sampler's order, a table's 4 TPE episodes are replaced by
   4 anonymised Claude episodes when the teacher phase can still reserve 4 whole searches (claude.teacher.run_search's
   reservation) and all 4 complete; replacement stops at the first table whose 4 reservations would pass the $90
@@ -102,12 +104,12 @@ def select(records: list[dict], keep: int = KEEP) -> None:
 def run_teachers(core: Any, out: str | Path, tables: Sequence[Table] | None = None,
                  tpe: Callable[[], Any] | None = None, claude: ClaudeTeacher | None = None,
                  seeds: Sequence[int] = SEARCH_SEEDS, k: int = K, keep: int = KEEP) -> dict[str, Any]:
-    """Every table's 4 TPE episodes (or, table by table, the Claude tier's), ReST-EM selection, and the files:
-    episodes.jsonl (every episode's rows), sft_rows.jsonl (the selected episodes' rows) and teachers.json (counts and
-    digests). Returns teachers.json's body; nothing per table is printed."""
+    """Every table's 4 TPE episodes (or, table by table, the Claude tier's) and the files: episodes.jsonl (every
+    episode's record and rows), teacher_rows.jsonl (every episode's rows, the SFT's input, selected once there) and
+    teachers.json (counts, R and digests). Returns teachers.json's body; nothing per table is printed."""
     from leaguetst.rl4.baselines import OptunaTPE
     from leaguetst.rl4.freeze import write_hidden
-    from leaguetst.rl4.llm.sft import episode_rows
+    from leaguetst.rl4.llm.sft import episode_rows, select_episodes
 
     if float(core.spec.search_budget) != BUDGET or int(k) != K or tuple(seeds) != SEARCH_SEEDS:
         raise ValueError(f"teacher episodes run at budget {BUDGET:g}, k = {K} and search seeds {SEARCH_SEEDS} (A42.5)")
@@ -138,9 +140,14 @@ def run_teachers(core: Any, out: str | Path, tables: Sequence[Table] | None = No
                             "transcript_sha256": (result or {}).get("transcript_sha256"),
                             "rows": episode_rows(traj, teacher, eid)})
     select(records, keep)
-    rows = [row for rec in records if rec["selected"] for row in rec["rows"]]
+    every = [row for rec in records for row in rec["rows"]]
+    trained = select_episodes(every, keep / len(seeds))
+    marked = {(r["table"], r["episode_id"]) for r in records if r["selected"]}
+    if {(row["table_id"], row["episode_id"]) for row in trained} != marked:
+        raise RuntimeError("the SFT's selection differs from the teacher's best-2 marks")
     digests = {"episodes.jsonl": write_hidden(out / "episodes.jsonl", records, lines=True),
-               "sft_rows.jsonl": write_hidden(out / "sft_rows.jsonl", rows, lines=True)}
+               "teacher_rows.jsonl": write_hidden(out / "teacher_rows.jsonl", every, lines=True)}
+    rows = trained
     body = {"tables": len(tables), "searches_per_table": len(seeds), "search_seeds": [int(s) for s in seeds],
             "k": int(k), "budget": float(core.spec.search_budget), "sampler_seed": TEACHER_SEED, "keep": keep,
             "episodes": len(records), "selected_episodes": sum(r["selected"] for r in records), "R": len(rows),

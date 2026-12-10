@@ -283,8 +283,23 @@ def test_teacher_runner_runs_four_tpe_searches_at_k8_and_keeps_the_best_two(tmp_
     assert body["episodes"] == 12 and body["selected_episodes"] == 6 and body["k"] == 8 and body["budget"] == 50
     assert body["sampler_seed"] == 20261208 and body["search_seeds"] == [0, 1, 2, 3]
     records = [json.loads(x) for x in (tmp_path / "t" / "episodes.jsonl").read_text().splitlines()]
-    rows = [json.loads(x) for x in (tmp_path / "t" / "sft_rows.jsonl").read_text().splitlines()]
+    from leaguetst.rl4.llm import sft
+
+    sys.path.insert(0, str(ROOT / "scripts" / "rl4_launch"))
+    try:
+        import train
+    finally:
+        sys.path.remove(str(ROOT / "scripts" / "rl4_launch"))
+    every = sft.load_rows(tmp_path / "t" / "teacher_rows.jsonl")
+    rows = sft.select_episodes(every, train.SFT_REGISTERED["keep_fraction"])
+    # F3: the SFT selects once, the best 2 of each table's 4, and R counts exactly what it trains on
     assert len(rows) == body["R"] and all(r["k"] == 8 for r in rows)
+    per_table = {}
+    for r in rows:
+        per_table.setdefault(r["table_id"], set()).add(r["episode_id"])
+    assert len(per_table) == 3 and all(len(e) == 2 for e in per_table.values())
+    assert {r["episode_id"] for r in rows} == {r["episode_id"] for r in records if r["selected"]}
+    assert not (tmp_path / "t" / "sft_rows.jsonl").exists()
     for i in range(3):
         mine = sorted((r for r in records if r["table_index"] == i), key=lambda r: (-r["terminal_return"], r["episode_id"]))
         assert [r["selected"] for r in mine] == [True, True, False, False] and {r["teacher"] for r in mine} == {"tpe"}
@@ -407,7 +422,7 @@ def test_xt_derived_outputs_are_written_unseen_and_the_freeze_record_holds_hashe
 def test_the_bundle_chains_the_tables_teachers_record_and_manifest(built, tmp_path):
     from leaguetst.rl4 import teachers as TE
     from leaguetst.rl4.core import make_core
-    from leaguetst.rl4.tablefile import bundle_pool
+    from leaguetst.rl4.tablefile import bundle_pool, bundle_v
 
     ext, out, rows = built
     teachers = tmp_path / "teachers"
@@ -418,9 +433,9 @@ def test_the_bundle_chains_the_tables_teachers_record_and_manifest(built, tmp_pa
     assert body["pool"] == sum(r["side"] == "pool" for r in kept) and body["v"] == sum(r["side"] == "v" for r in kept)
     assert body["recorded"] == len(kept)
     files = json.loads(manifest.read_text())["files"]
-    assert {"guard_record.json", "pool.json", "v.json", "tier_b.json", "sft_rows.jsonl", G.EXTERNAL_MANIFEST,
+    assert {"guard_record.json", "pool.json", "v.json", "tier_b.json", "teacher_rows.jsonl", G.EXTERNAL_MANIFEST,
             G.TIER_C_SOURCES} <= set(files)
-    pool, v = bundle_pool(bundle, manifest)
+    pool, (v, _) = bundle_pool(bundle, manifest), bundle_v(bundle, manifest)
     assert {t.params["pool_source"] for t in pool} == {"hpob", "lcbench", "pd1"} and len(v) == 1
     core = make_core("MAIN_V4", validation=1, space={"a": [0, 1, 2], "b": [0, 1]}, bundle=str(bundle),
                      bundle_manifest=str(manifest))
@@ -461,3 +476,154 @@ def test_a_sparse_tier_a_space_is_relabelled_only_on_the_fields_it_allows():
     drawn = sampler(40, 0, np.random.default_rng(3))
     assert len(drawn) == 40
     assert {t.provenance.root_digest or t.content_digest() for t in drawn} == {sparse.content_digest()}
+
+
+# The critic's Addendum 6 (C1, C2, note item 2) and the CG15-CG19 verifier's F3 to F5.
+
+def test_c1_the_cross_space_overlap_is_counted_under_both_rules_and_a_tasks_manifest_is_refused(built, tmp_path):
+    ext, out, rows = built
+    assert rows["hpob-7607-9983"]["status"] == "kept" and rows["hpob-7607-9983"]["meta_test_task"]
+    manifest = json.loads((out / "MANIFEST.json").read_text())["tier_a"]
+    want = {"rule": "pairs", "pool_tables_on_meta_test_tasks": 1, "v_tables_on_meta_test_tasks": 0,
+            "meta_test_pairs": 2, "meta_test_pairs_with_a_pool_table": 1, "meta_test_tasks_with_a_pool_table": 1}
+    assert manifest["hpob_overlap"] == want and BT.a43_m(out / "MANIFEST.json") == 1
+    strict = BT.main(["tier-a", "--external", str(ext), "--out", str(tmp_path / "strict"), "--families", "hpob",
+                      "--hpob-rule", "tasks"])
+    row = {r["id"]: r for r in strict["tables"]}["hpob-7607-9983"]
+    assert row["status"] == "refused" and "another search space" in row["reason"] and row["passes"]
+    assert not (tmp_path / "strict" / "tier_a" / "hpob" / "hpob-7607-9983.npz").exists()
+    assert strict["hpob_overlap"] == {**want, "rule": "tasks"}
+    with pytest.raises(SystemExit, match="registered rule is 'pairs'"):
+        BT.build_bundle(tmp_path / "strict", tmp_path / "bundle", ext, tmp_path / "m.json")
+
+
+def _sources_pool(hpob=4, lcbench=2, pd1=1, tier_c=2):
+    def tagged(seed, source, tier="A"):
+        space = T.Space.product({"a": list(range(2 + seed % 3)), "b": [0, 1]})
+        table = T.surrogate_table(space, seed, f"{source}-{seed}")
+        table.params["pool_source"] = source
+        builder = "records.patchtst" if tier == "C" else "converter.from_records"
+        table.provenance = T.Provenance(tier=tier, builder=builder, source=f"{source}.json", source_sha256="a" * 64,
+                                        metric="m", metric_split="validation")
+        return table
+
+    return ([tagged(i, "hpob") for i in range(hpob)] + [tagged(100 + i, "lcbench") for i in range(lcbench)]
+            + [tagged(200 + i, "pd1") for i in range(pd1)] + [tagged(300 + i, "tier_c", "C") for i in range(tier_c)])
+
+
+def test_c2_a_surrogate_space_is_drawn_by_family_then_by_table():
+    from leaguetst.rl4.core import TableSampler
+
+    patchtst = T.Space.product({"p": [0, 1, 2], "q": [0, 1]})
+
+    def shares(pool, n=20000):
+        sampler = TableSampler([patchtst], pool=pool, mixture={"surrogate": 1.0}, antithetic=False)
+        owner = {id(t.space): t.params["pool_source"] for t in pool if t.provenance.tier == "A"}
+        rng = np.random.default_rng(11)
+        drawn = [sampler.surrogate_space(rng) for _ in range(n)]
+        families = ["patchtst" if s is patchtst else owner[id(s)] for s in drawn]
+        return {f: families.count(f) / n for f in ("patchtst", "hpob", "lcbench", "pd1")}, families, sampler
+
+    base, families, sampler = shares(_sources_pool())
+    assert "tier_c" not in families and all(abs(v - 0.25) < 0.015 for v in base.values()), base
+    grown, _, _ = shares(_sources_pool(hpob=40))
+    assert abs(grown["patchtst"] - base["patchtst"]) < 0.015 and abs(grown["hpob"] - 0.25) < 0.015
+    tables = sampler(30, 0, np.random.default_rng(4))
+    allowed = {id(patchtst)} | {id(t.space) for t in sampler.pool if t.provenance.tier == "A"}
+    assert all(id(t.space) in allowed for t in tables)
+    from leaguetst.rl4 import core as C
+
+    assert not hasattr(C, "surrogate_spaces")
+    lone, _, _ = shares([])
+    assert lone["patchtst"] == 1.0
+
+
+def test_note_item_2_the_realised_draw_shares_come_from_the_logged_transforms():
+    from leaguetst.rl4 import objective
+    from leaguetst.rl4.core import Core, TableSampler, draw_kind, draw_shares
+
+    assert draw_kind({"root_builder": "generator.surrogate", "transforms": []}) == ("surrogate", False)
+    assert draw_kind({"root_builder": "converter.from_records", "transforms": []}) == ("pool", False)
+    assert draw_kind({"root_builder": "converter.from_records",
+                      "transforms": ["generator.relabel", "generator.antithetic"]}) == ("relabelled", True)
+    assert draw_kind({"transforms": ["generator.relabel", "generator.partial_shuffle"]})[0] == "shuffled"
+    assert draw_kind({"transforms": ["generator.subsample"]})[0] == "subsample"
+    rng = np.random.default_rng(2)
+    records = [{"a": a, "b": b, "v": float(rng.random())} for a in (0, 1) for b in (0, 1, 2) if (a, b) != (1, 2)]
+    sparse = T.from_records(records, ("a", "b"), "v", table_id="tierA", dataset="d", source="s", source_sha256="a" * 64,
+                            metric="m", metric_split="validation")
+    sparse.params["pool_source"] = "pd1"
+    full = _sources_pool(hpob=1, lcbench=0, pd1=0, tier_c=0)[0]
+    allow = fixture_allowlist(sources=frozenset({"a" * 64}))
+    for pool, kind in (([sparse], "pool"), ([full], "relabelled")):
+        core = Core(TableSampler([full.space], pool=pool, mixture={"relabelled": 1.0}), [],
+                    G.BundleGuard(allow, [sparse.content_digest(), full.content_digest()]), objective.MAIN_V4)
+        core.training_tables(20, 0, np.random.default_rng(5))
+        got = draw_shares(core.update_stats()["draws"])
+        assert got["draws"] == 20 and got["shares"][kind] == 1.0
+        assert (got["twin_share"] == 0.0) == (kind == "pool")
+
+
+def test_f4_a_training_core_never_opens_v(built, tmp_path):
+    """A42.5: V is never read by a training process. make_core with a bundle opens no V file and not v.json."""
+    from leaguetst.rl4 import teachers as TE
+
+    ext, out, rows = built
+    teachers = tmp_path / "teachers"
+    TE.run_teachers(_teacher_core(), teachers, tables=TE.teacher_tables(_teacher_core(), n=1))
+    bundle, manifest = tmp_path / "bundle", tmp_path / "manifest.json"
+    BT.build_bundle(out, bundle, ext, manifest, teachers)
+    v_files = [str(bundle / r["file"]) for r in json.loads((bundle / "v.json").read_text())["tables"]]
+    assert v_files
+    code = ("import sys, json\n"
+            f"watch = {json.dumps(v_files + [str(bundle / 'v.json')])}\n"
+            "hits = []\n"
+            "sys.addaudithook(lambda e, a: hits.append(str(a[0])) if e == 'open' and str(a[0]) in watch else None)\n"
+            "from leaguetst.rl4.core import make_core\n"
+            f"core = make_core('MAIN_V4', validation=1, space={{'a': [0, 1, 2], 'b': [0, 1]}}, bundle={str(bundle)!r}, "
+            f"bundle_manifest={str(manifest)!r})\n"
+            "assert core.sampler.pool\n"
+            "print('HITS', len(hits))\n")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "HITS 0" in done.stdout
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        import rl4_gates
+    finally:
+        sys.path.remove(str(ROOT / "scripts"))
+    v = rl4_gates.v_set(2, bundle, manifest)
+    assert [t.table_id for t in v[:1]] == ["hpob-5970-6"] and len(v) == 3
+    tier_c = json.loads((bundle / G.TIER_C_SOURCES).read_text())
+    assert set(tier_c["held_out_tasks"]) == set(BT.held_out_tasks()) and tier_c["held_out_tasks"]
+
+
+def test_f5_the_teacher_gate_takes_only_a42_s_registration_commit():
+    assert BT.a42_commit_problem("aa6097b2") is None
+    assert "does not add" in BT.a42_commit_problem("a5bff427")
+    assert "names no commit" in BT.a42_commit_problem("0" * 40)
+    assert "names no commit" in BT.a42_commit_problem(None)
+
+
+def test_a43_s_held_out_and_ablation_tasks_are_refused_at_the_venue_by_name():
+    split = _split()
+    names = BT.held_out_tasks(split)
+    held = split["groups"][split["held_out"][0]][0]
+    assert held in names and set(split["ablation"]) <= set(names)
+    rows = _xt_rows(held, np.random.default_rng(8))
+    table = T.from_patchtst_records(rows, table_id=f"tierc-{held}", dataset=held, source="/x/ledger.jsonl#XT",
+                                    source_sha256="d" * 64, tier="C",
+                                    series_check={"passed": True, "checker": G.EXTERNAL_CONTENT_CHECK,
+                                                  "threshold": 0.98, "max_r": 0.5})
+    allow = G.ProvenanceAllowlist(sources=frozenset({"d" * 64}), held_out_tasks=frozenset(names))
+    assert "held out of training" in G.BundleGuard(allow, [table.content_digest()]).reason(table)
+    assert G.BundleGuard(G.ProvenanceAllowlist(sources=frozenset({"d" * 64})),
+                         [table.content_digest()]).reason(table) is None
+
+
+def test_pd1_provenance_names_every_source_file(built):
+    ext, out, rows = built
+    for row in (r for r in rows.values() if r["family"] == "pd1"):
+        table = BT.load_table(out / row["file"])
+        assert all(rel in table.provenance.source for rel in BT.PD1_FILES)
+        assert [s["path"] for s in table.params["pd1_sources"]] == list(BT.PD1_FILES)
