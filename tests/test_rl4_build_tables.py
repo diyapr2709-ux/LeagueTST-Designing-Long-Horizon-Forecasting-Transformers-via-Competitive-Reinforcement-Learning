@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import importlib.util
 import json
+import re
 import math
 import subprocess
 import sys
@@ -627,3 +628,44 @@ def test_pd1_provenance_names_every_source_file(built):
         table = BT.load_table(out / row["file"])
         assert all(rel in table.provenance.source for rel in BT.PD1_FILES)
         assert [s["path"] for s in table.params["pd1_sources"]] == list(BT.PD1_FILES)
+
+
+def test_n1_a_pool_table_drawn_again_gets_its_own_code_and_the_selections_agree(tmp_path):
+    """Confirmation N1: a pool table repeats among the teacher's draws (as it is, and through a relabel that falls back
+    to it). Each draw position gets its own opaque code, so R, the SFT's selection and the teacher's marks agree and
+    keep 2 per position; the code reveals neither the table's id nor its source."""
+    from leaguetst.rl4 import objective
+    from leaguetst.rl4 import teachers as TE
+    from leaguetst.rl4.core import Core, TableSampler
+    from leaguetst.rl4.llm import sft
+    from tests.rl4_fixtures import make_table
+
+    rng = np.random.default_rng(6)
+    full = T.Space.product({"a": [0, 1, 2], "b": [0, 1], "c": ["x", "y"]})
+    shared = make_table(full, {c: [float(rng.random())] for c in full.ids}, table_id="hpob-5970-31",
+                        dataset="openml-task-31")
+    shared.params["pool_source"] = "hpob"
+    records = [{"a": a, "b": b, "v": float(rng.random())} for a in (0, 1, 2) for b in (0, 1) if (a, b) != (2, 1)]
+    sparse = T.from_records(records, ("a", "b"), "v", table_id="pd1-mnist-cnn-256", dataset="pd1", source="s",
+                            source_sha256="a" * 64, metric="m", metric_split="validation")
+    sparse.params["pool_source"] = "pd1"
+    guard = G.BundleGuard(fixture_allowlist(sources=frozenset({"a" * 64})),
+                          [shared.content_digest(), sparse.content_digest()])
+    core = Core(TableSampler([full], pool=[shared, sparse], mixture={"pool": 0.5, "relabelled": 0.5}), [], guard,
+                objective.MAIN_V4, anonymise_share=0.5, seed=0)
+    tables = TE.teacher_tables(core, n=12)
+    names = [t.table_id for t in tables]
+    assert len(set(names)) < len(names)
+    codes = [core.table_id(t) for t in tables]
+    assert len(set(codes)) == len(tables)
+    assert all(re.fullmatch(r"tab[0-9a-f]{12}", c) and "5970" not in c and "pd1" not in c for c in codes)
+    body = TE.run_teachers(core, tmp_path / "t", tables=tables)
+    every = sft.load_rows(tmp_path / "t" / "teacher_rows.jsonl")
+    chosen = sft.select_episodes(every, 0.5)
+    assert len(chosen) == body["R"]
+    per_code: dict[str, set] = {}
+    for row in chosen:
+        per_code.setdefault(row["table_id"], set()).add(row["episode_id"])
+    assert len(per_code) == len(tables) and all(len(e) == 2 for e in per_code.values())
+    marks = [json.loads(x) for x in (tmp_path / "t" / "episodes.jsonl").read_text().splitlines()]
+    assert {r["episode_id"] for r in marks if r["selected"]} == {r["episode_id"] for r in chosen}

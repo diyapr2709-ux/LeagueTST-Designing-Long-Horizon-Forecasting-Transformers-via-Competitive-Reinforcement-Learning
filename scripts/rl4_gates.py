@@ -54,12 +54,15 @@ Returns = dict[tuple[str, int], float]
 
 def v_set(n: int, bundle: str | Path | None = None, manifest: str | Path | None = None) -> list[Table]:
     """A42.5's V: every HPO-B v3 meta-validation table in the training bundle's v.json (checked against the committed
-    bundle manifest) and ``n`` Tier B surrogates over the PatchTST space at V's seeds."""
+    bundle manifest and run through the venue's BundleGuard, as training tables are) and ``n`` Tier B surrogates over
+    the PatchTST space at V's seeds."""
     tier_a: list[Table] = []
     if bundle:
+        from leaguetst.rl4.core import bundle_guard
         from leaguetst.rl4.tablefile import bundle_v
 
         tier_a, _ = bundle_v(bundle, manifest)
+        bundle_guard(str(bundle), str(manifest) if manifest else None).check(tier_a)
     return tier_a + v_tables(n)
 
 

@@ -221,10 +221,11 @@ class TableSampler:
         by_source = list(self.sources().values())
         tables = by_source[int(rng.integers(len(by_source)))]
         parent = tables[int(rng.integers(len(tables)))]
+        here = f"u{update}-{index}"
         if kind == "pool":
-            return parent.tagged()
+            return parent.tagged(draw=here)
         free = relabel_fields(parent.space)
-        moved = relabel(parent, seed, free) if free else parent.tagged()
+        moved = relabel(parent, seed, free) if free else parent.tagged(draw=here)
         if kind == "shuffled":
             return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
         if kind == "subsample":
@@ -315,8 +316,12 @@ class Core:
             raise ValueError(f"the trainer config disagrees with preset {p.name}: " + "; ".join(wrong))
 
     def table_id(self, table: Table) -> str:
-        """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in."""
-        code = "tab" + hashlib.sha256(table.table_id.encode()).hexdigest()[:12]
+        """An opaque code ("tab" and 12 hex digits) that B's id screen and prompts can never read a name in. A drawn
+        table that keeps a pool table's id (drawn as it is, or a relabel that falls back to it, and their twins)
+        carries its draw position in params["draw"], which enters the hash, so two draws of one pool table get two
+        codes; the code still reveals neither the table's id nor its source."""
+        key = table.table_id + (f"|draw:{table.params['draw']}" if "draw" in table.params else "")
+        code = "tab" + hashlib.sha256(key.encode()).hexdigest()[:12]
         self._names[code] = table.table_id
         return code
 
@@ -509,23 +514,11 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. With a bundle, the pool
     is the bundle's Tier A and Tier C tables (tablefile.bundle_pool, which never opens V's files), drawn by source
     (CG16), and a surrogate's space is drawn by the same two-step rule (TableSampler.surrogate_space)."""
-    import json
-
-    from leaguetst.rl4.guard import (EXTERNAL_MANIFEST, TIER_C_SOURCES, BundleGuard, ProvenanceAllowlist, bundle_file,
-                                     bundle_lists)
-
     if isinstance(preset, str):
         preset = getattr(objective, preset)
     grid = patchtst_space() if space == "patchtst" else Space.product(dict(space))
     surrogate_prior = SurrogatePrior(**{k: tuple(v) if isinstance(v, list) else v for k, v in dict(prior or {}).items()})
-    if bundle and manifest is None and bundle_lists(EXTERNAL_MANIFEST, bundle_manifest):
-        manifest = str(bundle_file(bundle, EXTERNAL_MANIFEST, bundle_manifest))
-    allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
-    if bundle and bundle_lists(TIER_C_SOURCES, bundle_manifest):
-        extra = json.loads(bundle_file(bundle, TIER_C_SOURCES, bundle_manifest).read_text())
-        allowlist = replace(allowlist, sources=allowlist.sources | frozenset(extra["sha256"]),
-                            held_out_tasks=frozenset(extra.get("held_out_tasks", ())))
-    guard = BundleGuard.from_bundle(bundle, allowlist, bundle_manifest) if bundle else BundleGuard(allowlist)
+    guard = bundle_guard(bundle, bundle_manifest, manifest)
     if not 0 <= validation <= 1000:
         raise ValueError("at most 1000 meta-validation tables per core seed")
     held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
@@ -537,6 +530,25 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
         pool = bundle_pool(bundle, bundle_manifest)
     sampler = TableSampler([grid], pool=pool, prior=surrogate_prior)
     return Core(sampler, held, guard, preset, anonymise_share=anonymise_share, seed=seed)
+
+
+def bundle_guard(bundle: str | None = None, bundle_manifest: str | None = None, manifest: str | None = None):
+    """The training venue's guard (make_core's, and the gates' on V's Tier A tables): BundleGuard over the bundle's
+    checked guard record, with the registered sources and HPO-B's unstated-metric sources from the bundle's copy of
+    the external MANIFEST (else ``manifest``), the Tier C source digests and the held-out task names."""
+    import json
+
+    from leaguetst.rl4.guard import (EXTERNAL_MANIFEST, TIER_C_SOURCES, BundleGuard, ProvenanceAllowlist, bundle_file,
+                                     bundle_lists)
+
+    if bundle and manifest is None and bundle_lists(EXTERNAL_MANIFEST, bundle_manifest):
+        manifest = str(bundle_file(bundle, EXTERNAL_MANIFEST, bundle_manifest))
+    allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
+    if bundle and bundle_lists(TIER_C_SOURCES, bundle_manifest):
+        extra = json.loads(bundle_file(bundle, TIER_C_SOURCES, bundle_manifest).read_text())
+        allowlist = replace(allowlist, sources=allowlist.sources | frozenset(extra["sha256"]),
+                            held_out_tasks=frozenset(extra.get("held_out_tasks", ())))
+    return BundleGuard.from_bundle(bundle, allowlist, bundle_manifest) if bundle else BundleGuard(allowlist)
 
 
 DRAW_KINDS = ("surrogate", "pool", "relabelled", "shuffled", "subsample")
