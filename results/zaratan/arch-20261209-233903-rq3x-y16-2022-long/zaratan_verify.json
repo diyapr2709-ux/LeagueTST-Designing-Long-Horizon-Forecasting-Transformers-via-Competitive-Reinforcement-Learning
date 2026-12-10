@@ -1,0 +1,52 @@
+{
+  "job": "arch-20261209-233903-rq3x-y16-2022-long",
+  "runs": [
+    "arch-20261209-233903-rq3x-y16-2022-long"
+  ],
+  "slurm_ids": [
+    "24484822"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-12-10T10:36:55+00:00",
+  "ckpt_items": "*",
+  "su_used": 19.60388888888889,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_1 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_2 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_3 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv"
+    },
+    {
+      "result": "PASS",
+      "detail": "records: 128 parse with every ledger field"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 256 checkpoint and per-window SHA-256 values match their files on Zaratan; 256 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say mig-1g.5gb on cuda from a probed host; git_hash is 79cb9c3a33a3ffa461d5ebc6c4650cba01cf5dd4 in every record and in all 260 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "later segment: no later.npy, LATER_MANIFEST.json, later-score or results/rq3x/later file under /scratch/zt1/project/msai635/user/diyapr/leaguetst"
+    },
+    {
+      "result": "PASS",
+      "detail": "retention (A40 R4): 256 checkpoint and per-window files of 128 records of ['RQ3X_Y16'] are on the Mac with their records' SHA-256"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 19.60 SU over 1 run(s) (worst case 63.00); arch 773.56 of 2500.0; LeagueTST 1612.47 of 4000"
+    }
+  ]
+}
