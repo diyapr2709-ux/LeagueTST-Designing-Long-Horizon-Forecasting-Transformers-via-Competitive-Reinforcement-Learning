@@ -669,3 +669,34 @@ def test_n1_a_pool_table_drawn_again_gets_its_own_code_and_the_selections_agree(
     assert len(per_code) == len(tables) and all(len(e) == 2 for e in per_code.values())
     marks = [json.loads(x) for x in (tmp_path / "t" / "episodes.jsonl").read_text().splitlines()]
     assert {r["episode_id"] for r in marks if r["selected"]} == {r["episode_id"] for r in chosen}
+
+
+def test_two_relabelled_draws_with_the_same_mapping_get_distinct_codes_and_the_selections_agree(tmp_path):
+    """Every pool-derived draw carries its draw position: on a pool table with four relabellings, relabelled draws
+    repeat a mapping (and so a table id), yet each draw position gets its own code, and the teacher's marks, R and
+    the SFT's selection still agree at 2 per position."""
+    from leaguetst.rl4 import objective
+    from leaguetst.rl4 import teachers as TE
+    from leaguetst.rl4.core import Core, TableSampler
+    from leaguetst.rl4.llm import sft
+    from tests.rl4_fixtures import make_table
+
+    rng = np.random.default_rng(9)
+    small = T.Space.product({"a": [0, 1], "b": ["x", "y"]})
+    shared = make_table(small, {c: [float(rng.random())] for c in small.ids}, table_id="lcb-adult", dataset="lcb")
+    shared.params["pool_source"] = "lcbench"
+    guard = G.BundleGuard(fixture_allowlist(), [shared.content_digest()])
+    core = Core(TableSampler([small], pool=[shared], mixture={"relabelled": 1.0}, antithetic=False), [], guard,
+                objective.MAIN_V4, anonymise_share=0.5, seed=0)
+    tables = TE.teacher_tables(core, n=10)
+    assert all(t.provenance.builder == "generator.relabel" for t in tables)
+    ids = [t.table_id for t in tables]
+    assert len(set(ids)) < len(ids)
+    codes = [core.table_id(t) for t in tables]
+    assert len(set(codes)) == len(tables) and all("adult" not in c for c in codes)
+    body = TE.run_teachers(core, tmp_path / "t", tables=tables)
+    chosen = sft.select_episodes(sft.load_rows(tmp_path / "t" / "teacher_rows.jsonl"), 0.5)
+    per_code: dict[str, set] = {}
+    for row in chosen:
+        per_code.setdefault(row["table_id"], set()).add(row["episode_id"])
+    assert len(chosen) == body["R"] and len(per_code) == len(tables) and all(len(e) == 2 for e in per_code.values())
