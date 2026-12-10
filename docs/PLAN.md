@@ -1676,3 +1676,1104 @@ so the owner may reword or revert it. It changes no rule.
 * Note 1's R3 bullet opens with "[narrower than | not narrower than]"; its own sub-bullets fix the three words
   (narrower than | wider than | not shown to be narrower than), which the code applies.
 * Nothing in A41 or note 1 changes; the original lines are left as written.
+
+
+## Registration of A42 and A43 (committed 10 Dec 2026, ET; before any attempt-4 value, G-S smoke, policy, SFT student, teacher episode of this registration or Claude call)
+
+Commit record, not part of the registered text. The text below is the critic-accepted registration with every
+replacement of the critic's verdict and Addenda 2 to 5 applied word for word (E1 to E23; W1 to W9; Addendum 3's two
+sentences; Addendum 4's N15-1, N15-2 and N17-1 to N17-5; Addendum 5's T1 to T10) and the [COMPUTE] marks of step (1)
+filled. Source file sha256 63f81dd34d018e7ed8156b18585a2dc1d97886bb125d0ef69fbbcef432cebc2e (outside the repository, with the checklist and change logs copied to
+docs/A42_A43_checklist.md); the critic's verdict file, copied verbatim to docs/verdicts/A42_A43.md, sha256 a24534a7dd0a164229e0a8df47cb887b7a2f51968e0a820ed9805303ae7f12ab.
+The licence and config of A42.4 were re-read 2026-12-10T06:08:46Z, the commit's day. c_pick comes from
+scripts/rl4_c_pick.py (d30784ff) and results/attempt4/c_pick.json (2d2fb34d), as Addendum 5 required before this
+commit. The attempt-4 code is on main after the independent code verifier (results/verify/attempt4/, rounds 1 to 3 and
+the confirmation, PASS for F1, F3 and F4). The marks legend that the text uses is copied first.
+
+Marks:
+* [OWNER]: a slot only the owner can fill. The owner's answers (docs/PLAN.md, "Owner decisions for the fourth RQ1 attempt, 8 Dec 2026", commit cfeac514; docs/ISSUES.md row of 2026-12-08;
+  CLAUDE.md rule 10) fill every slot except K0's dated outcome, which does not block attempt 4.
+* [MEASURE]: a number a registered measurement run must supply, written into addendum A42-M before any training:
+  the Zaratan smoke runs (G-S, one short run per card type) for every GPU-time input, each card's billed rate and the
+  storage sizes, and the XT_PILOT cost check for Zaratan SU per config. No cost below
+  is registered as a number until measured.
+* [COMPUTE]: a value a committed script or a file digest supplies before commit (power, digests, measured SU per
+  pick from committed sacct files). Not a measurement run and not a result.
+
+Values quoted from earlier results are copied from the committed files named beside them for the reader of this
+registration; the report renders every one of them through scripts/report.py from those files, never from this text
+(rule 5).
+
+## Amendment A42 (RQ1, fourth attempt: a GRPO-trained Qwen3-8B architect with and without a league, trained on many tables with ETTh1 T=336 and ILI T=24 held out)
+
+(draft of 8 Dec 2026; to be committed before any attempt-4 value exists and before the first GPU minute of attempt 4 on any
+attempt-4 table: before the smoke run of A42.13 G-S, before any policy, SFT student or teacher episode is trained or run, before any
+Claude call, before any target or held-out lookup by attempt-4 code. The smoke's timings and the XT pilot's cost enter
+by addendum A42-M only)
+
+Commit in two steps, so that every gate, threshold, formula, cut rule and fallback is registered before the first
+GPU minute of attempt 4 on any attempt-4 table, and no cost is registered before it is measured: (1) A42 and A43 as
+written here, every [COMPUTE] mark filled, committed before the smoke run G-S; (2) a dated addendum A42-M, committed
+after G-S and the XT pilot and before the first SFT student, policy or Claude call, that records every [MEASURE] input of A42.14 with the sha256 of the smoke's and the pilot's output files, R and V's table list (A42.14, A42.5), prints the projection, and applies the
+cut ladder of A42.14 mechanically through scripts/rl4_cost.py. A42-M may change nothing else, with one exception: if
+G-S records two base failures (A42.13), A42-M records that Qwen2.5-7B-Instruct at the pinned revision replaces
+Qwen3-8B for every LLM arm, every other value unchanged. Between the two commits, and only then, the TPE teacher
+episodes of A42.5 may run on CPU (training-side tables only; no LLM output exists), so that R in A42.14 is a count.
+Engineering runs before this registration are disclosed in A42.18 item 20.
+
+### A42.1 Question
+
+* RQ1, verbatim (CLAUDE.md, kept by the owner's decision of 5 Dec): on the tabular benchmark, does a GRPO-trained LLM
+  architect with a league beat random search, regularized evolution, TPE, ASHA and the same LLM without RL, at equal
+  total epochs?
+* How the attempt answers it. Two trained arms run side by side, each in its own fixed test sequence (A42.10):
+  league_v3 (the architect "with a league", the arm RQ1's words name) and grpo_v3 (the same training without a
+  league). TPE warm-started from the training tables is added to both sequences as a same-information control
+  (critic 3.1.9). Whether the league itself made a difference is a separate Holm family of two (A42.11, A5), which
+  decides only the words "competitive" and "the league helped".
+* Primary table ETTh1 T=336; ILI T=24 is a robustness family and never an RQ1 win (A11, K7).
+* What this attempt does not answer: whether GRPO makes the 8B a better in-context searcher on tasks it never trained
+  on. That is RQ1-T, registered separately as A43, never pooled with RQ1 and never written as RQ1's answer.
+
+### A42.2 The record this attempt follows
+
+* This is the fourth registered attempt at RQ1: E4 (A12, A13, docs/prereg_E4.md), K4F (A33), E4b (A34,
+  docs/prereg_E4b.md). IS1 (docs/prereg_IS1.md) is an in-sample control, not an attempt. The registered level of this
+  attempt is 0.0125, Bonferroni over four (critic 2.3).
+* E4's primary family did reject in GRPO's favour, and its registered decision was still "no". From
+  docs/claims/E4.json, family "E4 family 1 transfer", ETTh1 T=336, fresh-seed picks: grpo_league_from_ILI against
+  portfolio_from_ILI, p 1e-5 (the permutation floor) at budget 25 and at budget 50, paired difference -0.0544
+  [-0.0760, -0.0307] and -0.0562 [-0.0774, -0.0322] MSE, worst-case Holm rejection at both. Three facts go with these
+  rows every time they are cited: (1) the comparator was weak: portfolio_from_ILI was itself worse than random search
+  on the ETTh1 pick family (critic 1(a), results/picks/ETTh1_T336_analysis.json), and GRPO's own picks were also worse
+  than random search's by the means; (2) against tpe_warm_from_ILI GRPO was worse (+0.0191 and +0.0171 MSE, p 0.0128
+  and 0.0100, intervals containing 0); (3) the registered decision required beating both the portfolio and warm TPE
+  after Holm, so "transfer win: no" on both targets (docs/REPORT_DRAFT.md, E4 table). Under the Bonferroni level of
+  this attempt the two portfolio rejections survive, so the programme-level sentence "a GRPO architect beat a
+  registered comparator in some attempt" is already true and carries no information about RQ1.
+* E4's league tests (family 2) showed no difference (ETTh1 p 0.257 and 0.687 against no league; the uniform-rival
+  test on ILI not run, p 1 under A30), and docs/E4b_diagnosis.md D5 explains why rivals placed only in the baseline
+  could not change the expected update. LEAGUE_V4 (A42.6) puts rivals inside the reward, as league2 did.
+* E4b (docs/verdicts/E4b.md) and K4F: no rejection in the method's favour against random search; across the
+  registered pick reseeds 0 of 82 tests against random search reject in a method's favour after Holm, 11 against it
+  (E4b_diagnosis, summary). IS1: in-sample, about 80% of version 2's effect against random search was present without
+  training (docs/verdicts/IS1.md item 4); IS1 is never pooled with any RQ1 result.
+
+### A42.3 Arms
+
+Search seeds 0 to 99 for every arm on each target, paired by seed (arms with the same seed share the oracle's seed
+draws, leaguetst/rl4/arena.py). Policy i (i = 0 to 4) of league_v3, grpo_v3 and uniform_v3 starts from SFT student
+s_i and gets seeds 20i to 20i + 19; sft_v3's policy i is s_i with the same block. shuffled_v3's policy i (i = 0 to
+2) starts from s_i and gets seeds 20i to 20i + 19; seeds 60 to 99 are not run for shuffled_v3, and every comparison
+with it uses seeds 0 to 59. If the cut ladder leaves uniform_v3 with three policies, they take s0 to s2 and seeds 0
+to 59 the same way. base_v3 has one policy and all 100 seeds.
+
+| arm | definition | policies | role |
+|---|---|---|---|
+| league_v3 | Qwen3-8B, SFT student s_i, then GRPO with preset MAIN_V4_LEAGUE (MAIN_V4 plus LEAGUE_V4) | 5 (p0 to p4) | test arm of sequence S_L (A42.10); family L |
+| grpo_v3 | the same, preset MAIN_V4 (no league) | 5 (p0 to p4); p0 is the G-RL gate policy and counts as policy 1 | test arm of sequence S_G; family L |
+| uniform_v3 | the same, preset MAIN_V4_UNIFORM (the league with rivals drawn uniformly; A5's control) | 5 (3 if the cut ladder of A42.14 reaches its step 1) | family L only |
+| shuffled_v3 | the same, preset MAIN_V4_SHUFFLED (terminal, step and rival returns permuted across searches before the advantages, in the core's streaming form) | 3 (from s0 to s2; none if the cut ladder reaches its step 7) | attribution family only |
+| sft_v3 | SFT students s0 to s4, no RL | 5 | test 1 of both sequences ("the same LLM without RL") |
+| base_v3 | Qwen3-8B at the pinned revision, no adapter, the same prompt and decoding | 1 | attribution family |
+| tpe_warm | Optuna TPE (baselines.OptunaTPE) whose first 10 lookups are the top 10 configs of portfolio_from_tables(rule "mean_rank") over the training-side Tier C tables of the target's shape (long-shape tables for ETTh1 T=336, short-shape tables for ILI T=24), each mapped to the target's config with the same field values (baselines.warm_tpe, n_warm 10) | n/a | test 3 of both sequences |
+| random, tpe, re, asha | baselines.RandomSearch, OptunaTPE, RegularizedEvolution (population 20, tournament 5), ASHA (rungs 1, 3, 9, full run; eta 3) | n/a | tests 2, 4, 5, 6 |
+| portfolio | portfolio_from_tables(mean_rank) over the training-side Tier C tables of the target's shape, in order, then random | n/a | descriptive (E4's portfolio was worse than random search) |
+| pg | leaguetst.search.replay.factorized_controller (A4; A17's "never cut" controller), no rivals | n/a | descriptive (caveat C74) |
+| random_2x | random search run to budget 100; its picks at 50 and 100 read against the others' at 25 and 50 (S34) | n/a | descriptive, cut first (A42.14) |
+| claude_anon | one Claude tier, order-preserving anonymised view only (A42.15) | n/a | Claude family; never in a sequence |
+| fable_anon | Claude Fable 5.2, anonymised only, ETTh1 only, 5 searches | n/a | descriptive reference |
+
+* Views. Every LLM arm (league_v3, grpo_v3, uniform_v3, shuffled_v3, sft_v3, base_v3) is deployed twice on each
+  target: on the named table and on its order-preserving anonymised copy (anonymize.anonymised_view order "keep": field
+  names x1 to x8, value codes in domain order, observations unchanged). league_v3 and grpo_v3 are deployed a third
+  time on the within-field permuted copy (order "shuffle", descriptive). Every classical arm reads only value
+  positions, so its runs on the "keep" copy are identical to its named runs; a test shows it byte for byte
+  (tests/test_rl4_anonymize.py) and the classical arms are not re-run.
+* Proposals per step: k = 8 for every LLM arm, Qwen and Claude, in training, teacher episodes, gates and deployment
+  (one completion proposes up to 8 configs; only the first 8 accepted proposals are looked up). Classical methods
+  propose one config per step (k = 1) as arms, as league rivals inside training (TrainerSpec.
+  classical_proposals_per_step 1) and in probes; the TPE teacher proposes its 8 configs per step as 8 asks before the
+  8 tells, so its SFT rows have the student's k. No classical comparator is weakened by batching. Repeats are free; a
+  config is charged once (rule 4).
+* Step limits, the same in training, teacher episodes, gates and deployment: an LLM search (Qwen or Claude) ends at
+  its budget, after 8 consecutive steps without a charge, or at 58 steps (Preset.max_steps at k = 8: twice the 25
+  steps that 200 quarter-run lookups need, plus 8); a classical search ends at its budget or after 50 consecutive
+  steps without a charge (the env default). A search that ends early keeps its last incumbent as its pick at every
+  later budget.
+* Search budget 50 full-run equivalents for every arm (random_2x: 100). Picks at budgets 10, 25 and 50.
+* Not run and not registered: the Qwen2.5-1.5B continuity arm, the 1.5B one-switch ablations and the RLOO/REINFORCE
+  controls (critic 3.3); HEBO, SMAC, DEHB and BOHB rows; referee shaping.
+
+### A42.4 Base model, prompt and decoding
+
+* Base: Qwen/Qwen3-8B at revision b968826d9c46dd6066d109eabc6255188de91218, licence apache-2.0 and architecture
+  Qwen3ForCausalLM (36 layers, 8 KV heads), read on 5 Dec from the Hugging Face API at that revision
+  (leaguetst/rl4/llm/models.py); loaded only from a local cache; non-thinking mode (enable_thinking False). [COMPUTE, filled 10 Dec 2026: read 2026-12-10T06:08:46Z from https://huggingface.co/api/models/Qwen/Qwen3-8B/revision/b968826d9c46dd6066d109eabc6255188de91218 (reported sha b968826d9c46dd6066d109eabc6255188de91218, lastModified 2025-07-26T03:49:13.000Z) and https://huggingface.co/Qwen/Qwen3-8B/raw/b968826d9c46dd6066d109eabc6255188de91218/config.json (metadata only, no weights): licence apache-2.0 (cardData license and tag license:apache-2.0), architecture Qwen3ForCausalLM, num_hidden_layers 36, num_key_value_heads 8 (head_dim 128, vocab_size 151936, torch_dtype bfloat16), config.json sha256 f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30; every value equals the 5 Dec record in leaguetst/rl4/llm/models.py]
+* Storage on Zaratan (docs/PLAN.md, "Owner decision on the 8B venue, 8 Dec 2026 evening", commit 503c8ec7: Nexus dropped). The weights at the pinned revision are fetched once (on a login node, or
+  copied from the owner's machine) into the attempt-4 root on the project scratch, checked file by file against the
+  revision's sha256 list, made read-only and loaded only from there (local_files_only); the environment (pinned
+  vLLM, torch and peft) is one packed copy beside them. Scratch is a group quota shared by the class, so every job's
+  pre-flight checks the file group's free quota against the job's worst-case writes plus 5 GiB and refuses the job
+  otherwise. A write refused for quota during a job is an infrastructure interruption (A42.6), not a failure. Kept on scratch: each policy's latest full resume state (and the previous one until the next save is
+  verified), the league pool's snapshot adapters, grpo_v3 p0's update-40 adapter and every final adapter; every
+  other checkpoint is copied to the owner's machine with its sha256 and then deleted from scratch. [MEASURE: the
+  sizes of the weights, the environment, one adapter and one resume state, from G-S]
+* Precision: every 8B job (smoke, SFT, training, gates and deployment; Qwen3-8B or the fallback) runs in bfloat16, in
+  the weights, vLLM and the trainer; a card type without native bfloat16 (V100) is not eligible for any stage, and no
+  stage runs in float16.
+* Fallback (the owner's decision of 5 Dec names Qwen2.5-7B-Instruct as the fallback in writing): Qwen/Qwen2.5-7B-
+  Instruct at revision a09a35458c702b33eeacc393d103063234e8bc28 replaces Qwen3-8B for every LLM arm, every other
+  registered value unchanged, if and only if G-S records two base failures (A42.13) before any SFT student, policy or
+  attempt-4 value exists; the switch is recorded in A42-M with the licence and config read at the pinned revision. No
+  smaller base replaces either. A base failure of the 7B records attempt 4 as "not run".
+* LoRA r 32, alpha 64, dropout 0, on q, k, v, o, gate, up and down projections.
+* Prompt (leaguetst/rl4/llm/prompt.py, PromptSpec defaults): a header that depends only on the table (field names and
+  allowed values in the view's labels), every evaluated configuration in evaluation order with its observed value and
+  epochs, then the per-value summary, best so far, budget and k; a reasoning span of at most 96 tokens opened by the
+  prompt, then one JSON list of up to k configurations; values encoding, 4 digits. The table id never appears; every
+  rendered prompt passes screens.check_prompt (no dataset, model-family, arm or repository name). One prompt for every
+  LLM arm, Qwen and Claude. [COMPUTE, filled 10 Dec 2026: the registered digest is results/attempt4/template_digests.json as committed (sha256 1d22c1389876d8ef2c4929b424ddce2cec666f887db24e744f989f980862e14f), written by scripts/rl4_template_digests.py and reproduced byte for byte at clean 440857040be43d810609aba8b0569bc398c68a25 (tests/test_rl4_template_digests.py checks that the committed file equals a fresh run). The Qwen digest is its Qwen entries: the rendered prompts, sha256 of the JSON list [system, prefix, tail] at PromptSpec reasoning_tokens 96 and k 8, named_empty 2a975f420e745ef1718719dec721609192540291b0cfd50f1ab5b1c3a37337e9, named_history 0e9f53280acbda2d63c03ecddd79cea29f10928c3a8e431de46de261e67de78a, anonymised_empty be984d4592cde654c20512e43a4ab0cfba1d8c2cdb8ddbaa89f945d89b8125dc, anonymised_history 4f81d64838b5d819f5ba343abc6de5d0257ba15d0f690b5d645067dab676fd46; the reasoning opener (assistant_prefix) 543f0df3a80fbf23b688e7fce15782d459bb0a3386c836e15f4a224fb4e04d0a; PromptSpec d2b92918a0d8c15d40edc0c4a29cb0ce190786d8a46ebee3c9e6681bef4cb82f; decoder 557a62805e0eab7faf17c1639bb92666d1dbc747ee82616dd5ba4ee112b65834; bases effc0518e045c704e93f94c8b2dd6a9d5ae473ff6234afa0e59b58a72e2a0146; the file's overall digest 0524b2dc13f402ed031579325056e017e3ad4851303896b5f72ac1c1f944b687 also covers the Claude entries. Qwen's own chat template is not in this file: it is part of tokenizer_config.json at the pinned revision, which every 8B job's pre-flight checks file by file against leaguetst/rl4/llm/weights_sha256.json, committed before G-S.]
+  Claude arms use the same template without the reasoning span (PromptSpec reasoning_tokens 0), sent as one user
+  message (these models reject an assistant prefill), and think through adaptive thinking; its sha256 is registered
+  separately [COMPUTE, filled 10 Dec 2026: the same file's claude_request entries, sha256 of ClaudeClient.request's body for the anonymised fixture with history (PromptSpec reasoning_tokens 0, k 8, effort medium, max_tokens 8,192), one per model because the body names the model: claude-haiku-5-5 a1b8415b4d01a19ace0fa61cfc7dfea6036a30856b34827abe51d31c1f104676, claude-sonnet-5-5 609120c3fef7d309a40f58537f4e08db92b9f3e2f9e1fbba243b63a93e78a7b4, claude-opus-5-5 81eba51c001b364f10e11a0831ea5b0ca9a9d42903c05c6db12f0a12d84195ee. claude-fable-5-2's body differs from these only in its model id (budget.PHASES gives the fable phase the same effort and max_tokens); its digest is written to its own file before the freeze record, which lists it (A42.9; A42.23 CG30)]. base_v3 and every Qwen arm share the Qwen
+  digest.
+* Decoding (generate.DecodeSpec): plain ancestral sampling at temperature 1, no top-k, top-p or penalties; reasoning
+  at most 96 tokens (closing tag forced, loss mask 0, if the span runs out), answer at most 192 tokens. The same for
+  untrained, SFT and trained policies. Decoding is not constrained: the strict parser (prompt.parse_completion)
+  rejects a malformed answer whole and each infeasible, already evaluated, repeated or beyond-k configuration with a
+  reason; rejected proposals are not charged. This differs from E4b's trie decoding and is disclosed (A42.18).
+
+### A42.5 Training data (training side only)
+
+Every table the trainer, the SFT builder, the teacher runner or the validation set V touches passes the held-out
+guard (A42.7). Tables enter in three tiers (leaguetst/rl4/tables.py), each with its provenance (builder, source file,
+source sha256, metric, metric split).
+
+* Tier A, public lookup benchmarks, through the registered converter tables.from_records (by the converter rule
+  below). Admitted:
+  * HPO-B v3, meta-train split only, admitted by this registration. HPO-B's response is the benchmark's accuracy from
+    OpenML runs, whose split HPO-B's MANIFEST entry does not state; rule 1 covers only ETTh1's and ILI's test split
+    (owner, 8 Dec 2026) and no HPO-B value bears on ETTh1 or ILI, so tables.metric_reason's allow_unstated_metric flag
+    is set for source HPO-B v3 only, by this line, dated with this amendment's commit; every HPO-B table's provenance
+    carries metric_split "unstated". Its meta-validation split goes to V (gates only). Its meta-test split is RQ1-T's
+    and never enters training, SFT, teacher episodes, base or checkpoint choice, or any gate. The split is HPO-B v3's
+    own split file, whose sha256 is in the external MANIFEST; the converter refuses a task the file does not list.
+  * Converter rule for every Tier A table (tables.from_records), fixed now: a numeric field with more than 4 distinct
+    values is binned at its quartiles, computed from the task's configuration values only, never its responses; a
+    score to maximise is flipped; the records that fall into one cell are kept as that cell's draws, as seeds are, so a
+    lookup of a cell returns one record's value drawn by (search seed, cell) as replay.Oracle draws a seed, a repeat is
+    free, and training truth (rewards.Truth with denoise) is the mean of the cell's other records; a table enters the
+    pool, V or A43 only if it has at least 100 cells.
+  * LCBench data_2k_lw, validation cross-entropy at epoch 50 with its curves (every key containing "test" dropped at
+    parse time, as A41), read by an attempt-4 converter only after A41's items 1 to 3 are committed (A41, "Committed
+    before the first value").
+  * PD1, validation error-rate curves only.
+  * Refused, no flag set: the NAS-Bench-201 CSV export (test accuracy), icml-deepar (GluonTS test-set scores), FCNet
+    and the XGBoost tables (split unstated) (critic 3.1.7(d); verifier 7.6).
+* Tier B, procedural surrogates (tables.surrogate_table) over the PatchTST feasible space (tables.patchtst_space, the
+  2,368 configs of A10) and over each admitted Tier A space, with the SurrogatePrior defaults fixed in code before any
+  table existed: Dirichlet concentration 0.5 over field main effects, main share 0.3 to 0.9, interaction share 0 to
+  0.4 with 3 random pairs, a component smoothed over one-field neighbours, noise-to-signal 0.02 to 0.3, 1 to 3 seeds,
+  11 to 30 epochs, curves on. Seeds are drawn by the training generator; V's surrogates come from a disjoint seed list
+  committed with V.
+* Tier C, external PatchTST tables in the repository's record format (tables.from_patchtst_records, tier "C"), built
+  by leaguetst/external under the audited recipe on MIG slices, only from the training side of the committed split
+  (configs/external_tasks.json, seed 20261205, digest pinned by the committed XT_PILOT spec): groups
+  australian_demand, caltrans_pems, electricity_uci, exchange_fx, jena_station, oikolab_weather (13 tasks).
+  Seed 2021, subset s296 (n_heads 4; dropout 0.0 or 0.2; instance norm on or off: 296 configs), the XT tables A40
+  requires; no other Tier C table is built for training, and a table XT refuses is not replaced. Training starts only
+  when every training-side Tier C table exists or has a registered refusal. Each table's task
+  manifest carries its content-check maximum, below 0.98. The etth2 and ettm2 ablation tasks are never training data.
+  The held-out groups (beijing_air, nn5_atm, solar_alabama) are A43's and never enter training, SFT, teacher episodes
+  or V.
+* Mixture per update (core.TableSampler defaults): surrogate 0.6, relabelled pool table 0.2, pool table as is 0.1,
+  partially shuffled (25% of configs) 0.05, subsampled (50%) 0.05; the pool is the admitted Tier A and Tier C tables, and a pool draw first picks a source uniformly among the admitted
+  sources (HPO-B v3 meta-train, LCBench, PD1, Tier C), then a table uniformly within it;
+  each drawn table is followed by its antithetic twin on its largest-main-effect reversible field, and a pair is kept
+  or dropped together. Half the tables are shown anonymised (orders keep, reverse, shuffle in equal shares), the rest
+  named (core.Core anonymise_share 0.5); a table whose names would trip the prompt screen is always anonymised.
+* Teacher episodes for SFT: E_T = 2,000 episodes at budget 50 and k = 8: 500 training tables drawn by the sampler with
+  seed 20261208 (the same mixture, guard and anonymisation as training), 4 TPE episodes per table at search seeds 0
+  to 3; ReST-EM keeps the best 2 per table by terminal return. If a Claude tier passes G-T, its anonymised episodes
+  replace TPE's table by table in the sampler's order, 4 per table, for as many tables as the $90 teacher cap buys
+  under whole-search reservations; the other tables keep TPE's episodes. Every episode runs on training-side tables
+  only.
+* Validation set V (gates only; never trained on, never used to choose a checkpoint, never read by a training
+  process): every HPO-B v3 meta-validation task in the split file that passes the Tier A rule, plus 100 Tier B
+  surrogates over the PatchTST space with generator seeds 2,000,000,000 to 2,000,000,099; 4 search seeds per table
+  (900 to 903). The training generator draws seeds below 1,000,000,000 and refuses any seed of V or M. The trainer's
+  own dose-curve set M is make_core's 16 Tier B surrogates (seeds 1,000,000,000 + 1,000 x the policy seed + i), 2
+  searches each, descriptive, never a gate. V's table list and digests are committed with A42-M.
+* Never, in any role: ETTh1 or ILI in any form (E1 tables, per-window files, data/, results/ledger.jsonl), any table built from a file that HeldOutGuard's fingerprints match (generator tables and their registered copies are not checked against the fingerprints at the training venue; A42.7), HPO-B meta-test, A43's held-out forecasting groups, ETTh2 and ETTm2.
+* A40, Order: no attempt-4 output that is a function of XT s296 values (per-table training returns, the tpe_warm and
+  portfolio config lists, the leave-one-family-out rows, the first-proposal probe on Tier C tables) is displayed to
+  anyone before RQ3X stage T has run or prereg/final_v2.json is committed; automated checks may read them. Until then
+  the freeze record carries the sha256 of the tpe_warm and portfolio lists, not the lists.
+* Bundles. The training bundle (every Tier A, B-seed and Tier C table file and V) is shipped to the training venue
+  with a committed manifest of sha256 per file before the first SFT student trains. HPO-B meta-test, A43's held-out
+  forecasting tables and the two target tables are shipped only in the deployment bundle, after the freeze (A42.9).
+
+### A42.6 Training
+
+* SFT (leaguetst/rl4/llm/sft.py): five students s0 to s4 on the same teacher rows, seeds 0 to 4 (data order and LoRA
+  initialisation); actions-only targets (an empty reasoning span, the proposals as one JSON list, the end token; no
+  teacher text, so no teacher reasoning or name is distilled); ReST-EM keeps the best half of each table's episodes by
+  terminal return; 2 epochs, learning rate 1e-4, batch 16. Rows on held-out tables are refused; rows the strict parser
+  would reject are dropped and counted.
+* GRPO, MAIN_V4 (leaguetst/rl4/objective.py), every value explicit and fixed now:
+  * reward: the tail score log(N / r) / log(N) of the pick's training-only true value (rewards.Truth with denoise: the
+    surrogate's latent value, or the mean of the seeds the search did not see), mean over pick budgets 25 and 50;
+    search budget 50; return transform "group_rank" (league2's pooled rank, times sqrt(12)), mean baseline;
+  * group: 16 complete searches per table with one shared seed draw; one draw of 40 tables (20 antithetic pairs) per
+    update (draw_rounds 1); the update uses the groups the filter keeps, at most 32, a pair counting as two;
+  * filtering: a group whose return SD is below 1e-6 is dropped; the rest pass the streaming variance filter
+    (core.StreamingFilter, window 64), applied to antithetic pairs: a pair is kept when the mean of its two return SDs
+    reaches the 25th percentile of the last 64 pairs' means, and both twins are kept or dropped together (S47's top-75%
+    rule in streaming form), except that while the window holds fewer than 8 means (in a policy's run, only for the first 8 pairs that reach the filter) a pair faces only the 1e-6 minimum (on each group and on the pair's mean), because a percentile of so few means is unstable (of one mean, it would drop about half the pairs, not a quarter); a pair is tested against the means already in the window, and its own mean enters after the test whether or not the pair is kept or fits the cap of 32 (a pair whose two groups are both below 1e-6 never enters); a resumed job restores the window with the rest of the saved state, so the warm-up happens once per policy run;
+  * step credit: GiGPO-style groups of steps whose evaluated sets have Jaccard similarity at least 0.9 (S46), credit
+    rescaled to 0.25 times the SD of the batch's search-level advantages, capped per step at 1 SD and scaled down
+    wherever its SD would pass 0.5 times the search advantage's SD (overall and per step index), so the search-level
+    advantage always dominates (verifier check 1; critic 3.1.6(b)); the anchor hit rate, overall and after step 1,
+    is logged;
+  * update: clipped surrogate 0.2 / 0.28 (S44), 2 inner epochs of 4 minibatches, no SD normalisation (S45),
+    token-sum aggregation over the constant 296 tokens, the completion cap (96 reasoning, 8 for a forced closing tag,
+  192 answer; TrainerSpec.max_new_tokens = AlgoSpec.token_sum_constant = 296) (S45), truncated importance weight min(exp(old - sampler), 2)
+    for the sampler/trainer gap (critic 3.1.6(f)), KL weight 0 (no reference pass; S44; AB-G found 0, 0.04 and 0.1
+    indistinguishable), learning rate 2e-5 with a 10-update linear warmup then cosine to 10%, gradient clip 1.0;
+  * 150 updates per policy (fewer only by the cut ladder), k = 8, temperature 1, step limits as A42.3, every step of a
+    kept search carrying gradient (train_fraction 1; 0.5 only by the cut ladder);
+  * the sampler/trainer mismatch stop of A22 (mean per-token gap 0.05) stays; a policy that raises it, or a non-finite
+    loss, is a failed policy under the worst-case rule (A42.8), never relaunched. A Zaratan job ends at its time
+    limit, so a policy runs as a chain of Slurm jobs, each resuming from the full state saved after every update (adapter,
+    optimiser, learning-rate step, every random generator, the streaming filter's window, the league pool and its win
+    records). An interruption for an infrastructure reason (time limit, node failure, preemption) resumes from that
+    state and is not a retry; the same infrastructure failure at the same update three times makes the policy failed.
+    Each job's time limit is set so that its worst-case booking (time limit x the card's rate) fits what remains of
+    the training booking cap (A42.13 row 10) and covers at least one update and one resume-state save at the smoke's
+    measured times; the next job of a chain is submitted only when its booking fits, and a policy whose next job
+    cannot fit stops there and counts as failed under the worst-case rule.
+* Reasons for the values (caveat C46): 16 searches per table follows the lit-scout's G = 16 for noisy lookups (S49);
+  the median baseline is not adopted: on Tier B surrogates the return reads the latent value, and on one-seed Tier A
+  and Tier C tables the return is the table's single value, which is also what the search observed, so lookup noise of
+  the kind S49 addresses is not in the return on any tier; the policy meets seed noise only on Tier B surrogates (1 to
+  3 seeds, noise-to-signal 0.02 to 0.3), and only there is chasing a lucky draw paid negatively; 150 updates follows v3; the tail score
+  and the within-group rank give spread near the top that a linear percentile lacks (S52, S53; critic 3.1.6(a)). The
+  smoke logs the return SD and the anchor hit rate; they are reported, and change nothing.
+* League (MAIN_V4_LEAGUE, LEAGUE_V4 in leaguetst/rl4/league.py): every group adds 4 rival searches on the same table
+  and seed draw: 3 by frozen earlier checkpoints of the policy (the start checkpoint included: the policy's SFT student s_i, frozen before update 1, never the untrained base; one saved every 10 updates; the latest 8 kept, so the start checkpoint can be drawn through update 80) and 1 by a classical baseline (random search, TPE or RE); rivals are drawn with weight strength^2 (strength: a member's share of members it beats or ties on mean win rate against the policy's searches, a member not yet played counting as winning every time); the 3 checkpoint rivals are drawn without replacement once the pool holds at least 3 checkpoints (from update 21) and with replacement before that, each of the 3 searches with its own search seed, so in updates 1 to 10 all three are the start checkpoint and in updates 11 to 20 they come from the start checkpoint and the checkpoint saved after update 10, one of the two at least twice; each rival is scored by its terminal return and sits inside the reward: an own search's
+  score is its share of the rest of the pool (own and rival searches) it beats, ties half, centred over the own
+  searches. Rivals carry no gradient; their lookups are charged through their own Episodes like any search.
+  MAIN_V4_UNIFORM differs in one field: rivals drawn uniformly. MAIN_V4_SHUFFLED differs in one field: terminal,
+  step and rival returns permuted across every search of the batch before the advantages (rewards.shuffle_rewards).
+* Checkpoint: the deployed adapter of every policy is its final checkpoint (update 150, or the last update the cut
+  ladder leaves). No checkpoint is chosen on any table; no early stop (trainer patience None). The trainer's dose
+  curve on M every 10 updates is descriptive. Every gate of A42.13 is computed by scripts/rl4_gates.py in its own job
+  on saved adapters, never inside a training process, so no gate changes a policy's random state.
+* Logged per update (rule 7): git hash, venue, package versions, the full config, seconds per phase, mismatch, clip
+  fraction, ratio, kept groups, return SD, step-credit ratios before and after weighting, anchor hit rates, reasoning
+  span length, forced-close rate and span token entropy (critic 3.2; S47's echo trap), parse rejections by reason.
+
+### A42.7 Firewall and provenance
+
+* Guard (leaguetst/rl4/guard.py): every table handed out for training, SFT, teacher episodes, V, same-information controls and probes passes HeldOutGuard where the fingerprints are (the Mac) or BundleGuard at the training venue (next bullet). HeldOutGuard applies five rules: (1) names, compact substring and word matching on ids, dataset, lineage,
+  source, description, field names, string values and params (etth1, ettm1, transformer oil, national illness,
+  influenza, flu, fluview, flunet, ilinet, ilitotal, weighted ili, covid, sars-cov and the others listed there);
+  (2) provenance allowlist: only a registered builder from a source whose sha256 is in the external MANIFEST, a seeded
+  generator, or a table derived from those; deployment targets refused outright; (3) metric: a test or unstated metric
+  refused unless a dated flag admits it; (4) raw series: a Tier C table must carry a passed content check (sliding-
+  window correlation against the ETTh1 and ILI trainval channels, threshold 0.98, native, stride-2, hourly, daily and
+  weekly views); (5) values: fingerprints of the two held-out tables (heldout_fingerprints.json, sha256
+  f309e849243b75b0b3fb63e3fa724870cca98517182d5413ebd2a05e6c68323d, built once from E1 validation rows, salted),
+  mandatory (HeldOutGuard refuses to start without them), with rules M1, M2, U1, U2, U3 against monotone transforms,
+  dropped seeds, relabelled, anonymised, shuffled and subsampled copies, also applied to a converter's input before
+  any transform.
+* Training venue (guard.BundleGuard). When the training bundle is built on the Mac, HeldOutGuard checks every table in it that is built from a file (the Tier A and Tier C pool tables and V's Tier A tables), and guard.write_bundle_manifest records each one's content digest in the bundle's guard record, a file under the bundle's committed manifest (A42.5). A process at the training venue never opens the fingerprints, which its sparse checkout does not hold (scripts/rl4_launch/prepare_checkout.sh). It runs BundleGuard, which refuses a guard record whose sha256 is not the committed one or that was written under other fingerprints (A42.23 CG29), applies rules (1) to (4) to every table, and in place of rule (5) admits: a generator table (a Tier B surrogate built in the process from its seed, or a registered copy of one) on its provenance; a registered copy of a file table (relabelled, antithetic, partially shuffled or subsampled) only when its provenance names a root content digest in the guard record and only registered transforms; any other table only when its own content digest is in the guard record. Every table drawn for an update is logged with its builder, root digest and transforms. Every table built from a file has therefore passed rule (5) before a training-venue process uses it. A generator table and a registered copy are not checked against the fingerprints: each is a function of a seed, the generator's code and prior and, for a copy, a table that passed, none of which reads a held-out table, so a fingerprint match on one could only be chance.
+* The training sampler accepts a Tier C table only if its task is on the training side of the committed split, by
+  the split digest (an integration item, A42.23).
+* RQ3X firewall (A40, R8): the provenance allowlist refuses ledger rows of items RQ3X_S296, RQ3X_Y16 and RQ3X_PT42
+  and any path under results/rq3x/ or the later-segment roots; a test shows leaguetst/rl4 imports nothing from
+  leaguetst.external.later.
+* Positive controls: the plan verifier's disguised copies (verify_rq1/fp/ and verify_rq1/guard/) and the external
+  verifier's 80 disguised copies run as tests against the committed guard and content check; the limits the external
+  verifier recorded (stride 3 and 4, coarse means, reversal, differencing, short embedded excerpts not caught by
+  content) are disclosed; for these, name matching and provenance are the defence, and every Tier C source is a
+  registered public dataset.
+* Training checkout (scripts/rl4_launch/prepare_checkout.sh, leaguetst/rl4/llm/preflight.py): a sparse checkout of the
+  committed sha without results/ or data/, read-only, refused by the pre-flight if either exists; it holds no
+  results/ledger.jsonl and no E1 per-window file; a test shows the trainer cannot import the ledger reader. Every job
+  checks that the checkout is at the commit and clean, stamps LEAGUETST_GIT_HASH, and records venue and versions.
+  On Zaratan the 8B jobs run from this sparse checkout under the attempt-4 root, never through zrun's job layout,
+  which links data/trainval/ into every job; the pre-flight also refuses a job whose working tree, arguments or
+  environment reference data/trainval/, results/ or the pick jobs' folders. The read-only trainval copy that the MIG
+  pick and table jobs use stays on the same filesystem, so the separation is by checkout and pre-flight, not by
+  machine (A42.18 item 28). Every 8B process also runs under a Python audit hook installed by the launcher
+  (sys.addaudithook) that refuses and logs any open, directory listing or subprocess call on a path that resolves,
+  symlinks followed, under the LeagueTST data folder, zrun's job folders, results/ or the later-segment roots. The hook reads a subprocess's command line, not the state of the shell that runs it: a shell string that reaches a forbidden root through the shell's own working folder (cd <parent> && cat <relative path>) or through a path the shell builds (printf or hex escapes) is not refused, a limit of any command-line check (code verifier F2, 10 Dec 2026); no attempt-4 Python module starts a shell-string subprocess (leaguetst/rl4, scripts/rl4_launch and scripts/rl4_gates.py), so only a call written to evade the hook could pass it this way. The
+  pre-flight refuses a checkout, bundle or working tree that holds a symlink resolving there. A policy whose hook
+  fires is failed under the worst-case rule, its outputs are not used, and the event is recorded in docs/ISSUES.md.
+* Prompts: the RL core hands the LLM an opaque table code ("tab" plus 12 hex digits); B's screens refuse a prompt
+  with a dataset, model-family, arm, cluster or repository name; a test scans every logged prompt, Qwen and Claude.
+
+### A42.8 Endpoint
+
+* As E4b's (leaguetst/search/e4b_endpoint.py), extended to four fresh seeds: per search seed, the picks at budgets 25
+  and 50 (the incumbent, scripts/picks.py's rule), each scored by its mean validation MSE at fresh seeds 4001, 4002,
+  4003 and 4004; the endpoint is the mean of the two. Lower is better. Validation MSE only (exact, unshuffled, no
+  drop_last), best epoch within the audited 30-epoch recipe.
+* Every pick training runs on one device type, an A100 MIG 1g.5gb slice on Zaratan through zrun, ledger item PICK_V4.
+  Values already in PICK_E4B for the same (config, dataset, horizon, seed 4001 or 4002) are used by reference (row ids
+  listed in the analysis inputs), not retrained, when the row's device is a 1g.5gb MIG slice and its recipe
+  (leaguetst.table.recipe at the row's git hash) equals the current one; any other row is retrained under PICK_V4.
+  Every (config, target, seed) is trained at most once in attempt 4, and its one value serves every arm that picked
+  the config. PICK_E4B values were read in E4b's analysis before this registration (A42.18 item 23).
+* Primary: ETTh1 T=336, 100 search seeds per arm. Robustness: ILI T=24, the same design. Budget 10: secondary.
+* Reported beside every value: raw MSE (the unit of every test), pooled seed SD units, and a robust seed SD
+  (caveat C79; ISSUES 24 Nov: the ETTh1 pooled SD is driven by one architecture family at seed 2023).
+* Worst case (E4b's rule D5, unchanged): a registered seed the arm under test lacks, failed or retried takes the worst
+  value observed in either arm over all their seeds, and such a seed of the comparator the best; a failed policy's
+  whole seed block counts as failed. Tests are computed on completed seeds and in the worst case; a credited test
+  must reject in both.
+  A deployment search that fails for an infrastructure reason is rerun once from the same seed and counts as retried
+  in the worst case.
+* Equal epochs, stated exactly: every distinct config a search looks up is charged its epochs once (rule 4), so all
+  arms spend equal target-table epochs. Source training is not charged (A12), and compute is not equal (A6): GPU-
+  hours of SFT and RL, Tier C table epochs and API dollars are reported as cost beside every result. Only against
+  tpe_warm does "equal total epochs" hold in RQ1's sense, because the Tier C tables' epochs feed both arms.
+
+### A42.9 Deployment integrity
+
+* Freeze. After every policy has trained and G-ID, G-FP and G-DIV are computed on V, a dated addendum to this
+  amendment is committed before any target or held-out lookup by attempt-4 code. It lists: the sha256 of every adapter
+  (5 SFT students, 5 grpo_v3, 5 league_v3, 5 uniform_v3, 3 shuffled_v3) and of each adapter's config; the base model
+  id and revision; the prompt template digest and decode spec; the sha256 of the deployment harness
+  (leaguetst/rl4/arena.py and the run script) and of the analysis code (leaguetst/rl4/analysis.py, the G4 entry and
+  the report section); the sha256 of the two target tables and of A43's tables; the HPO-B protocol harness and A43's analysis code; the
+  arms, views, search seeds, budgets and fresh seeds; the Claude comparator and Fable arms (model id, effort,
+  max_tokens, Claude prompt digest, seeds); the sha256 of the tpe_warm and portfolio lists. arena.run_arena refuses a target unless this manifest is committed and
+  unmodified, every hash matches, and the arms it is given are exactly the manifest's.
+* After the freeze record exists the pre-flight refuses every training or SFT job (integration item, A42.23).
+* One batch: every arm and view on ETTh1, ILI, the HPO-B meta-test and A43's forecasting tables runs in one
+  deployment batch after the freeze commit; picks are trained in one batch after it. The critic checks commit times
+  against job start times, as for E4b and IS1.
+  The Claude comparator and Fable searches start after the freeze commit and end before the first pick trains; the
+  pick count reads every deployment record, Claude's included.
+* Targets only through leaguetst/rl4/env.Episode around replay.Oracle: each distinct config charged its drawn run's
+  epochs once; a proposal refused for budget, invalid or not run gets no value; only charged lookups enter the
+  history and the prompt; rewards.Truth is unreachable from inside a search on the deployment path (arena.score_runs's table-based values
+  are descriptive post-run scores, never the endpoint) (tests in tests/test_rl4_env.py and
+  tests/test_rl4_rewards.py; Truth records every read).
+* Target tables: built from the E1 validation rows (leaguetst.architect.runner.table_rows, from results/ledger.jsonl)
+  by tables.from_patchtst_records with tier "target" and, on ETTh1, noise_sd equal to the pooled SD of its multi-seed
+  configs (A18: the fixed Gaussian offset E4b's oracle gave one-seed configs; ILI has three seeds everywhere and no
+  offset), on the owner's machine, after the freeze; their files and
+  sha256 travel in the deployment bundle. The ledger never leaves the owner's machine.
+* No common first configuration on ETTh1 or ILI: every arm starts from an empty history (caveat C100). Reasons: E4b's
+  endpoint had none, so the four attempts stay comparable; a fixed default first point is the confound S19 found, and
+  giving none to every arm removes the asymmetry. The LLM's first proposal is its own prior; the first-proposal probe
+  (A42.12) reports it.
+
+### A42.10 Primary family: two fixed sequences, alpha split, co-conditions
+
+* Sequences. For each trained arm A in {league_v3 (S_L), grpo_v3 (S_G)}, six tests in this fixed order on ETTh1 T=336
+  at budgets 25 and 50 (the endpoint): A against (1) sft_v3, (2) random, (3) tpe_warm, (4) tpe, (5) re, (6) asha. Each
+  test: two-sided paired sign-flip permutation test over the 100 search seeds (leaguetst.eval.paired, 200,000
+  relabellings), the paired 95% percentile bootstrap interval over seeds (4,000 resamples, seed 0), and the
+  hierarchical interval (analysis.hierarchical_bootstrap: policies resampled, then seeds within each; 4,000, seed 0).
+* Credit. For each test let p_main and p_worst be its sign-flip p-values in the main analysis and in the worst case
+  (A42.8), and p_anon the same test's p-value on the order-preserving anonymised copy. The test's credited p-value is
+  p* = max(p_main, p_worst, p_anon) if (i) A's mean paired difference is below 0 in all three, (ii) each of A's
+  policies has its mean paired difference below 0 (main analysis), and (iii) the hierarchical 95% interval (main
+  analysis) lies below 0; otherwise p* = 1. A test is credited when p* is at most the level its sequence holds at that
+  point and every earlier test of its sequence is credited. The first test that is not credited stops its sequence;
+  later tests are recorded "not reached" and never credited, whatever their p.
+* Alpha. Attempt 4's level 0.0125 is split equally: S_L and S_G each start at 0.00625. If every test of one sequence
+  is credited, that sequence's 0.00625 passes to the other, whose tests not yet credited are then tested in the same
+  order at 0.0125 (credited tests stay credited; the stop rule is unchanged). Why:
+  1. Two arms each at 0.0125 would let attempt 4 credit a false comparison with probability up to 0.025, past its
+     share of the programme's 0.05 over four attempts. The split keeps every credited comparison of attempt 4 within
+     familywise error 0.0125 under the union bound.
+  2. Neither arm can go first. RQ1's words name the league arm (owner's decision); the critic's sequence was written
+     for the plain arm; the record gives no reason to expect either to be stronger (E4's league tests showed nothing,
+     D5 explains why, and LEAGUE_V4 changes the mechanism D5 described). One chain with an arm first would leave the
+     other untestable unless the first won all six.
+  3. Validity: p* is never below p_main, so it is a valid p-value for the test's null. The two sequences with level
+     passing form a graph-based closed testing procedure (each sequence a chain that passes its level on to its next
+     test; the last test of each chain passes it to the other chain's current test), whose intersection hypotheses
+     are tested by weighted Bonferroni tests; it controls the familywise error of attempt 4's twelve primary tests at
+     0.0125 in the strong sense. A sequence stopped at G-ID passes no level.
+  4. The cost in power is stated, not estimated here: the committed power script (A42.16) prints the detectable
+     effect at 0.00625 and at 0.0125.
+* Answer.
+  * "RQ1: yes" (RQ1's words, "with a league") only if all six tests of S_L are credited on ETTh1.
+  * If all six of S_G are credited and S_L is not: "RQ1 as worded: no; the GRPO-trained architect without a league:
+    yes", with S_L's stopping test named in the same sentence.
+  * Otherwise "RQ1: no", with each sequence's first non-credited test.
+  * The words "competitive" and "the league helped" depend on family L (A42.11), never on the sequences alone.
+  * "RQ1: yes" is always written in the same sentence as family L's outcome (A42.11): whether the league itself was
+    shown to matter.
+* Gate G4 computes all of it from committed inputs only (analysis.primary_sequence_from_files, extended for the two
+  sequences and the level passing; integration item, A42.23): the six entries per sequence with status (credited;
+  rejected, co-condition failed; not rejected; not reached), the co-conditions, the worst case and the level each test
+  was tested at. The entry refuses a trained arm whose values lack a policy index for any seed or whose blocks are not the registered
+  ones (five policies of 20 seeds; three of 20 for shuffled_v3). Tests on synthetic claims before commit: the worst
+  case and the anonymised copy enter p* as above; a G-ID-stopped sequence never passes its level; a simulation under
+  the global null shows a familywise rejection rate at most 0.0125 within Monte Carlo error; a rejection at test 2 after a non-rejection at test 1 is
+  never credited; a co-condition failure stops the sequence; the level passes only after six credits; after it passes,
+  the other sequence resumes at its first non-credited test, now at 0.0125, and stops again at its next non-credit.
+* The owner's "each a separate registered arm in the same fixed sequence" (5 Dec) is read as: the same ordered list
+  of comparators for each trained arm, each arm in its own sequence, the attempt's level shared as above.
+
+Stated now (code verifier, 9 Dec 2026): item 3's familywise control at 0.0125 in the strong sense is for the twelve hypotheses as tested, each a statement about the realised policies (the trained arm's five and, in test (1), sft_v3's five students), which the sign-flip test holds fixed while it flips the signs of the 100 search-seed pairs; it does not control at 0.0125 the error for a method-level hypothesis, that the training procedure, over its own random draws, is no better than the comparator, and co-conditions (ii) and (iii) of the Credit bullet can only lower that error, not bound it at 0.0125. RQ1's answer is therefore read as conditional on these policies, as A42.19 states, and A42.20's result sentence carries "Conditional on these five policies" with the policy-level interval.
+
+### A42.11 League family (A5)
+
+* Two tests on ETTh1 T=336, Holm at 0.025 (the league question's second registered attempt, after E4 family 2;
+  Bonferroni over two): league_v3 against grpo_v3, and league_v3 against uniform_v3; the same endpoint, paired by
+  search seed (policy i of each arm shares student s_i and seed block i); sign-flip test, intervals as A42.10. A test
+  rejects in league_v3's favour only when A42.10's p* for the pair (league_v3 as A, every policy pair i on the
+  league's side) is at most its Holm level.
+* This family spends none of RQ1's 0.0125. It credits no RQ1 comparison; it compares two trained arms with each
+  other, as A5 and E4 family 2 did, at their registered Holm level.
+* "Competitive" (and "the league helped", "league training improved") may be written only if both tests reject with
+  league_v3 lower after Holm and test 1 of S_L (league_v3 against sft_v3) is credited. If league_v3 ties uniform_v3,
+  "competitive" is dropped (A5). If league_v3 was not deployed (G-ID), both tests enter at p 1 (A30); if grpo_v3 or
+  uniform_v3 was not deployed, its test enters at p 1.
+  If the cut ladder leaves uniform_v3 with three policies, the league-against-uniform test is descriptive and none of
+  these words may be written.
+
+### A42.12 Secondary families and descriptive rows
+
+Secondary families, Holm at 0.05 within each; never RQ1's answer; each test needs at least 5 completed pairs (rule 6),
+the paired interval and the verifier's re-score:
+
+* Attribution (ETTh1): grpo_v3 against shuffled_v3 (seeds 0 to 59, policies 0 to 2 of each); sft_v3 against base_v3;
+  grpo_v3 against base_v3. shuffled_v3 has three policies, so the first test supports no claim by itself (rule 6, read
+  on training seeds); its direction is only a condition of A42.21's wording.
+* Budget 10 (ETTh1): the twelve comparisons of S_G and S_L at the budget-10 pick (mean over the four fresh seeds).
+* ILI robustness: the twelve comparisons of S_G and S_L on ILI T=24 at the primary endpoint. ILI is a robustness
+  check; no ILI-only win (A11; K7 failed on ILI).
+* Claude (A42.15): claude_anon against random, against grpo_v3's anonymised-copy runs and against league_v3's, on
+  ETTh1 and ILI, on the seeds Claude ran.
+
+Descriptive (no test, no p quoted, labelled descriptive):
+
+* portfolio, pg, random_2x, fable_anon; budgets 25 and 50 apart; the within-field permuted copy for league_v3 and
+  grpo_v3; per-policy means; regret per distinct architecture (74) for every arm (A15, for attempt 4's picks).
+* Feedback permutation (probes.feedback_permutation_gate) and diversity (probes.diversity_report) for every LLM arm
+  on V; the first-proposal prior (probes.first_proposal_prior) named against anonymised on the training-side Tier C
+  tables for base_v3, sft_v3, grpo_v3 and league_v3.
+* Leave-one-family-out (arena.lofo_rows) for portfolio and tpe_warm over the training-side families; it cannot be
+  run for the LLM arms (one training run per family), so their cross-family transfer is A43's question.
+* GPU nondeterminism: grpo_v3 p0's 20 ETTh1 deployment searches run twice from the same seeds on the same card type;
+  the number of searches whose proposals differ and the endpoint difference are reported (caveat C69).
+* E5 on attempt-4 proposals is not registered here; it needs its own registration before any proposal is scored.
+
+### A42.13 Gates, in order, with stop rules
+
+Every gate below is written before the first GPU minute of attempt 4 on any attempt-4 table. A gate that fails stops what it names and is
+recorded in docs/STATE.md as the attempt's outcome at that point; no gate is re-run with a looser threshold.
+
+| # | gate | when | passes when | if it fails |
+|---|---|---|---|---|
+| 1 | G-V, venue | before any 8B job | the venue is Zaratan's GPU partition under msai635-class (docs/PLAN.md, "Owner decision on the 8B venue, 8 Dec 2026 evening", commit 503c8ec7: Nexus dropped, its sponsor approval not used; CLAUDE.md rule 10's venue line updated); the 8B weights at the pinned revision, the environment and the smoke's outputs are stored as A42.4 says and fit the file group's free quota with 5 GiB to spare; the 8B jobs hold only the sparse training checkout and the training bundle (A42.7) | no 8B job; attempt 4 is recorded "not run for compute" |
+| 2 | G-S, smoke (Zaratan, one short run per eligible card type: A100, then H100 only if it could change A42-M's decision (V100 ineligible, W2 and W3)) | after this amendment's commit, before A42-M | per card type, in bfloat16, in one Slurm job with a 90-minute time limit: Qwen3-8B on the RL core with Tier B surrogates only, at the registered sizes per table (16 searches, k 8, budget 50, reasoning 96, answer 192) on 2 tables instead of the 40 drawn: one update's rollout and its full update pass as grpo_v3, the same as league_v3 with its rival pool seeded, in the smoke only, with three distinct adapters (the start adapter and two copies with fresh LoRA initialisations), 8 deployment searches through the deployment harness, 8 searches on V-type surrogates through scripts/rl4_gates.py, 2 searches of 105 lookups on Tier B surrogates, and one SFT epoch over 1,000 rows of TPE episodes on Tier B surrogates. The smoke runs on A100 first, if its worst-case booking (1.5 hours x 48 SU) fits the training booking cap C_train of A42.14 computed at its submission. It runs on H100 (1.5 hours x 144 SU, the same condition) only if that result could change A42-M's decision: A100 failed (b) or (c); or A100's projection fails only on wall time; or A100's SU_GPU at ladder step 7 is at most 1.5 x C_train; or A100 passes at some ladder step and its SU_GPU at the step before is at most 1.5 x C_train. V100 has compute capability 7.0 and no native bfloat16 (A42.4), so it is not eligible and is not smoked. A smoke stopped at its time limit makes its card type ineligible. Passes, per card type, when (a) every part completes, (b) the mean sampler/trainer gap is at most 0.05 per token in every update, and (c) peak GPU memory stays below 0.95 of the card's. It records every [MEASURE] input of A42.14 for that card type, the card's billed SU per GPU-hour from sacct and the storage sizes of A42.4 and, descriptively, the untrained base's parse-failure and forced-close rates, the return SD and the anchor hit rate, which change nothing | A run that ends in a software error before its parts complete is no gate result: fixed with a test and a dated note, then rerun; it never changes the base. A card type whose runtime refuses the registered bfloat16 path, or that fails (b) or (c) after the engineering fixes (memory settings, vLLM sleep mode, offload, micro-batch, kernels), is not eligible for any stage; a job chain changes card type only at a resume; a failure of (b) or (c) on every card type smoked is a base failure. The smoke records the runtime's bfloat16 support per card type; a card type without it is refused before any smoke job is submitted (test). No fix may change a value registered in A42.3 to A42.6 or A42.13; registered values change only through the cut ladder or the fallback. Two base failures: the fallback of A42.4. A base failure of the fallback: attempt 4 is recorded "not run". If no card type's smoke fits C_train, attempt 4 is recorded "not run for compute" |
+| 3 | G-$, projection | in A42-M, after G-S and the XT pilot | the cost script projects every venue within its cap from the [MEASURE] inputs (A42.14) | the registered cut order, applied by the script, nothing else; if the projection still exceeds a cap, attempt 4 is recorded "not run for compute" |
+| 4 | G-T, teacher (Claude) | after A42-M; $0 before G-S | per tier (Haiku 5.5, Sonnet 5.5, Opus 5.5), anonymised searches on training-side tables only, paired with TPE by table and seed within the $35 pilot cap, split equally over the three tiers (a tier whose share buys fewer than 10 paired searches at its first search's measured cost is skipped and recorded); a tier passes when the hierarchical 95% interval (tables, then seeds) of its terminal return minus TPE's lies above 0; the cheapest passing tier is the teacher | TPE episodes are the warm start; unspent teacher money may fund the Fable reference (A42.15) |
+| 5 | G-RL, RL gate | grpo_v3 p0's update-40 checkpoint, by scripts/rl4_gates.py in its own job | on V: p0 at update 40 minus its SFT start s0 (terminal return, paired by table and seed), hierarchical 95% interval (tables, then seeds) above 0; and p0's real-minus-permuted-feedback return, the same interval above 0 (S18) | every running policy is stopped; no other policy starts; no target, HPO-B meta-test or A43 deployment; the gate result is attempt 4's outcome. p0 failing before update 40 (A42.6), or not reaching update 40 by the G-RL date, is a G-RL failure. No other policy starts before G-RL passes (on Zaratan every GPU hour is charged in SU, so the gate protects the cap); the calendar binds. After G-RL passes, policies start in the order p1 of grpo_v3, p0 of league_v3, uniform_v3 and shuffled_v3, then p2 of grpo_v3 and p1 of the others, and so on, at most 4 jobs at once, so that a stop at the cap (A42.6) removes the same policy indices from every arm as far as possible. |
+| 6 | G-ID, in distribution | final checkpoints, before the freeze | per trained arm (grpo_v3, league_v3): on V, the arm minus sft_v3 and the arm minus base_v3 each have a hierarchical 95% interval (policies, then tables, then seeds; policy i paired with student i) above 0 | that arm is not deployed; its sequence is recorded "stopped at G-ID" (RQ1: no for that arm), passes no level, and family L enters at p 1 if it is league_v3; if both fail, no deployment of any arm and A43 is not run |
+| 7 | G-FP, feedback permutation | with G-ID | per LLM arm, every policy, on V: real minus permuted feedback return, hierarchical 95% interval (policies, tables, seeds; tables and seeds for base_v3) above 0 | no deployment stops; the arm may not be described as using its feedback (A42.21) |
+| 8 | G-DIV, diversity | with G-ID | per LLM arm, on V (probes.diversity_gate): mean largest excess share of one field value below 0.35, entropy ratio above 0.5, distinct share above 0.2 | no deployment stops; the collapse is reported beside every result of that arm |
+| 9 | calendar | throughout | G-RL passed by 2027-01-10 23:59 ET; no attempt-4 job on Zaratan starts after 2027-02-26 23:59 ET (the pre-flight's KILL_DATE refuses it) [dates kept by the owner on 8 Dec 2026; attempt 4 is not aimed at the ICML 2027 deadlines] | before G-RL, as G-RL's failure; after it, what completed is analysed under the worst-case rule and the rest is recorded "not run for time" |
+| 10 | caps | throughout | Zaratan GPUs (the 8B smoke, SFT, training, gates and deployment): at most 4 attempt-4 GPU jobs at once, and their bookings after the A42-M commit (spent plus outstanding worst cases) at most the training booking cap C_train, set mechanically in A42-M (A42.14); Zaratan MIG: attempt 4's bookings for PICK_V4 and A43's seed-2022 and seed-2023 tables (spent plus outstanding worst cases) at most 1,000 SU; the two together, with the XT and RQ3X bookings, never more than the LeagueTST remainder of its 4.0 kSU cap; Claude: A42.15's phase caps. Every job reserves its worst case before it starts | no new job past a cap; analyse what completed under the worst-case rule |
+
+Thresholds are fixed now: delta 0 for G-RL, G-ID and G-FP; the G-DIV limits as coded. Gates read V only, never a
+target, held-out or A43 table.
+
+### A42.14 Compute budget (formulas; inputs measured by G-S and the XT pilot)
+
+Symbols. [MEASURE] from G-S, for each eligible card type c: t_G and t_L, seconds per update at the registered sizes
+(the smoke's 2-table rollout time x 20 plus its per-group update time x 32) for a grpo-type arm
+(grpo_v3, shuffled_v3) and a league-type arm (league_v3, uniform_v3); t_E, seconds per dose-curve pass on M (every
+10 updates), taken as 32 x t_V; t_F, seconds per 1,000 SFT rows per epoch; t_D,
+wall-clock seconds per LLM search at budget 50 on a 2,368-config table, measured through the deployment harness
+with the batching it will use; t_V the same on V's tables through scripts/rl4_gates.py; t_H, seconds per LLM search of 105 lookups on an HPO-B table; peak memory, decode tokens per
+second; r_c, the SU per GPU-hour billed for card c in the smoke's sacct record (msai635-class rates as the owner
+gave them: A100 48, H100 144, V100 12; MIG 1g.5gb 7). [MEASURE] from the XT_PILOT cost check: c_long and c_short, Zaratan SU per config trained (at 30 epochs, as
+critic 4.4 requires). [COMPUTE]: c_pick(ETTh1) and c_pick(ILI), SU per pick training on MIG, from the committed
+sacct files of PICK_E4B and IS1 (results/is1/jobs/) [COMPUTE, filled 10 Dec 2026: c_pick(ETTh1) = 0.1610 SU and c_pick(ILI) = 0.03392 SU per pick training (one config at one fresh seed): the billed SU (billing 7 SU per slice-hour from AllocTRES x ElapsedRaw) of every MIG 1g.5gb pick task of PICK_E4B (Slurm 24375700 and 24375701, results/zaratan/rl-20261201-161944-pick-ETTh1/zaratan_sacct.json and results/zaratan/rl-20261201-162618-pick-ILI/zaratan_sacct.json) and of IS1 (24405709, 24405710 and 24405711, and 24403532, 24403533, 24403550 and 24403551, which failed before training a pick; results/is1/jobs/), pooled, over the picks they trained: ETTh1 82.7478 SU / 514 picks, ILI 14.7233 SU / 434 picks; computed by scripts/rl4_c_pick.py at d30784ff64a730cfc7eb74994694466d6aeb19d1 into results/attempt4/c_pick.json (sha256 91f0bf8c7404963d9387540a8d366da319eaf2680b4ecdc236bd9a95124d48a3; field pooled.c_pick_all_billed per target), whose full-precision values the SU cut order uses; completed tasks only would give 0.1584 and 0.03280]. Counted between the two commits and recorded in A42-M with the sha256 of the episode and row files: R, SFT rows after rejection sampling, counted from the TPE teacher episodes run between the two commits (A42's opening paragraph).
+
+* GPU hours per stage, one GPU per job. Each stage s (SFT, training, gates, deployment) runs on its card c(s), the
+  eligible card type with the smallest r_c x (the stage's measured time on c), fixed in A42-M; every arm of a stage
+  runs on that one type. If the queue cannot give it, every remaining job of the stage moves together to the next
+  eligible type and the type is recorded per run (E4b's rule), only if the projection on that type still passes with
+  the ladder steps A42-M applied; otherwise the jobs wait. No ladder step is applied after the first SFT student
+  starts. Times below are those of c(s):
+  H_train = [ (5 + 3) (150 t_G + 15 t_E) + (5 + 5) (150 t_L + 15 t_E) ] / 3600
+  H_sft = 5 x 2 x (R / 1000) t_F / 3600
+  H_gate = [ |V| x 4 seeds x ( 3 + 2 x P_LLM ) ] t_V / 3600, with P_LLM = 5 + 5 + 5 + 3 + 5 + 1 = 24 policies
+  (league_v3, grpo_v3, uniform_v3, shuffled_v3, sft_v3, base_v3; fewer after cuts), each searched with real and with
+  permuted feedback (G-ID, G-FP and G-DIV read the same searches), and 3 the G-RL searches (p0 real, p0 permuted, s0)
+  H_deploy = [ 2 targets x 100 seeds x 14 LLM arm-views + 20 rerun searches ] t_D / 3600
+             + [ n_HPOB tasks x 25 runs x 6 LLM arms ] t_H / 3600 + [ 4 tables x 100 seeds x 6 LLM arms ] t_D / 3600
+  H_total = 2 (H_smoke + H_sft + H_train + H_gate + H_deploy), the factor 2 for loading, checkpoint saves and retries
+  (IS1's H100 jobs used 1.9 times their projection, docs/verdicts/IS1.md item 6).
+  SU_GPU = 2 (r_c(SFT) H_sft + r_c(training) H_train + r_c(gates) H_gate + r_c(deployment) H_deploy), the same factor 2.
+  Passes when SU_GPU is at most C_train (fixed at A42-M, after the smoke's spend), and H_total / 4 (attempt 4 runs at most 4 GPU jobs
+  at once, A42.13 row 10) is at most 0.8 times the hours from the A42-M commit to 2027-02-12 00:00 ET (the two weeks
+  before the kill date are kept for the pick batch).
+  C_train, the training booking cap, is computed by scripts/rl4_cost.py from zrun's SU ledger: C_train = 4,000 -
+  S_spent - B_XT - B_RQ3X - B_pick, with S_spent every SU LeagueTST has spent when it is computed, B_XT, until every XT spec is committed, 1,500 SU (the owner's 5 Dec table approval) minus what XT has spent, and
+  after that the committed XT specs' worst cases not yet spent, B_RQ3X A40's outstanding booking
+  (500 SU minus what RQ3X has spent), and B_pick the 1,000 SU held for PICK_V4 and A43's seed-2022 and seed-2023
+  tables (A42.13 row 10). It is computed before each smoke job (A42.13 row 2) and fixed in A42-M at the A42-M commit;
+  if it is not positive, attempt 4 is recorded "not run for compute". The bookings held for XT, RQ3X and the picks
+  come first, so C_train may not cover even the deepest ladder step; the owner accepted that outcome. C_train is also
+  never more than the msai635-class balance Slurm reports when it is computed.
+* Zaratan SU (MIG 1g.5gb, 7 SU per slice-hour):
+  SU_tables = 2 seeds (2022, 2023) x sum over A43's 4 held-out tables of 296 x (c_long or c_short); the training-side
+  and seed-2021 Tier C tables are XT's, under the owner's 5 Dec table approval, not attempt 4's.
+  SU_picks = sum over targets of n_pick x 4 seeds x c_pick, with n_pick the distinct (config, target) picks counted
+  from the deployment records (config ids only, no value) before any pick trains, minus PICK_E4B rows reused.
+  At A42-M, G-$ checks SU_GPU against C_train, the wall time against the calendar, and SU_tables against the attempt-4
+  MIG booking (1,000 SU, A42.13 row 10);
+  SU_picks is checked after deployment, by the SU cut order.
+* Claude dollars: the owner's phase caps (A42.15).
+* Cut ladder for the GPU projection (SU_GPU against C_train, and the wall time), applied by scripts/rl4_cost.py from the [MEASURE] inputs only, one step at a
+  time and only while the projection fails: (1) uniform_v3 from 5 policies to 3 (A42.11's league-against-uniform test
+  becomes descriptive and "competitive", "the league helped" and "league training improved" may not be written);
+  (2) half of each kept search's steps, drawn at random per update, carry gradient (train_fraction 0.5); (3) 16
+  searches per table become 8 (v3's size); (4) 2 inner epochs become 1; (5) 150 updates become 100 (G-RL unchanged);
+  (6) 32 tables kept per update become 16 (one draw of 20); (7) shuffled_v3 is not run (the attribution test against
+  it, and every wording that needs it, are dropped). Each step applies to every trained arm alike. league_v3 and
+  grpo_v3 never go below 5 policies nor sft_v3 below 5 students, and no step changes the endpoint, the sequences, the
+  gates or the deployment. If the projection still fails after step 7, attempt 4 is recorded "not run for compute".
+  Engineering that lowers measured times without changing a registered value is done before G-S.
+* Cut order for SU, applied after the pick count and before any pick trains, from counts only: (1) random_2x, pg and
+  portfolio picks; (2) budget-10 picks (the budget-10 family recorded "not run for budget"); (3) Claude and Fable
+  picks (the Claude family recorded "not run for budget"); (4) the ILI robustness family's picks; (5) fresh seeds 4003
+  and 4004 for every arm alike (the endpoint becomes E4b's two-seed mean, recorded as such). Never cut: ETTh1 picks at
+  25 and 50 of every arm in S_L, S_G, family L and the attribution family, on the named and the anonymised copy. If
+  still over: the primary is recorded "not run for budget" and nothing is analysed as RQ1.
+* Costs are reported per arm in GPU-hours and SU with the card type (one policy per job chain, from sacct), Zaratan SU per
+  item, and dollars per Claude phase (caveat C92).
+
+### A42.15 Claude arms and controls
+
+* Budget (owner, 5 Dec; leaguetst/rl4/claude/budget.py): $200 overall; pilot at most $35; teacher set at most $90,
+  only if a tier passes G-T; comparator family at most $45; Fable 5.2 at most min($45, $90 minus the teacher spend),
+  only once the teacher phase is closed; reserve at least $25, backing retries of an existing phase and never a new
+  arm. Every search reserves its worst case before its first call (calls x (input bound billed as a cache write plus
+  max_tokens)); check and record run under one file lock; Haiku 5.5's above-100K-token rate is in the price table;
+  $0 is spent before G-S passes.
+* Models and requests: exact ids claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-2; adaptive
+  thinking; effort "medium" in every phase, recorded per call; no temperature, top-p, top-k or thinking budget (these
+  models reject them); no server-side fallbacks (never requested, so the served model cannot change mid-search);
+  response.model logged per call; a refusal or a served model other than the one requested ends the search as failed
+  under the worst-case rule, never retried. Prices as budget.py records them from the skill reference cached
+  2026-11-03.
+* Request size and limits: max_tokens 8,192 per call (adaptive thinking and the answer together); a reply that stops
+  at max_tokens or carries no parsable answer is a malformed answer (no proposal, nothing charged, counts toward the
+  idle limit), not a failed search. Step limits as A42.3 (58 steps, idle 8), so every search's worst case is 58 x
+  (its input bound billed as a cache write + 8,192 output tokens), reserved before its first call.
+* Contamination controls (critic 5.2): every Claude phase is anonymised-only (a named observation is refused by
+  claude/teacher.py), so no named PatchTST prior is distilled or credited; no prompt holds a dataset, model, arm or
+  repository name; the template digest is A42.4's; no Claude call on ETTh1, ILI, the HPO-B meta-test or A43's tables
+  before the freeze record; no Claude result changes any design choice after the freeze. The created_at date of each model is read from the Models API (GET /v1/models/{id}, no charge) by the committer and
+  recorded before the pilot; the date of the repository's first public push is recorded by the owner; a model created
+  after that push is barred from teacher duty and is not piloted.
+* Dates recorded for that rule. created_at from the Models API (GET /v1/models, read 8 Dec 2026): claude-opus-5-5
+  2026-09-21T16:24:00Z, claude-sonnet-5-5 2026-09-28T00:00:00Z, claude-haiku-5-5 2026-10-07T18:00:00Z,
+  claude-fable-5-2 2026-11-09T18:30:00Z. First public push: 2026-10-29, recorded by the owner on 8 Dec 2026 (docs/PLAN.md, "Owner decisions for the fourth RQ1 attempt, 8 Dec 2026", commit cfeac514: the
+  repository was public from its creation; the project's GitHub repository was created public on 2026-10-29T17:39:08Z, its event history shows no later "made public" event, and
+  its first commit, cc20275a, is dated 2026-10-30). Haiku 5.5, Sonnet 5.5 and Opus 5.5 predate it and may be piloted;
+  Fable 5.2 postdates it, is never a teacher and never piloted, and runs only as the anonymised descriptive
+  reference, which A42 already requires.
+* Claude searches are not reproducible (no seed or temperature; Opus 5.5 and Fable 5.2 always think); the search
+  seed fixes only the oracle's draws. Full transcripts are saved with their sha256.
+* Comparator family: one tier (the teacher tier if one passed, else Sonnet 5.5), after the freeze, on the anonymised
+  ETTh1 and ILI copies, on the first n_C seeds of the order 0, 20, 40, 60, 80, 1, 21, 41, 61, 81, 2, ... (one per policy block
+  in turn), with n_C = min(20, floor(cap left / worst case per search)) per target
+  and at least 5 per target, the worst case taken from the pilot's measured cost per search. If 5 per target do not
+  fit, the family is recorded "not run for budget".
+* Fable 5.2: optional, descriptive, anonymised ETTh1 copy only, 5 complete searches at budget 50 on seeds 0, 20, 40, 60 and 80 (the registered
+  search budget; the critic's budget 100 is not needed by the endpoint), after a one-search cost check on a training
+  table; never a teacher, never in a test.
+
+### A42.16 Power
+
+* scripts/rl4_power.py (to be written and committed before this amendment): simulated power of the paired sign-flip
+  test at 100 pairs, at levels 0.00625 and 0.0125, from the pair SDs of the committed E4b paired differences, with the
+  hierarchical co-condition for 5 policies; output the detectable difference at 80% power in raw MSE, pooled SD and
+  robust SD, written to results/attempt4/power.json with the git hash. [COMPUTE, filled 10 Dec 2026: results/attempt4/power.json as committed at 886425a1 (file sha256 268cf786dc0f63e05f56e3bd0f60f2689c6bade7721962604344f53fcb539373; written by scripts/rl4_power.py --robust-from-ledger at 433e6b444bd3036e3460ea3568834300c25969ac, the git_hash in the file; regenerated at clean 440857040be43d810609aba8b0569bc398c68a25, identical except git_hash); 100 pairs, 5 policies, 2,000 studies, power 0.8; pooled seed SD 0.01320, robust seed SD 0.008720 MSE; detectable difference at levels 0.00625 / 0.0125, raw MSE (pooled SD; robust SD), copied from the file by script: median pair SD 0.02572, between-policy SD (in pooled seed SD) 0: 0.01059 (0.802; 1.214) / 0.01030 (0.780; 1.182); 0.25: 0.01175 (0.890; 1.348) / 0.01156 (0.876; 1.326); 0.5: 0.01505 (1.140; 1.726) / 0.01499 (1.135; 1.719); largest pair SD 0.04303, between-policy SD 0: 0.01784 (1.351; 2.046) / 0.01746 (1.322; 2.002); 0.25: 0.01806 (1.368; 2.071) / 0.01768 (1.339; 2.028); 0.5: 0.02045 (1.549; 2.346) / 0.02023 (1.532; 2.320)]
+* A non-rejection is not equivalence: no equivalence margin is registered, so a null is written "no evidence of a
+  gain" beside the detectable effect (caveat C99).
+
+### A42.17 Records, verification and report
+
+* Every attempt-4 record lives under results/attempt4/ (analysis.output_path refuses results/search/, which picks.py
+  and e5_referee.py read in full); picks in ledger item PICK_V4; external tables in results/external/ledger.jsonl;
+  adapters and checkpoints on the venue's scratch and copied to the owner's machine with their sha256, never in git
+  (caveat C119); the budget.json of every deployment search is committed (caveat C118).
+* A new pin list docs/attempt4.sha256 holds every script and module the analysis reads. docs/e4b.sha256 and
+  docs/e4_rerun.sha256 stay as registered; a dated line in docs/ISSUES.md, written by the committer, lists the pinned
+  files whose sha256 no longer matches (caveat C77).
+* Analysis once, after every pick is in, at a clean commit: the G4 entry writes docs/claims/A4.json (both sequences,
+  family L, the secondary families, worst case, co-conditions, levels); scripts/report.py gains a section "RQ1,
+  fourth attempt" that renders only from it and from the descriptive files. The verifier re-scores independently with
+  its own code (results/verify/A4/); the critic reviews the claims and captions; the critic's verdict goes verbatim to
+  docs/verdicts/A4.md. No sentence uses a value before both.
+* Deviations: every dated addendum to A42 or A43 states whether any attempt-4 value existed when it was written; the
+  project's deviations appendix lists them (caveat C116).
+* Committed records name the venue (Zaratan) and the partition, card or slice type, never a login, a host name or a
+  scratch path; scratch paths are written relative to the venue's attempt-4 root (caveat C78).
+* Rule 5 for attempt 4: picks go to results/ledger.jsonl (PICK_V4); every other attempt-4 number (gates on V,
+  deployment records, A43's HPO-B and forecasting results, costs) lives in append-only files under results/attempt4/
+  and, for A43's seed-2022 and seed-2023 tables, results/external/ledger.jsonl, written once, and reaches docs/ and
+  the report only through scripts/report.py, never typed or edited by hand. This reading needs the owner's dated line,
+  as for RQ3X and RQ2-LCB on 8 Dec; until it exists no attempt-4 number other than PICK_V4's enters docs/ or the
+  report.
+  The owner's dated line exists (docs/PLAN.md, "Owner decisions for the fourth RQ1 attempt, 8 Dec 2026", commit cfeac514, "Rule 5 for attempt 4"), in the words above.
+
+### A42.18 Stated now
+
+1. Fourth attempt. Three registered attempts gave no evidence of a gain; the design was changed after them; the
+   level 0.0125 is Bonferroni over four, and E4's family-1 rejections against a weak portfolio stand as A42.2 states.
+2. Not fully held out. ETTh1 and ILI are never trained on, but the people and agents who designed attempt 4 studied
+   E1's validation tables: the antithetic twin on the dominant reversible field, the surrogate prior's concentration
+   0.5 ("so one field sometimes dominates"), the per-value summary in the prompt and the tail score's motivation
+   (random search's pick sits near the top of ETTh1's ranking) were shaped by them (verifier 7.2). The anonymised
+   co-condition bounds the name part only, not this structural part. Write "not trained on; the design was informed
+   by E1's validation tables", never "fully held out".
+3. Headroom (results/ablations/AB7-headroom.json, "AB7 part 1, headroom audit", post_hoc true, descriptive true,
+   every class undetermined, part (d) not computed). The near-oracle is the mean of five configs (the lowest E1
+   multi-seed means among the 64 configs with an E3b row), each at E3b seed 3001 on Modal A10, against random search's
+   picks at fresh seeds 4001 and 4002 on A10 and A10G: cross-seed, cross-device, unpaired. Near-oracle minus random
+   search, mean of budgets 25 and 50: ETTh1 primary 1.258 [0.800, 1.712] pooled SD (0.0166 [0.0106, 0.0226] MSE),
+   sensitivity reading (table_best on E6 seeds 2024 to 2030) 0.865 [0.268, 1.415] SD (0.0114 [0.0035, 0.0187] MSE);
+   ILI primary 0.784 [0.209, 1.308] SD (0.0077 [0.0020, 0.0128] MSE), sensitivity 0.514 [-0.012, 1.013] SD
+   (0.0050 [-0.0001, 0.0099] MSE). Both readings are quoted together; on ILI the room may be zero. Never "ceiling".
+4. Pretraining contamination. Qwen3-8B's and Claude's pretraining may hold PatchTST's published ETTh1 and ILI
+   results, which are test-split numbers, and the repository's own tables if they postdate its public push. Controls:
+   the anonymised co-condition for every credited test, anonymised-only Claude, no names in prompts, the first-
+   proposal probe. Anonymisation itself can cost performance without any contamination (S9), so the named-minus-
+   anonymised gap is not pure contamination; anonymising names also changes the tokens the model reads (caveat C21).
+   Memorisation of public tables is documented (S37, S38).
+5. Relabelled training episodes remove what field names tell the model, so a comparison with the untrained model does
+   not separate prior knowledge from search behaviour (E4b, caveat C71).
+6. Every LLM arm is Qwen, and GRPO moves Qwen even under random rewards (S48); the shuffled-reward arm is the control;
+   no non-Qwen base is run (caveat C23).
+7. RL is expected to sharpen what the SFT start already does (S51), so test 1 is the hardest; S24 and S18 found
+   RL-trained or prompted LLM searchers behind classical methods. A null is a valid result.
+8. No design choice of the architect is credited: the 1.5B ablations were dropped, scale transfer from earlier 1.5B
+   attempts is assumed, not shown, and RQ3 in this project concerns the forecaster space, not the architect (caveat
+   C47). The referee is not used in the reward (caveat C48).
+9. The signal check (rl4_signal_check.json, CPU, surrogate tables, toy policy) is engineering evidence that the
+   reward and objective behave as specified; it is never evidence about the LLM, about transfer or about RQ1. The toy
+   arena is not cited (critic 3.3).
+10. Decoding is unconstrained with a strict parser, unlike E4b's trie: invalid proposals are possible and uncharged;
+    their share is reported per arm.
+11. Devices: SFT, training, gates and LLM deployment on Zaratan GPUs, each stage on the one card type A42-M chose for
+    it (every arm of a stage on that type); CPU replays on the owner's Mac; every pick on Zaratan MIG 1g.5gb slices.
+    The endpoint therefore uses one device type for every arm; the search device differs between LLM and classical
+    arms but searches read only lookups; different stages may run on different card types.
+12. ILI is unreliable as a benchmark and a robustness check only (A11, K7).
+13. Missing baselines (caveat C101): BOHB, DEHB and SMAC are not run; neither are a one-epoch top-K sweep nor a
+    safeguarded transfer-BO method (MetaBO, S2, and the transfer methods in S3's comparison); tpe_warm and the
+    portfolio are the same-information controls.
+14. The verifier, critic and caveat auditor of this plan are AI agents, and AI agents wrote most of the code (caveat
+    C138).
+15. HPO-B's metric split is unstated in its MANIFEST entry; LCBench's licence is inferred and HPO-B's data licence is
+    unclear (external MANIFEST); the committer compiles the assets-and-licences table from the external MANIFEST
+    before the training bundle (caveat C97).
+16. If the owner's single test evaluation (final_v2: E6, RQ3C) runs before the deployment batch, it informed no
+    attempt-4 choice; the committer states at commit and at the freeze whether
+    results/test_access.log holds any line.
+17. RQ3X training-side values: whether any was read before this registration is recorded in STATE at commit; no attempt-4 output reports an instance-norm contrast on an RQ3X family before that RQ3X stage has run.
+18. Dropped without replacement, recorded as such: referee shaping; the A6 full-table enumeration reference line; the
+    1.5B continuity arm and one-switch ablations; the RLOO/REINFORCE controls; the rethink's 16/8 task split (the
+    committed split has 13 training and 4 held-out tasks); v3's two sequences at 0.00625 with no level passing; the
+    reading of rule 6 by search seeds; the base-choice pilot; the toy-arena evidence.
+19. K0 has no dated outcome and the full CSVs with test rows remain readable on the owner's machine (ISSUES); attempt 4
+    does not touch them and changes nothing about K0 (caveat C10) (K0's dated outcome is the owner's).
+20. Engineering before registration: on 8 Dec 2026 the attempt-4 trainer ran on the owner's Mac GPU with
+    Qwen2.5-1.5B-Instruct on the synthetic timing core (leaguetst.rl4.llm.synthetic), with no table of any tier, no
+    V and no target, to measure decode speed and the forced-close rate; the 96/192 decode split equals DecodeSpec's
+    defaults written before it. The CPU signal check of item 9 also ran before. No other attempt-4 GPU minute
+    preceded this registration. The 2,000 TPE teacher episodes of A42.5 were also generated once on CPU on 8 Dec 2026, before this commit and against A42's opening paragraph; that batch was set aside unused (docs/ISSUES.md, row of 2026-12-08), and R counts only the episodes run between the two commits.
+21. On one-seed Tier A and Tier C tables the training return is the table's single value, the same value the search
+    observed; only Tier B surrogates teach the policy to discount a lucky draw. The targets have seed noise.
+22. The anonymised copies keep the observed values, so a model that recognises a known dataset's value scale is not
+    blocked by anonymisation.
+23. PICK_E4B values reused in the endpoint were read in E4b's analysis; each is the same for every arm.
+24. On HPO-B the LLM arms reach at most one point per quartile cell (A43.3), a handicap the classical arms do not
+    have.
+25. Claude's prompt has no reasoning span and is a user message; Qwen's opens a reasoning span in the assistant turn
+    (A42.4).
+26. Policies run as chains of Zaratan Slurm jobs resumed from saved state; a resumed policy may differ from an uninterrupted
+    one by GPU nondeterminism.
+27. The cut-ladder steps A42-M applied are named beside every result they affect. RQ3X's held-out stage waits for
+    A43's deployment (A40), so its timing follows this attempt's calendar.
+28. Venue. The owner approved UMIACS Nexus for the 8B on 5 Dec and recorded the sponsor's approval on 8 Dec
+    (docs/ISSUES.md), then dropped Nexus the same evening, before A42 was committed (docs/PLAN.md, "Owner decision on the 8B venue, 8 Dec 2026 evening", commit 503c8ec7); no attempt-4 job ran on
+    Nexus. The 8B runs on Zaratan GPUs under msai635-class, inside the LeagueTST SU cap that XT, RQ3X and the picks
+    share, with the card per stage chosen by the smoke; the primary may be recorded "not run for compute", which the
+    owner accepted. Zaratan's scratch also holds the read-only ETTh1 and ILI trainval copy the MIG jobs use, so the
+    8B jobs are kept from it by their sparse checkout and the pre-flight, not by a separate machine (A42.7).
+
+### A42.19 Reading
+
+* The two questions are read together by the table registered from the rethink (its section 1.4), with RQ1 for its
+  "RQ1b" and RQ1-T for its "RQ1a":
+
+| | RQ1 positive | RQ1 null |
+|---|---|---|
+| RQ1-T positive | the RL-trained policies improved on held-out tasks and on the benchmark | RL improved in-context search on held-out tasks; the ETTh1 endpoint has little room (A42.18 item 3) |
+| RQ1-T null | suspect a name-based or contaminated prior; nothing is credited without the anonymised co-condition | RL did not improve in-context search (as in IS1) |
+
+* A stop at G-RL or G-ID is attempt 4's result and is reported as such.
+* Every result is conditional on these five (or three) policies; the hierarchical interval is printed beside the
+  seed-level one.
+
+### A42.20 May write (filled from docs/claims/A4.json and the verified files only)
+
+* RQ1 answer: "RQ1: [yes | no] ([the registered sentence of A42.10's Answer]); the league itself was [shown | not
+  shown] to matter (league family, Holm over two at 0.025)." The yes form only when all six S_L tests are credited.
+* Result: "At equal target-table training epochs (source training not charged; not equal compute: [GPU-hours and SU, card types] of
+  training on [n] external tables, [$] of API calls), the picks of five GRPO-trained Qwen3-8B policies [with a league
+  | without a league] had [lower | not different] fresh-seed validation MSE on ETTh1 T=336 than [comparator]:
+  [difference] [95% interval] MSE ([x] pooled seed SD; [y] robust SD), 100 search-seed pairs, sign-flip p [p], tested
+  at [0.00625 | 0.0125] (fourth registered attempt; Bonferroni over four, split over two trained arms). Conditional on
+  these five policies; policy-level interval [interval]; on the anonymised copy [difference] [interval]. Validation
+  only."
+* RL attribution: "No difference was shown between the GRPO-trained policies [with | without] a league and the same
+  model after SFT without RL ([difference] [interval]); the remaining tests of the registered sequence were not
+  reached."
+* League: "League training [was | was not shown to be] better than training without a league ([difference]
+  [interval]) and than a league with uniformly drawn rivals ([difference] [interval]), Holm over two."
+* Null: "Four registered attempts gave no evidence that a GRPO-trained LLM architect, with or without a league, beats
+  the same LLM without RL, random search, TPE, RE or ASHA on this benchmark's fresh-seed endpoint. The endpoint's room
+  is small: a descriptive, post hoc near-oracle beat random search's picks by [x] [interval] seed SD on ETTh1 ([y] in a
+  sensitivity reading), and the registered design could detect about [d] seed SD."
+* Gate: "Attempt 4 stopped at its registered RL gate: after 40 updates, the policy was not shown to improve on its SFT
+  start on [n] validation tables it never trained on ([interval])." The same form for G-ID.
+* E4 record: "In E4, the league policy's picks on ETTh1 had lower fresh-seed MSE than a portfolio of the ILI table's
+  best configurations (p 1e-5 at budgets 25 and 50); that portfolio was itself worse than random search, and E4's
+  registered transfer win, which also required beating warm-started TPE, did not occur."
+* "Equal total epochs" only beside the tpe_warm comparison.
+* Every Claude number: "[result], anonymised prompts only, not reproducible (no seed or temperature control); the
+  model's pretraining may hold published results on these benchmarks."
+
+### A42.21 May not write
+
+* "competitive", "competitive reinforcement learning", "the league helped", "league training improves" unless A42.11's
+  rule holds; "LeagueTST beats" in any case; "league" for a grpo_v3 result.
+* "learns from the reward" in any case (its control, shuffled_v3, has three policies); "learns to search", "in-context
+  search skill", "uses the evaluated configs", "reads its feedback" unless test 1 of that arm's sequence is credited,
+  G-FP passed for that arm, the anonymised co-condition held, and grpo_v3's mean paired difference against shuffled_v3
+  (seeds 0 to 59) is below 0.
+* "RL improves" or "RL helps" from a comparison with the untrained base; "beats random search" (or any comparator)
+  from a test not reached in its sequence, or without the same-LLM-without-RL result in the same sentence.
+* "transfers", "generalises", "zero-shot", "to new datasets", "to new search spaces" from ETTh1 or ILI; any RQ1
+  sentence from RQ1-T; any pooling of attempts, of RQ1 with RQ1-T, of the two trained arms, or of the forecasting
+  held-out tables with HPO-B.
+* "fully held out"; "ceiling" for AB7; "equal compute", "more efficient", "cheaper"; "equal total epochs" against a
+  cold comparator.
+* "significant" for a descriptive row; any p from a descriptive or not-reached row; "no gain" (say "no evidence of a
+  gain"); "first" or "novel" (at most "the lit-scout record found no published pre-registered test of this kind").
+* Any ILI-only win; any test-split number beside a search method's name (A31); "state of the art", "designs
+  transformers", "discovers architectures" (A11).
+* Any Claude or Fable number without "not reproducible" and the contamination caveat; "Claude beats"; Fable as
+  anything but a descriptive reference.
+* "E4 beat the portfolio, so transfer works"; "a GRPO architect beat a registered comparator" without the
+  comparator's weakness.
+* "these policies" generalised to "the method" or "GRPO"; any statement about why a test failed beyond the registered
+  gates and descriptive rows.
+* From AB7: "pays back", "breaks even", any comparison of arms by Delta* (AB7 part 2).
+* "RQ1: yes" without family L's outcome in the same sentence.
+* Any gate pass (G-S, G-T, G-RL, G-ID, G-FP, G-DIV) as evidence for an RQ1 or RQ1-T claim, or "the policies improved"
+  from a gate; gate outcomes are reported as gate outcomes only.
+* "Claude taught", "distillation from Claude improved", or any statement about the teacher's effect on the students.
+* Any statement about an arm, family or wording a cut-ladder step removed.
+
+### A42.22 Caveat map (docs/caveat_audit_2026-12-05.md)
+
+Open caveats (27) and dropped rows (3), each with the clause that addresses or discloses it. "Owner" marks housekeeping
+outside any registration.
+
+| caveat | status here | clause |
+|---|---|---|
+| C1 league arm undefined | addressed: league_v3 with rivals in the reward, 5 policies, its own sequence and controls | A42.3, A42.6, A42.10 |
+| C2 "competitive" rule | addressed: family L, Holm of two, plus test 1 credited | A42.11 |
+| C6 rule 7 on the 8B venue (Zaratan GPUs) | addressed: commit-pinned sparse checkout, clean check, LEAGUETST_GIT_HASH, versions and venue in every record | A42.7, A42.6 (logging) |
+| C7 rule 10 venue lines | addressed: venue lines added beside rule 10 by the owner, 8 Dec 2026 (cfeac514) | A42.13 gate 1 |
+| C8 report path | addressed: claims file, report section, verifier, critic | A42.17 |
+| C10 K0 | disclosed; owner | A42.18 item 19 [OWNER] |
+| C11 collapse undetected by K3 | addressed: G-DIV | A42.13 gate 8 |
+| C36 640 SU reservation | closed before this draft (zrun fix, docs/STATE.md 5 Dec); the SU cap is set from the current remainder | A42.14 |
+| C46 group 8 and 150 updates unexplained | addressed: reasons registered, G = 16 adopted, median baseline declined with reason | A42.6 |
+| C56 owner's test evaluation | disclosed; the committer states at commit and at the freeze whether it ran | A42.18 item 16 |
+| C58 E8 sentence withdrawal | not attempt 4's; routed to E8's critic | none (owner) |
+| C69 GPU nondeterminism | addressed: one same-seed rerun of 20 searches | A42.12 |
+| C75 A15 per-architecture regret | addressed for attempt 4's picks; the historical A15 table stays open | A42.12; owner for the old table |
+| C76 output root | addressed: results/attempt4/, results/search refused in code | A42.17 |
+| C77 stale pin lists | addressed: registered pins kept, stale pins listed by a dated ISSUES line, docs/attempt4.sha256 new | A42.17 |
+| C78 naming | addressed: venue and partition or slice type only; no login, host name or scratch path | A42.17 |
+| C79 SD unit | addressed: raw MSE as the test unit, pooled and robust SD beside | A42.8, A42.16, A42.18 item 3 |
+| C96 Qwen3 licence and config | addressed: pinned revision, licence and config recorded; re-read at commit | A42.4 [COMPUTE] |
+| C100 common first configuration | addressed: none for any arm, with reasons | A42.9 |
+| C101 missing baselines | disclosed with a limitation sentence | A42.18 item 13 |
+| C104 leave-one-family-out | addressed for the same-information controls; the LLM's cross-family question is A43 | A42.12, A43 |
+| C114 E6 commit | owner | none (owner) |
+| C116 deviations appendix | addressed for attempt 4's addenda; the full appendix is the owner's | A42.17 |
+| C117 compute reporting | addressed for attempt 4 (per arm, per venue); historical reconciliation the owner's | A42.14 |
+| C118 budget.json in .gitignore | addressed: committed for attempt 4 | A42.17 |
+| C130 pyarrow for the pilot | closed (installed 5 Dec, docs/external_tables.md) | none needed |
+| C135 related-work correction | not attempt 4's | none (owner) |
+| C47 scale transfer, ablations dropped (dropped row) | disclosed | A42.18 item 8 |
+| C48 referee shaping (dropped row) | disclosed | A42.18 items 8 and 18 |
+| C74 factorized controller (dropped row) | addressed: pg re-registered as a descriptive row | A42.3, A42.12 |
+
+Pending rows that the audit said must be registered, and where they are: C3 rule 4 (A42.3, A42.9); C4 equal compute
+(A42.8); C5, C25 five policies and the hierarchical interval (A42.3, A42.10); C9, C128 later segment and held-out
+groups (A43, RQ3X); C13, C82 ILI (A42.12); C14 headroom (A42.18 item 3); C16 power (A42.16); C17 fourth attempt and G4
+(A42.10, A42.18 item 1); C18 E4 record (A42.2); C19 design shaped on targets (A42.18 item 2); C20, C21, C67
+contamination (A42.18 item 4, A42.15, A43); C22 same-information controls (A42.3); C23 Qwen only (A42.18 item 6); C24
+mechanism wording (A42.13 gates 5 and 7, A42.21); C26 interim looks (A42.9); C27, C28 guard (A42.7); C30 test-metric
+tables (A42.5); C31, C32 split (A42.5, A43); C34, C35 venue and unmeasured cost (A42.13, A42.14); C38, C39, C40, C41,
+C110, C111, C112 Claude (A42.15, A42.13 gate 4); C42 to C45 reward and objective (A42.6); C64 RQ1-T separate (A43);
+C65, C66 fallback and base pilot (A42.4); C68 devices (A42.8, A42.18 item 11); C70 repeats (A42.3); C71 relabelling
+(A42.18 item 5); C72 logging (A42.6); C92 SU by job (A42.14); C93 break-even wording (A42.21); C98 AB-L liberality
+(G-RL replaces slope tests, A42.13); C99 equivalence (A42.16); C102 random-2x and budgets apart (A42.12); C107 G-ID
+(A42.13 gate 6: no deployment, the critic's version); C108 calendar and spend gates (A42.13); C109 one prompt and its
+digest (A42.4); C113 test evaluation informs nothing (A42.18 item 16); C119 adapter storage (A42.17); C138 AI agents
+(A42.18 item 14).
+
+### A42.23 Code status, and what must exist before each stage
+
+Nothing below is committed at main 91a09fe0; both developers' code is untracked in its worktree and goes to an
+independent verifier on a merged copy before any commit. Found while drafting; each needs a fix with a test before
+the stage named:
+
+Status of the four sent to the integrator: (1) TrainConfig against MAIN_V4: from_preset and core.check_config exist,
+but MAIN_V4 still holds k 1 and 128 tokens and from_preset reads a renamed field (open, mid-edit); (2) smoke memory:
+now read from the device at 0.95 of the card and the smoke runs the RL core at the registered sizes (closed once CG10
+passes); (3) arms: TRAINED_ARMS holds the four (closed), the shuffled path through the trainer is not shown (CG3);
+(4) the trainer keeps exactly the core's groups (test exists, closed), but pairs are not kept together (CG2).
+
+Before A42's commit (A42 cites them by digest, or G-S needs them):
+
+* CG1. MAIN_V4 and its three variants equal A42.6 field by field: llm_proposals_per_step 8, classical 1,
+  max_new_tokens 296, token_sum_constant 296.0, draw_rounds 1, Preset.max_steps 58, train_fraction 1.0, idle 8.
+  Test: TrainConfig.from_preset(preset, arm) for each of the four arms equals a fixture of A42.6's values; the trainer
+  refuses any difference; DecodeSpec.capped(296, 96) gives answer 192.
+* CG2. Pair-aware streaming filter (twins kept or dropped together; the 32 cap counts pairs). Test with synthetic
+  groups where one twin's SD is below the quantile.
+* CG3. Each of the four trained arms runs an update end to end through GRPOTrainer on the tiny model (shuffled_v3
+  included; core.advantages raises for it today).
+* CG4. Resume: full state saved after every update and restored; the Zaratan GPU launch template (CG26) chains Slurm jobs. CPU test: a tiny run
+  interrupted at update u and resumed equals an uninterrupted run (tables, seeds, adapter bytes); MismatchStop and a
+  non-finite loss mark the policy failed; an infrastructure interruption does not.
+* CG5. G4 (analysis.py): two sequences with level passing; p* with worst case and anonymised copy; E4b's D5 worst-case
+  values; the policy-map completeness refusal; family L at Holm 0.025 with p*. Tests: the synthetic claims of E9, and
+  a global-null simulation with familywise rejection at most 0.0125 within Monte Carlo error.
+* CG6. scripts/rl4_gates.py: G-RL (two-level), G-ID and G-FP (three-level: policies, tables, seeds; policy i paired
+  with student i), G-DIV; runs in its own process on saved adapters. Tests with stub policies of known effect.
+* CG7. scripts/rl4_power.py and results/attempt4/power.json (A42.16), at between-policy SD 0, 0.25 and 0.5 pooled
+  seed SD as a sensitivity.
+* CG8. scripts/rl4_cost.py (A42.14's formulas, the seven-step ladder, the SU order) from a measurements JSON, and the
+  pick-count script (config ids only). Tests: the ladder stops at the first passing step, never touches a protected
+  value, and records "not run for compute" past step 7.
+* CG9. Seed disjointness: training seeds below 1e9; V at 2e9 to 2e9 + 99; M as make_core's; the sampler refuses V
+  and M seeds. Test.
+* CG10. Smoke per card type (A42.13 row 2) at the registered per-table sizes on 2 tables on the RL core, league run
+  with snapshot_every 1, the card's billed rate read from sacct, t_D measured through the
+  deployment harness's batching, a [MEASURE] JSON with sha256. CPU test with the tiny model. The smoke records the runtime's bfloat16
+  support per card type; a card type without it is refused before any smoke job is submitted (test).
+* CG11. Claude: max_tokens 8,192, step cap 58 and idle 8, the round-robin seed order, a malformed reply at max_tokens
+  treated as a malformed answer, a created_at recorder. Tests with the fake SDK.
+* CG12. Deployment and probe step rules (LLM idle 8 and cap 58; classical idle 50) in arena.run_arena and probes.
+  Test.
+* CG13. models.py's continuity entry cannot be selected by any registered launch (test) or is removed.
+* CG14. The Qwen and Claude template digests computed by a committed script.
+* CG26. A Zaratan GPU launch path for the 8B (the Nexus templates are unused; zaratan_mig.sh refuses LLM jobs by
+  design): a Slurm template for msai635-class GPU jobs that runs from the sparse checkout (never zrun's layout with
+  data/trainval/), takes the card type per stage from A42-M, reserves each job's worst case (time limit x rate)
+  against C_train in zrun's SU ledger, the one ledger every LeagueTST job books against, enforces KILL_DATE and at most 4 GPU jobs at once, and submits the next job of a
+  chain only when its booking fits; scripts/rl4_cost.py computes C_train from zrun's SU ledger. Tests: refusals for a
+  checkout, argument or environment that references data/trainval/ or results/, for a booking past C_train, for a
+  fifth concurrent job, and after the kill date; C_train on a fixture ledger; zrun's cap check refuses a MIG job that an 8B booking pushes past the LeagueTST cap; the
+  interleaved start order of A42.13 row 5.
+* CG27. Storage pre-flight (A42.4): the file group's free quota against the job's worst-case writes plus 5 GiB; the
+  weights checked against the revision's sha256 list; checkpoints copied with sha256, then deleted from scratch.
+  Test on a fake quota report.
+* CG28. The audit hook and symlink refusal of A42.7 (W6), installed in every 8B process including vLLM workers.
+  Tests: an open of a fixture file under a forbidden root, through a symlink, from a subprocess and from a vLLM worker
+  stub, is refused and logged; a checkout holding such a symlink is refused.
+
+Before the training bundle and the first SFT student:
+
+* CG15. Tier A converters: HPO-B v3 with its split file, quartile cells kept as draws, at least 100 cells, the
+  unstated-metric flag for HPO-B only; LCBench (after A41's items 1 to 3; test keys dropped; epoch-50 value; curves);
+  PD1 (validation error). Tests on synthetic records and on the split file's task lists.
+* CG16. Pool weighting by source in TableSampler. Test of the draw shares.
+* CG17. Tier C split-side check by the split digest; A40's R8 refusals and the import test.
+* CG18. Teacher runner: 500 tables x 4 TPE episodes at k = 8 (eight asks before the tells), sampler seed 20261208;
+  table-by-table Claude replacement. Test.
+* CG19. XT-derived outputs written without display; the freeze record carries their hashes. Test that the freeze
+  builder writes hashes only.
+
+* CG29. The training bundle's guard record (A42.7): the bundle builder runs write_bundle_manifest with the committed fingerprints over every table in the bundle built from a file (pool and V's Tier A tables); BundleGuard, or the pre-flight before it, refuses a guard record whose sha256 differs from its entry in the bundle's committed manifest or whose fingerprints_sha256 is not the committed fingerprint file's. Tests: a record with one digest added, a record written under fixture fingerprints and a missing record are each refused; a pool table and a V Tier A table are admitted only with their digests in the record.
+Before the freeze:
+
+* CG20. The pre-flight refuses training and SFT jobs once the freeze record exists. Test.
+* CG30. claude-fable-5-2's request digest (A42.4): a committed script writes it, by the same rule as scripts/rl4_template_digests.py, to its own file, so results/attempt4/template_digests.json stays byte-identical; the freeze record lists both files' sha256. Test: Fable's body equals claude-opus-5-5's with the model id replaced.
+* CG21. Target-table builder with A18's noise_sd on ETTh1. Test that it reproduces E4b's oracle draws on a fixture.
+* CG22. The HPO-B official-protocol harness (initial sets, 100 trials, A43.3's cell semantics for LLM arms, original
+  vectors for classical arms, tpe_warm per space) and A43's analysis (Wilcoxon as E21, worst case), with tests; their
+  hashes go into the freeze record.
+* CG23. A batched LLM deployment path that gives the same records as run_arena's sequential path on a CPU fixture.
+* CG24. Classical arms byte-identical on the keep copy (test); if the test fails for an arm, that arm is also run on
+  the copy and the co-condition reads its copy runs.
+* CG25. Span length and span token entropy logged per update, if not already. Test.
+
+### A42.24 Sources (the lit-scout record docs/web_research_RQ1_2026-12-05.md; ids as there)
+
+S2 MetaBO, arXiv 1904.02642, https://arxiv.org/abs/1904.02642. S3 FSBO, arXiv 2101.07667,
+https://arxiv.org/abs/2101.07667. S9 OmniPred, arXiv 2402.14547, https://arxiv.org/abs/2402.14547. S18 Gupta et al.,
+arXiv 2509.21403, https://arxiv.org/abs/2509.21403. S19 Rodrigues and Vas, arXiv 2606.21641,
+https://arxiv.org/html/2606.21641v1. S24 Schmied et al., arXiv 2504.16078, https://arxiv.org/abs/2504.16078. S34
+Hyperband, arXiv 1603.06560, https://jmlr.org/papers/v18/16-558.html. S37 Bordt et al., arXiv 2404.06209,
+https://arxiv.org/abs/2404.06209. S38 Wu et al., arXiv 2507.10532, https://arxiv.org/abs/2507.10532 (abstract only).
+S44 DAPO, arXiv 2503.14476, https://arxiv.org/abs/2503.14476. S45 Dr. GRPO, arXiv 2503.20783,
+https://arxiv.org/abs/2503.20783. S46 GiGPO, arXiv 2505.10978, https://arxiv.org/abs/2505.10978. S47 RAGEN, arXiv
+2504.20073, https://arxiv.org/abs/2504.20073. S48 Spurious Rewards, arXiv 2506.10947,
+https://arxiv.org/abs/2506.10947 (abstract only). S49 MC-GRPO, arXiv 2601.22582, https://arxiv.org/abs/2601.22582
+(abstract only). S51 Yue et al., arXiv 2504.13837, https://arxiv.org/abs/2504.13837. S52 Razin et al. 2024, arXiv
+2310.20703, https://arxiv.org/abs/2310.20703 (abstract only). S53 Razin et al. 2025, arXiv 2503.15477,
+https://arxiv.org/abs/2503.15477 (abstract only).
+
+---
+
+## Amendment A43 (RQ1-T: does GRPO make the LLM a better searcher on held-out task families)
+
+(draft of 8 Dec 2026; committed with A42, before any attempt-4 value exists and before any HPO-B meta-test table or
+held-out forecasting table is read by any code other than its builder's checks)
+
+### A43.1 Question
+
+* RQ1-T: does GRPO training make the Qwen3-8B architect (with or without a league) a better in-context searcher on
+  tasks it never trained on: the datasets of HPO-B v3's meta-test, and three source families of PatchTST forecasting
+  tables held out of training?
+* Why a separate question: CLAUDE.md defines RQ1 on the tabular benchmark; this question was posed after three null
+  attempts at RQ1 (critic 2.2) and is registered as its own family, never pooled with RQ1, never quoted as RQ1's
+  answer, and never used to rescue an RQ1 null.
+* What "held out" means here, exactly: HPO-B's meta-test holds out datasets inside search spaces that also appear in
+  meta-train (as in OptFormer's HPO-B result, S1); it does not test new search spaces. The forecasting tables hold out
+  whole source families (station, city or sensor network) inside the PatchTST space the training side also uses.
+
+### A43.2 Data
+
+* HPO-B v3, meta-test split only, as published (S27: 80/10/10 split of datasets; methods compared on HPO-B-v3's
+  splits); every meta-test task in HPO-B v3's split file (sha256 in the external MANIFEST) that passes A42.5's Tier A rule (at
+  least 100 cells); the build records the count before any value and the analysis refuses a different one. The five official initial sets of five
+  configurations per task. Never in training, SFT, teacher episodes, V, base choice or checkpoint choice; shipped to
+  the deployment venue only in the post-freeze bundle.
+* Held-out forecasting tables: beijing_aotizhongxin_long, beijing_changping_daily_short, nn5_daily_short and
+  solar_long (groups beijing_air, nn5_atm, solar_alabama of the committed split), built by leaguetst/external under
+  the audited recipe on MIG slices, subset s296, seed 2021 (XT's table) and seeds 2022 and 2023 (attempt 4's, A42.14; built only after G-RL passes and before the freeze). Their values are read by nobody before A43's deployment (A40's stage H release follows that deployment).
+
+### A43.3 Arms and protocol
+
+* Arms: league_v3 and grpo_v3 (test arms), sft_v3, base_v3, random, tpe_warm, TPE (as A42.3); RE descriptive on both;
+  ASHA descriptive on the forecasting tables and not run on HPO-B (no learning curves); uniform_v3 and shuffled_v3
+  descriptive; claude_anon optional, descriptive, after the freeze, within the comparator cap.
+* HPO-B protocol (S27): every arm starts each run from one of the task's five official initial sets (evaluated before
+  the arm's first step, charged as the initial design) and then makes 100 trials; one trial is one lookup of an
+  evaluated configuration of the task; a configuration is charged once. Runs per task: each trained arm runs each of
+  its five policies from each initial set (25 runs); sft_v3 each student from each set; base_v3 and every classical arm
+  five search seeds from each set (25 runs). Paired by (task, initial set, policy index or seed index).
+* Representation: classical arms work on the task's original hyperparameter vectors (random search uniform over
+  unevaluated points; TPE over the task's space with the nearest unevaluated point taken for an off-grid proposal, as
+  replay.tpe does). LLM arms see the task as they saw HPO-B in training (Tier A conversion: quartile codes per numeric
+  field) and always anonymised (names x1, x2, ...); a cell's first lookup returns one of the cell's original points, drawn by (run seed, cell) as replay.Oracle draws a
+  seed, and charges one trial; a repeat of the cell is free and returns the same point (A42.5's Tier A rule, the
+  semantics the LLM arms trained on). The official initial set's points enter the LLM's history as their cells with
+  their own values. LLM step limits are A42.3's; a run that has looked up every cell keeps its incumbent for its
+  remaining trials. This is part of the LLM method's definition and is the same for every LLM arm.
+* tpe_warm on HPO-B: TPE whose first 10 trials after the initial set are the top 10 points of the portfolio built from
+  that search space's meta-train tasks (mean normalised rank, mapped to the nearest unevaluated point of the test
+  task); on the forecasting tables, as A42.3 (training-side Tier C tables).
+* Forecasting tables: as A42 (budgets 10, 25 and 50 full-run equivalents, fixed now; k = 8 for LLM arms, k = 1 for
+  classical arms; 100 search seeds; no common first configuration). The training-side headroom audit the critic named
+  (G-H) has nothing to choose because the budgets are fixed here; it is printed beside the results, descriptive.
+* Deployment: in A42's single post-freeze batch, under A42's freeze manifest.
+* An arm stopped at G-ID is not deployed on A43's tables; its A43 sequence is recorded "stopped at G-ID" and passes no
+  level. A43 is not run if both trained arms stop at G-ID.
+
+### A43.4 Endpoint and statistics
+
+* HPO-B primary endpoint, per task: the mean over the task's runs of the normalised regret (S27's definition: the
+  task's best evaluated value minus the best value found, over the task's best minus worst evaluated value) at trials
+  25 and 50 (excluding the initial set), averaged over the two. Lower is better.
+* Two fixed sequences, as A42.10: for A in {league_v3, grpo_v3}, A against (1) sft_v3, (2) random, (3) tpe_warm,
+  (4) TPE. Each test: two-sided Wilcoxon signed-rank test across tasks on the per-task differences (scipy.stats.wilcoxon,
+  zero_method "wilcox", the exact distribution when at most 50 differences are non-zero, else the normal
+  approximation with continuity correction), paired by task (S29, S3). Worst case (E4b's rule D5 per run): a failed
+  run of the arm under test takes normalised regret 1, a failed comparator run 0; the test must reject in both. Level: 0.05 for
+  RQ1-T's family, split 0.025 per sequence with the same passing rule as A42.10. A test is credited only if p* = max(p_main, p_worst) is at most its sequence's current level, A's per-task
+  differences are centred below 0 (median and mean both negative), each policy's mean over tasks is on the win side,
+  the hierarchical interval (policies, then tasks) lies below 0, and every earlier test of its sequence is credited. "RQ1-T: yes" for an arm when its four tests are credited.
+* Descriptive (S27, S29, S35): normalised regret curves for trials 1 to 100; average rank and critical-difference
+  diagrams (Friedman test with its post hoc comparison) at 25, 50 and 100 trials for every arm; budgets 25 and 50
+  apart; a random-2x row (random search at twice the trials).
+* Forecasting tables, descriptive only: per task and arm, the picks' regret on the seeds the search did not see (raw
+  MSE, pooled and robust SD) at budgets 10, 25 and 50, with intervals over search seeds; no test, no p, no pooling
+  with HPO-B. Four tasks in three groups cannot carry a task-level test (a two-sided Wilcoxon on 4 tasks has minimum
+  p 0.125).
+
+### A43.5 Stated now
+
+* Posed after three null attempts at RQ1; not RQ1's answer.
+* HPO-B's datasets are public OpenML datasets that LLMs may have seen in pretraining; every LLM view on HPO-B is
+  anonymised, and the first-proposal probe is reported; anonymisation does not remove a structural memory of a
+  dataset (caveat C67).
+* The LLM arms search HPO-B through quartile cells while classical arms use the original vectors; the official
+  protocol fixes the evaluation, not the representation.
+* The LLM arms reach at most one point per quartile cell; on a task with fewer than 50 cells they cannot make 50
+  distinct trials (the count of such tasks is printed beside the results).
+* HPO-B's metric split is unstated in the external MANIFEST; HPO-B is classification HPO, not forecasting.
+* The forecasting held-out tables share the PatchTST space and the audited recipe with the training side; they test
+  new source families, not new spaces.
+* Conditional on these policies, as A42.
+
+### A43.6 Reading
+
+* A42.19's table, unchanged. An RQ1-T result is read only from A43's family; "RQ1-T: yes" with "RQ1: no" is read as
+  in-context search improving on held-out tasks while the ETTh1 endpoint shows no evidence of a gain.
+
+### A43.7 May write
+
+* "On HPO-B v3's meta-test ([n] tasks, official initial sets, anonymised prompts), five GRPO-trained Qwen3-8B policies
+  [with | without] a league had [lower | not different] normalised regret at 25 and 50 trials than [comparator]
+  (task-level Wilcoxon p [p], tested at [0.025 | 0.05]; policy-level interval [interval]). This question was posed
+  after three null attempts at RQ1."
+* "On four held-out forecasting tables from three source families never used in training, [arm]'s picks had held-out-
+  seed regret [values per task] (descriptive)."
+
+### A43.8 May not write
+
+* Any RQ1 sentence from A43; "RQ1-T rescues", "the method works after all"; any pooling of HPO-B with the forecasting
+  tables, with ETTh1 or ILI, or of the two trained arms.
+* "to new search spaces", "zero-shot across benchmarks" (HPO-B's meta-test shares spaces with meta-train); "general
+  searcher"; "transfers to forecasting" from the four tables.
+* "significant", any p or rank test from the forecasting tables; any CD-diagram difference quoted as a test.
+* "learns to search" unless A42.21's conditions hold for that arm and its RQ1-T test 1 is credited.
+* Everything in A42.21 that applies.
+
+### A43.9 Sources (the lit-scout record docs/web_research_RQ1_2026-12-05.md; ids as there)
+
+S1 OptFormer, arXiv 2205.13320, https://arxiv.org/abs/2205.13320. S3 FSBO, arXiv 2101.07667,
+https://arxiv.org/abs/2101.07667. S27 HPO-B, arXiv 2106.06257, https://arxiv.org/abs/2106.06257. S29 Demšar 2006,
+JMLR 7:1-30 (no arXiv id), https://www.jmlr.org/papers/v7/demsar06a.html. S35 Agarwal et al., arXiv 2108.13264,
+https://arxiv.org/abs/2108.13264 (abstract only).
