@@ -42,6 +42,15 @@ Updated by every loop iteration. Newest first.
   REVISE, which becomes ACCEPT once its wording is applied verbatim. The wording is applied in the registration text,
   which is not yet committed.
   A42's commit also waits for every [COMPUTE] mark.
+* Attempt 4, round 3: PASS WITH FIXES at c988503a. The integrator then fixed B1 (smoke failures recorded), Z3 (league
+  snapshot hashes and retention), the derived-provenance hole in BundleGuard, CG29 (the bundle's guard record) and the
+  HPO-B-only metric allowance. The confirmation pass at 84bf35c6 was PASS WITH FIXES (1,362 passed, 8 skipped, 0
+  failed); its one required fix, F1 (fetch_checkpoints must not delete a newly saved snapshot), is due before league
+  training. Merged into main (4eeeff6f), with the four verifier reports committed (44085704). Still code only: A42 and
+  A43 are not registered yet.
+* Critic Addendum 4 (N15 rival draw, N17 BundleGuard text, CG29): REVISE, which becomes ACCEPT once its seven edits are
+  applied verbatim. They are applied in the registration text. The [COMPUTE] values are being produced; the critic
+  checks them before the commit.
 
 ## 2026-12-08, afternoon (attempt-4 registration accepted; RQ1 training data built; engineering smoke)
 
