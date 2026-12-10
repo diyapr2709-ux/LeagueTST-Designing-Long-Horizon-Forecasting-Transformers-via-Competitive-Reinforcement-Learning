@@ -862,3 +862,219 @@ corresponding verdict as REVISE.
 
 RQ3X (A40): Verdict: ACCEPT
 RQ2-LCB (A41): Verdict: ACCEPT
+
+---
+
+# Ruling on "Amendment A41, note 1" (draft at work/rq2lcb_dated_note_draft.md), 9 Dec 2026
+
+Read: the draft note (all); the code verifier's report at 5b32a05b (results/verify/RQ2LCB/code_verify.md, sections
+"Required before merge and run", "The developer's seven choices", "What the code does that A41 does not say",
+"Non-blocking recommendations"); scripts/rq2lcb.py (select_reading, reading, spread_reading) and scripts/report.py
+(rq2lcb_sentences) at 5b32a05b, read with git show. No LCBench file, output or stats file was opened; no RQ2-LCB value
+exists (the note says so, and nothing under results/rq2lcb/ was opened).
+
+## N.0 Result
+
+The note is the right instrument: all four items are written before any value and change only rules, never a
+threshold. R4, R7 and every recorded item are accepted as drafted. R2 and R3 are accepted in substance but each
+leaves one sentence that can mislead, and both need a verbatim change (D1 and D2 below):
+
+* Under R2, a matched drop that is also non-inferior would print "ranks ... worse" with no mention that the drop lies
+  inside E5's margin.
+* Under R3, the "Plain drop ... with matched non-inferiority" reading would open with "consistent with range
+  restriction on these tasks: search-chosen sets were not shown to be narrower than plain random sets". That clause
+  undermines itself. A set that is wider would also be printed only as "not shown to be narrower".
+
+After D1 and D2, report.py's templates and spread_reading must follow them, with tests. The code verifier then
+confirms the changed lines before any LCBench value. The note's date is its commit date (9 Dec if committed today),
+not 8 Dec.
+
+## N.1 R2, one reading per method: accepted with D1
+
+The precedence is sound:
+
+1. A matched rejection, in either direction.
+2. A plain drop, with or without matched non-inferiority.
+3. A plain rejection with the search-like mean higher.
+4. No plain rejection.
+
+A rejection outranks a non-rejection, so "no evidence of a drop" is never printed beside a test that rejected. The
+matched test answers A41's question (2). The first "May write" sentence still carries both tests, both intervals,
+Holm and the non-inferiority state, whichever reading is selected. summary.json keeps "holding" and "selected". The
+direction rule (sign of the Hodges-Lehmann estimate, T+ against its null mean at an estimate of 0) agrees with the
+Wilcoxon.
+
+Two gaps, closed by D1:
+
+* A matched drop and matched non-inferiority can hold together (a small, precise drop). The selected sentence must
+  then say the drop is within E5's margin, or it overstates.
+* A41 says only that a "higher" rejection "is reported as such". The code prints a template that is registered
+  nowhere. Fix its text now.
+
+## N.2 R3, the narrowness word: accepted with D2
+
+The interval rule ("narrower than" only when the 95% Hodges-Lehmann interval of the per-task log label-SD ratio lies
+below 0) correctly replaces my registered "[narrower than | not narrower than]". That wording let a point estimate
+choose the word, the pattern I objected to myself in 2.1 item 2. The per-task ratio, the exclusion of non-finite or
+non-positive SDs (counted), and "descriptive, no p and no Holm" are right. Add "uncorrected" so nobody reads the 95%
+rule as a test at a family level.
+
+Two gaps, closed by D2:
+
+* An interval above 0 means the search-chosen sets are wider, and the reader should be told so.
+* "Consistent with range restriction" may be written only when narrowness is shown. When it is not, the plain drop
+  with matched non-inferiority says that the quality band, not a narrower label SD, carries the drop.
+
+## N.3 R4, the aligned-branch label: accepted as drafted
+
+An lw id whose 3seed block differs is a different configuration, so it gets no label and is not eligible. This is at
+most 1% of a task in the aligned branch, and alignment.json holds the count. The change to the default_rng(150) draw
+is written down before any value. s_t keeps every 3seed configuration with three finite seeds, as A41 says.
+
+## N.4 R7, the two stops: accepted as drafted
+
+Both conditions make a registered formula undefined: the log of a non-positive cross-entropy in E2's recipe and in the
+TPE tell, and a constant or non-positive log-scale coordinate in the cube. Stopping writes nothing and names only the
+task and the count. A cross-entropy of 0 or below is all but impossible, so the stop is a backstop. The 1e-12 floor
+on training cross-entropy is E2's own recipe (replay._features). If a stop ever fires, the amendment that follows
+changes only this rule, carries its date, and records that it was written after a stop that showed no metric.
+
+## N.5 Recorded items: accepted
+
+* R1: RE draws the coordinate first, then its value. This is A41's order; the test now runs seeds 0 to 9.
+* R5: search-like sets are committed as SHA-256 digests, which keeps A41's licence clause.
+* R6: each script refuses a dirty hash before opening any input.
+* R8: prior exposure comes from the committed configs/rq2lcb_exposure.json, set to "seen" because of the ISSUES entry
+  of 8 Dec. Every RQ2-LCB sentence therefore carries "registered after LCBench summary values were seen".
+* Note A: the stricter epoch check (epochs 1 to 50, consecutive) can only stop.
+* JSON true reads as 1 and false stops.
+* A test without data enters Holm with p = 1.
+* Non-finite differences are counted.
+* The power sentence uses the scored-task count.
+* Package versions are recorded.
+
+Recommended, not required: give "fewer than five scored runs" its own key (refusals.min_scored_runs: 5) instead of
+reusing search.min_set_size, which means something else. Adding it is a config change and so belongs in this note if
+taken.
+
+## N.6 Verbatim changes to the draft note
+
+**D1 (R2 bullet).** After the numbered list's item 4 ("Otherwise, 'No plain rejection'."), insert:
+
+>   Sentence texts, fixed now:
+>   * When the matched-drop reading is selected and matched non-inferiority is also shown, the sentence adds, after
+>     "of the same label range": "; the drop lies within E5's margin 0.05 (non-inferiority shown, Hodges-Lehmann [d],
+>     97.5% interval [lo, hi])". The epoch-k clause, when it holds, follows it.
+>   * A rejection with the search-like value higher reads: "the referee's tau on search-chosen sets was higher than on
+>     [quality-matched | plain] random sets (Hodges-Lehmann [d], 95% interval [lo, hi], Holm-adjusted [h])".
+
+**D2 (R3 bullet).** Make four changes; the sentence "Otherwise the word is "not shown to be narrower than"" and its
+reason stay as drafted:
+
+* Replace "The word is "narrower than" only when the distribution-free 95% Hodges-Lehmann interval of log r_t over
+  tasks lies below 0. This is the same interval as the test readings (leaguetst/lcbench/stats.py hodges_lehmann)."
+  with:
+
+  > The word is "narrower than" when the distribution-free 95% Hodges-Lehmann interval of log r_t over tasks lies
+  > below 0, and "wider than" when it lies above 0. This is the same interval as the test readings
+  > (leaguetst/lcbench/stats.py hodges_lehmann), uncorrected.
+
+* After "The rule is descriptive: no p and no Holm.", insert:
+
+  > * The "Plain drop ... with matched non-inferiority" reading uses the word as follows.
+  >   * When the word is "narrower than", it reads: "consistent with range restriction on these tasks: search-chosen
+  >     sets were narrower than plain random sets (median label-SD ratio [r], 95% interval of the ratio [lo, hi]),
+  >     and against random sets of the same label range the referee's tau was non-inferior at E5's margin 0.05
+  >     (Hodges-Lehmann [d], 97.5% interval [lo, hi])".
+  >   * Otherwise it reads: "a drop on search-chosen sets; against random sets of the same label range the
+  >     referee's tau was non-inferior at E5's margin 0.05 (Hodges-Lehmann [d], 97.5% interval [lo, hi]); search-chosen
+  >     sets were [wider than | not shown to be narrower than] plain random sets (median label-SD ratio [r], 95%
+  >     interval of the ratio [lo, hi]), so a narrower label SD is not shown to explain the drop".
+
+* In the second "May write" sentence, replace "[narrower than | not shown to be narrower than]" with "[narrower than
+  | wider than | not shown to be narrower than]".
+
+* Add to A41's "May not write": "* "Consistent with range restriction" unless the narrowness word is "narrower than"."
+
+**Code and gate.** report.py's rq2lcb_sentences and rq2lcb.py's spread_reading follow D1 and D2. The tests cover:
+
+* the matched drop with non-inferiority;
+* the "higher" template;
+* each of the three narrowness words;
+* both forms of the plain-drop-with-non-inferiority reading.
+
+The code verifier confirms these lines (PASS) before rq2lcb_align.py, rq2lcb_convert.py or rq2lcb.py opens an LCBench
+file. With D1 and D2 applied word for word the note is accepted. Without them, read the verdict below as REVISE.
+
+A41 note 1: Verdict: ACCEPT
+
+---
+
+# Ruling on the A40 Jena note (draft at work/rq3x_jena_note_draft.md), 9 Dec 2026
+
+Read: the draft note (all); leaguetst/external/isolation.py at 4ade8714 (parse_time, load_roof_times, file_times,
+interval_span, row_set_span, spans_intersect, reader_rows, row_count_problems), read with git show. Not opened: the
+inspection log, the external MANIFEST.json, any raw file or task folder. No RQ3X value exists.
+
+## J.0 Result
+
+Accepted, with three verbatim changes (J1 to J3).
+
+The defect is real. Per-file timestamps for the roof files are not in the MANIFEST, so A40's families rule cannot
+run as written. The fix is the right kind:
+
+* The one metadata source that holds those timestamps is used.
+* It is pinned by its SHA-256, read only for first, last and rows, and frozen into families.json.
+* make-task's R8 check reads families.json, not the log.
+* The pinned MANIFEST is left unedited.
+
+Nothing in the note reads a value, and nothing touches the 10-minute step, the one-day widening or the isolation
+definition. The note also stops whenever the log and the reader disagree by more than 144 rows, which is right: the log
+then does not describe the file.
+
+## J.1 What must change
+
+1. **Whole-file fallback with two row counts (J1).** The code sets whole_file from the recorded row count (log or
+   MANIFEST) alone, but maps rows by the reader's offsets. The stop catches a difference above 144 between the two
+   counts. Below it, a file can still escape the fallback while its reader count sits further than 144 rows from what
+   its timestamps imply. Example: recorded count 100 rows off, reader count 200 rows off, difference between them 100,
+   so no stop and no fallback, and the mapped times drift by more than the one-day margin. In the decisive Jena
+   comparison (2020 against mid-2021 onward) the error cannot matter, but isolation must be conservative by rule, not
+   by luck. Fall back to the whole span when either count is more than 144 rows off.
+2. **Wording that the code already follows (J2).** A timestamp that does not parse stops the script; the code does
+   this and the note should say so. The 144-row stop covers weather.csv against its MANIFEST entry as well, which the
+   code does but the note's "the inspection log does not describe that file" does not say.
+3. **Title and date (J3).** Name it as A41's note is named, and date it at commit.
+
+## J.2 Verbatim changes to the draft note
+
+**J1 (item 4, last two sentences).** Replace "If the two row counts of a file differ by more than 144 rows, the
+inspection log does not describe that file, and the script stops and writes nothing. A smaller difference is printed
+and changes nothing." with:
+
+> If the two row counts of a file differ by more than 144 rows, its source (the inspection log for a roof file, the
+> MANIFEST entry for weather.csv) does not describe that file, and the script stops and writes nothing. A smaller
+> difference is printed. In A40's 144-row whole-file fallback, a file takes its whole [first, last] span when either
+> its recorded row count or the reader's differs from (last - first) / 10 minutes + 1 by more than 144 rows;
+> families.json records both counts and the fallback flag.
+
+**J2 (item 3, first sentence).** Replace "Timestamps are read as YYYY-MM-DD HH:MM:SS." with:
+
+> Timestamps are read as YYYY-MM-DD HH:MM:SS; a timestamp in any other form stops scripts/rq3x_families.py, and
+> nothing is written.
+
+**J3 (heading).** Replace "### Note on A40, 8 Dec 2026 (before any RQ3X value; code verifier finding F1): per-file
+times of the Jena roof files" with:
+
+> ## Amendment A40, note 1 ([commit date] 2026, before any RQ3X value; code verifier finding F1): per-file times of
+> the Jena roof files
+
+**Code and gate.** isolation.file_times or row_count_problems sets whole_file as
+
+`max(|recorded rows - expected|, |reader rows - expected|) > 144`
+
+with a synthetic test in which only the reader's count crosses the threshold. The code verifier confirms this line
+before rq3x_families.py runs on the real files. The owner's digest check of the log and the MANIFEST stands as
+drafted. With J1 to J3 applied word for word the note is accepted. Without them, read the verdict below as REVISE.
+
+A40 Jena note: Verdict: ACCEPT

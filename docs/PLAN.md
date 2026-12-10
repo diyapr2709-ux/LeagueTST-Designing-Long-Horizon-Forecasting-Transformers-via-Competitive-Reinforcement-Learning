@@ -1231,6 +1231,47 @@ refused family or item is replaced by another)
 
 ---
 
+## Amendment A40, note 1 (9 Dec 2026, before any RQ3X value; code verifier finding F1): per-file times of
+the Jena roof files
+
+A40's Families rule and its "Isolated (ii)" take each Jena-pair file's first and last timestamp and row count from
+the external MANIFEST.json. Its raw/jena_roof_raw entry declares the 43 csv files with sha256 and bytes only; its
+first_timestamp_kept, last_timestamp_kept and rows describe the whole folder. The per-file values were written at
+fetch time (5 Dec) to /Users/diyap/leaguetst_external/logs/jena_roof_raw.inspect.json. The MANIFEST is not edited:
+its SHA-256 is pinned by committed artifacts. Wherever A40 names the external MANIFEST.json's per-file first and
+last timestamps and row counts:
+
+1. For every raw/jena_roof_raw/ file listed in configs/external_tasks.json, they are per_file[<file name>].first,
+   per_file[<file name>].last and per_file[<file name>].rows of that inspection log. scripts/rq3x_families.py reads
+   the log only when its SHA-256 is c4cad1b9ea148e093d989d6b80abd06fca577bd605eb805a855ea11b6e1b1a12, the value
+   configs/rq3x.json records under isolation.jena_roof_raw_times. A different digest, or a missing file name or field,
+   stops scripts/rq3x_families.py, and nothing is written.
+2. For raw/weather_jena/weather.csv, the only file of its MANIFEST entry, they are that entry's
+   first_timestamp_kept, last_timestamp_kept and rows.
+3. Timestamps are read as YYYY-MM-DD HH:MM:SS; a timestamp in any other form stops scripts/rq3x_families.py, and
+   nothing is written. Nothing else of the inspection log is read: not its gap, duplicate,
+   step or missing-value counts.
+4. results/rq3x/families.json records, for every Jena-pair file, the times and row count used and their source; the
+   reader's row count for the file (the block fields' rows per file) beside them; and the SHA-256 of the inspection
+   log and of the external MANIFEST.json (1886056823a0f6db287456a27115fae621c28eb251d47e40342f13d406f857ec when this
+   note was written). If the two row counts of a file differ by more than 144 rows, its source (the inspection log for a roof file, the
+   MANIFEST entry for weather.csv) does not describe that file, and the script stops and writes nothing. A smaller
+   difference is printed. In A40's 144-row whole-file fallback, a file takes its whole [first, last] span when either
+   its recorded row count or the reader's differs from (last - first) / 10 minutes + 1 by more than 144 rows;
+   families.json records both counts and the fallback flag.
+5. Once families.json is committed, make-task's R8 check (scripts/external_table.py make-task) maps a Jena-pair task's
+   used rows to times with the times families.json recorded, not by reading the MANIFEST or the log again; a Jena-pair
+   file families.json does not record refuses the task.
+
+Nothing else in A40 changes. The 10-minute step, the 144-row whole-file fallback and the one-day widening apply as
+written.
+
+---
+
+Owner check before committing: the log's SHA-256 above equals `shasum -a 256 /Users/diyap/leaguetst_external/logs/jena_roof_raw.inspect.json`
+(c4cad1b9..., checked by the developer on 8 Dec by digest only), and the MANIFEST digest equals the one recorded in
+families.json's inputs_sha256 when the families file is produced.
+
 ## Amendment A41 (RQ2-LCB: E5's matched-set design on LCBench's 35 tasks, zero GPU)
 
 (8 Dec 2026; committed before any RQ2-LCB code runs on the LCBench files and before any attempt-4 code converts an
@@ -1499,3 +1540,125 @@ Asked because the attempt-4 critic marked them OWNER-ONLY (critic_registration_R
   accepted that the primary may be recorded "not run for compute" if the smoke's projection cannot fit the remaining
   SU after the cut ladder; no smaller base replaces Qwen3-8B (5 Dec decision stands). The rule-10 venue line in
   CLAUDE.md is updated to match. The Nexus sponsor approval recorded in docs/ISSUES.md on 8 Dec is not used.
+
+## Amendment A41, note 1 (9 Dec 2026, before any RQ2-LCB value; code verifier results/verify/RQ2LCB/code_verify.md, items R2, R3, R4 and R7)
+
+* Readings that hold together (R2). A41's reading bullets are not mutually exclusive. Four combinations can hold
+  together:
+  * a plain drop with matched non-inferiority, plus a matched drop;
+  * no plain rejection, plus a matched drop;
+  * no plain rejection, plus a matched rejection with the search-like mean higher;
+  * a matched drop, plus a plain rejection with the search-like mean higher.
+
+  A41's "May write" allows "the reading sentence that the rule above selects", which is one sentence. One reading
+  sentence is therefore printed per method, chosen in this order:
+  1. If the matched test (T1 for RE, T2 for TPE) rejects after Holm, the matched reading: "Matched drop" when the
+     search-like value is lower, otherwise A41's "rejection with the search-like mean higher" for the matched
+     comparison.
+  2. Otherwise, if the plain test (T3 for RE, T4 for TPE) rejects with the search-like value lower: "Plain drop ...
+     with matched non-inferiority" when non-inferiority is shown, otherwise "Plain drop without matched
+     non-inferiority and without a matched rejection".
+  3. Otherwise, if the plain test rejects with the search-like value higher, the "rejection with the search-like mean
+     higher" reading for the plain comparison.
+  4. Otherwise, "No plain rejection".
+
+  Sentence texts, fixed now:
+  * When the matched-drop reading is selected and matched non-inferiority is also shown, the sentence adds, after
+    "of the same label range": "; the drop lies within E5's margin 0.05 (non-inferiority shown, Hodges-Lehmann [d],
+    97.5% interval [lo, hi])". The epoch-k clause, when it holds, follows it.
+  * A rejection with the search-like value higher reads: "the referee's tau on search-chosen sets was higher than on
+    [quality-matched | plain] random sets (Hodges-Lehmann [d], 95% interval [lo, hi], Holm-adjusted [h])".
+
+  Why this order:
+  * A rejection outranks a non-rejection. So "no evidence of a drop" is never printed beside a test that rejected.
+  * Of two rejections, the matched one answers A41's narrower question (2): is there a loss of ranking beyond range
+    restriction? "Consistent with range restriction" would contradict a matched rejection on the same sets.
+  * Nothing is hidden. A41's first "May write" sentence still gives, whichever reading is chosen, both tests' words,
+    Hodges-Lehmann estimates, 95% intervals, Wilcoxon p and Holm-adjusted p, and the non-inferiority state with its
+    97.5% lower end.
+  * summary.json lists every bullet whose condition held ("holding") beside the chosen one ("selected").
+
+  A test's direction is the sign of its Hodges-Lehmann estimate, or of T+ against its null mean when the estimate is
+  0. A rejection that is not lower is read as higher.
+  Code: scripts/rq2lcb.py reading and select_reading; scripts/report.py rq2lcb_sentences prints only the selected
+  reading.
+
+* The narrowness word (R3). This rule decides "[narrower than | not narrower than]" in "May write" and in the "Plain
+  drop ... with matched non-inferiority" reading. It applies per method.
+  * Per task, r_t = (the search-like sets' label SD) / (the plain draws' label SD). The numerator is the mean over the
+    task's scored runs; the denominator is the mean over the same runs of each run's mean over its 200 plain draws.
+  * The word is "narrower than" when the distribution-free 95% Hodges-Lehmann interval of log r_t over tasks lies
+    below 0, and "wider than" when it lies above 0. This is the same interval as the test readings
+    (leaguetst/lcbench/stats.py hodges_lehmann), uncorrected.
+  * Otherwise the word is "not shown to be narrower than". This replaces "not narrower than", which would read a
+    non-rejection as a finding (critic, 2.1 item 1).
+  * The median of r_t is printed as A41 registers it, with the interval as a ratio, and it chooses nothing.
+  * A task where either SD is not finite or not above 0 is left out and counted.
+  * The rule is descriptive: no p and no Holm.
+  * The "Plain drop ... with matched non-inferiority" reading uses the word as follows.
+    * When the word is "narrower than", it reads: "consistent with range restriction on these tasks: search-chosen
+      sets were narrower than plain random sets (median label-SD ratio [r], 95% interval of the ratio [lo, hi]),
+      and against random sets of the same label range the referee's tau was non-inferior at E5's margin 0.05
+      (Hodges-Lehmann [d], 97.5% interval [lo, hi])".
+    * Otherwise it reads: "a drop on search-chosen sets; against random sets of the same label range the
+      referee's tau was non-inferior at E5's margin 0.05 (Hodges-Lehmann [d], 97.5% interval [lo, hi]); search-chosen
+      sets were [wider than | not shown to be narrower than] plain random sets (median label-SD ratio [r], 95%
+      interval of the ratio [lo, hi]), so a narrower label SD is not shown to explain the drop".
+  * Added to A41's "May not write":
+    * "Consistent with range restriction" unless the narrowness word is "narrower than".
+
+  "May write"'s second sentence reads, per method: "Search-chosen sets ([RE | TPE]) were [narrower than | wider than |
+  not shown to be narrower than] plain random sets: median ratio of label SD [r] across tasks (95% interval of the
+  ratio [lo, hi])." Its third sentence names the method the same way.
+  Code: scripts/rq2lcb.py spread_reading; scripts/report.py rq2lcb_sentences.
+
+* The label in the aligned branch (R4). In the aligned branch, an lw id gets the mean of its three budget-50 seeds only
+  when both of these hold:
+  * its 3seed budget-50 config block equals lw's block for the same id (all seven hyperparameters within 1e-12
+    relative);
+  * its three seeds are finite.
+
+  An id whose block differs gets no label. In this branch that is at most 1% of any task's ids, and the per-task count
+  is lw_ids minus equal_ids in results/rq2lcb/alignment.json. Such an id is not eligible, so it is in no search space,
+  pool, set or draw. Reason: the 3seed run of another configuration is not this configuration's value.
+
+  This changes the eligible set, and therefore default_rng(150)'s permutation, compared with a reading that labels
+  every id with three finite seeds. It is fixed now, before any value.
+
+  s_t is not affected. It uses every 3seed configuration of the task whose three budget-50 seeds are finite, whether or
+  not its block equals lw's, as A41 says ("available in either branch").
+  Code: leaguetst/lcbench/table.py label and seed_sd.
+
+* Two stops added to A41's Refusals (R7). Each stops the whole run before anything is written and names the task and
+  the count. No threshold is relaxed and no task is replaced.
+  * (a) A scored task (at least 1,000 eligible ids) where an eligible id has an lw validation cross-entropy that is
+    not above 0, either at epoch 50 or at any of epochs 1 to 3 (the largest k in the grid). E2's recipe takes the log
+    of these values (the referee's target and features), and the TPE tell takes the log of the epoch-50 value, so
+    neither is defined there.
+  * (b) A cube coordinate that is constant over the task's configs, or a max_units, batch_size or learning_rate value
+    that is not above 0. The cube cannot then be scaled to [0, 1].
+
+  Both are checked per task before the referee is fitted and before any search runs (leaguetst/lcbench/table.py
+  preflight, called from scripts/rq2lcb.py analyse_task). The backstops in leaguetst/lcbench/referee.py remain.
+
+  Training cross-entropy enters the features as log(max(value, 1e-12)), as replay._features does (E2's recipe). This
+  is not a stop.
+
+* Also recorded, so the code and the registration agree (verifier items R1, R5, R6 and R8, and its notes A and B):
+  configs/rq2lcb.json gains one key (refusals.min_scored_runs, below); no other value in it changes.
+  * RE draws the coordinate first, then its new value, in A41's order. Corrected before any run.
+  * The three scripts stop on a "-dirty" git hash before they open any input: one run at a clean commit.
+  * Each search-like set is written to results/rq2lcb/per_task.json as the SHA-256 of its sorted config ids, as the
+    draws are. Committed outputs therefore hold per-set metrics only.
+  * Prior exposure is read from the committed configs/rq2lcb_exposure.json, which holds "seen" (source: docs/ISSUES.md,
+    2026-12-08 entry). Every RQ2-LCB sentence therefore carries "registered after LCBench summary values were seen".
+  * The epoch check needs each of epochs 1 to 50 exactly once, at consecutive curve indices. This is stricter than
+    identifying epochs 1 and 50 only, and can only stop the run.
+  * A JSON true for a hyperparameter reads as 1; false stops the run.
+  * "Fewer than five scored runs" is a new key of configs/rq2lcb.json, refusals.min_scored_runs: 5, added by this
+    note (the critic's recommendation, N.5). search.min_set_size keeps its own meaning: the five-config minimum of a
+    run's set.
+  * A test without data enters Holm with p = 1.
+  * Tasks whose difference is not finite are counted per test, never dropped silently.
+  * The power sentence uses the number of scored tasks.
+  * The package versions (numpy, scipy, scikit-learn, optuna) are recorded in both output files.

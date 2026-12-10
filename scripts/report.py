@@ -424,15 +424,16 @@ CRITIC_MARKER = Path("RQ23") / "critic_accept"
 """Written by the owner only after a verdict ending "Verdict: ACCEPT" is appended to docs/verdicts/RQ23_sections.md."""
 
 
-def sentences_released(verify_dir: Path, marker: Path) -> bool:
-    """Registered answer sentences of A24 addendum 4 and A37 to A39 print only after the verifier and the critic."""
-    return marker.exists() and (verify_dir / CRITIC_MARKER).exists()
+def sentences_released(verify_dir: Path, marker: Path, critic: Path = CRITIC_MARKER) -> bool:
+    """Registered answer sentences of A24 addendum 4, A37 to A39 (critic marker RQ23/critic_accept) and A41
+    (RQ2LCB/critic_accept) print only after the verifier and the critic."""
+    return marker.exists() and (verify_dir / critic).exists()
 
 
-def withheld_note(marker_path: str) -> str:
+def withheld_note(marker_path: str, critic: Path = CRITIC_MARKER) -> str:
     """What prints in place of the registered sentences until both markers exist (RQ23 critic, item 2)."""
     return (f"Sentences withheld until the verifier's re-score ({marker_path}) and the critic's ACCEPT "
-            f"(results/verify/{CRITIC_MARKER.as_posix()}) both exist.")
+            f"(results/verify/{critic.as_posix()}) both exist.")
 
 
 def whole_table_in_share(folder: Path, dataset: str, horizon) -> float | None:
@@ -1036,6 +1037,191 @@ def e5_epochk_section(e5_dir: Path | None = None) -> list[str]:
     return lines
 
 
+RQ2LCB_VERIFIED = Path("RQ2LCB") / "rq2lcb_verified"
+RQ2LCB_CRITIC = Path("RQ2LCB") / "critic_accept"
+"""A41's markers: the verifier's after its independent re-score, the owner's after the critic's ACCEPT is committed."""
+RQ2LCB_NAMES = {"regularized_evolution": "RE", "tpe": "TPE"}
+RQ2LCB_END = "A check of the referee mechanism on another benchmark; not RQ2's answer."
+RQ2LCB_METRIC_LABELS = {
+    "tau_true": "referee tau vs label", "tau_final": "referee tau vs lw epoch-50 value",
+    "top2_regret_sd": "top-2 regret (s_t)", "random_pair_regret_sd": "random-pair regret R (s_t)",
+    "excess_sd": "top-2 minus R (s_t)", "label_sd": "label SD", "near_tie_share": "share of pairs closer than s_t",
+    "tau_separated": "tau over pairs at least s_t apart", "tau_epoch_k": "epoch-k tau vs label",
+    "tau_config_only": "config-only model tau vs label", "tau_param_count": "parameter-count tau vs label",
+    "referee_minus_epoch_k": "referee minus epoch-k tau"}
+
+
+def fmt_interval(hl: dict, digits: int = 3) -> str:
+    return f"{hl['estimate']:+.{digits}f} [{hl['low']:+.{digits}f}, {hl['high']:+.{digits}f}]"
+
+
+def fmt_p(p: float) -> str:
+    return f"{p:.4g}"
+
+
+def rq2lcb_word(test: dict) -> str:
+    """The registered word for a test, decided by the Holm-adjusted test and its direction (critic 2.1, item 2)."""
+    if not test["reject"]:
+        return "not shown to differ from"
+    return "lower than" if test["direction"] < 0 else "higher than"
+
+
+def rq2lcb_sentences(s: dict) -> list[str]:
+    """A41's "May write" sentences and the one reading per method that the rule selects (summary.json's
+    readings[method]["selected"]; precedence and the narrowness rule as the dated note fixes them)."""
+    caveat = "; registered after LCBench summary values were seen" if s["prior_exposure"] == "seen" else ""
+
+    def end(text: str) -> str:
+        return text.rstrip(".") + caveat + ". " + RQ2LCB_END
+
+    out = []
+    power = s["power_planning"]
+    for method, name in RQ2LCB_NAMES.items():
+        r = s["readings"][method]
+        q, p = s["tests"][r["matched_test"]], s["tests"][r["plain_test"]]
+        ni, sp = s["non_inferiority"][method], s["spread"][method]
+        hl975 = ni["hl"]
+        plain_fields = (f"Hodges-Lehmann {p['hl95']['estimate']:+.3f}, 95% interval [{p['hl95']['low']:+.3f}, "
+                        f"{p['hl95']['high']:+.3f}], Wilcoxon p {fmt_p(p['wilcoxon']['p'])}, Holm-adjusted "
+                        f"{fmt_p(p['p_holm'])}" + (f"; {p['n_tasks']} tasks" if p["n_tasks"] != q["n_tasks"] else ""))
+        out.append(end(
+            f"On LCBench's {q['n_tasks']} tasks (a different benchmark, a referee refitted per task on 300 of its "
+            f"configs, sets chosen by {name} at 100 lookups, not by the architect), the referee's Kendall tau on "
+            f"search-chosen sets was {rq2lcb_word(q)} that on quality-matched random sets (Hodges-Lehmann "
+            f"{q['hl95']['estimate']:+.3f}, 95% interval [{q['hl95']['low']:+.3f}, {q['hl95']['high']:+.3f}], Wilcoxon p "
+            f"{fmt_p(q['wilcoxon']['p'])}, Holm-adjusted {fmt_p(q['p_holm'])}; non-inferiority at E5's margin 0.05 "
+            f"{'shown' if ni['shown'] else 'not shown'}, 97.5% lower end {hl975['low']:+.3f}) and {rq2lcb_word(p)} that "
+            f"on plain random sets ({plain_fields})."))
+        word = sp["word"]  # A41 note 1, D2: narrower than | wider than | not shown to be narrower than
+        ratio = f"{sp['median_label_sd_ratio']:.3f}"
+        ratio_lo, ratio_hi = (f"{x:.3f}" for x in sp["ratio_interval"]) if sp["ratio_interval"] else ("n/a", "n/a")
+        out.append(end(f"Search-chosen sets ({name}) were {word} plain random sets: median ratio of label SD "
+                       f"{ratio} across tasks (95% interval of the ratio [{ratio_lo}, {ratio_hi}])."))
+        below = s["descriptive"][method]["tau_true"]["matched"]
+        n_below = below["quantiles"]["n"] if below["quantiles"] else 0
+        out.append(end(f"On {below['n_below_zero']} of {n_below} tasks the referee's tau on search-chosen sets ({name}) "
+                       "was below its tau on matched sets."))
+        for bullet in [r["selected"]]:  # one reading per method (dated note): r["holding"] lists every bullet that holds
+            ni_fields = (f"Hodges-Lehmann {hl975['estimate']:+.3f}, 97.5% interval [{hl975['low']:+.3f}, "
+                         f"{hl975['high']:+.3f}]")
+            if bullet == "plain_drop_with_matched_non_inferiority" and word == "narrower than":
+                # A41 note 1, D2: "consistent with range restriction" only when the word is "narrower than"
+                text = ("consistent with range restriction on these tasks: search-chosen sets were narrower than plain "
+                        f"random sets (median label-SD ratio {ratio}, 95% interval of the ratio [{ratio_lo}, "
+                        f"{ratio_hi}]), and against random sets of the same label range the referee's tau was "
+                        f"non-inferior at E5's margin 0.05 ({ni_fields})")
+            elif bullet == "plain_drop_with_matched_non_inferiority":
+                text = ("a drop on search-chosen sets; against random sets of the same label range the referee's tau "
+                        f"was non-inferior at E5's margin 0.05 ({ni_fields}); search-chosen sets were {word} plain "
+                        f"random sets (median label-SD ratio {ratio}, 95% interval of the ratio [{ratio_lo}, "
+                        f"{ratio_hi}]), so a narrower label SD is not shown to explain the drop")
+            elif bullet == "plain_drop_unresolved":
+                text = ("a drop on search-chosen sets; whether it goes beyond range restriction is not resolved at E5's "
+                        f"margin (matched Hodges-Lehmann {hl975['estimate']:+.3f}, 97.5% interval [{hl975['low']:+.3f}, "
+                        f"{hl975['high']:+.3f}])")
+            elif bullet == "matched_drop":
+                # A41 note 1, D1: a matched drop that is also non-inferior says so; the epoch-k clause follows it
+                text = ("on these tasks the referee ranks search-chosen configs worse than random configs of the same "
+                        "label range"
+                        + (f"; the drop lies within E5's margin 0.05 (non-inferiority shown, {ni_fields})"
+                           if ni["shown"] else "")
+                        + ("; epoch-k ranking shows the same on these sets, so the drop is not specific to the learned "
+                           "referee" if r["epoch_k_matched_interval_below_zero"] else ""))
+            elif bullet == "no_plain_rejection":
+                text = (f"no evidence of a drop on search-chosen sets on LCBench (Hodges-Lehmann "
+                        f"{p['hl95']['estimate']:+.3f}, 95% interval [{p['hl95']['low']:+.3f}, {p['hl95']['high']:+.3f}]; "
+                        f"{power['n']} tasks detect about {power['detectable_sd_at_0_05']:.2f} SD of the per-task "
+                        "differences with 80% power); E5's ETTh1 pattern was not reproduced here")
+            else:  # rejection_search_higher_T<n>, A41 note 1, D1's fixed text
+                test = s["tests"][bullet.rsplit("_", 1)[1]]
+                kind = "quality-matched" if test["comparison"] == "matched" else "plain"
+                text = (f"the referee's tau on search-chosen sets was higher than on {kind} random sets "
+                        f"(Hodges-Lehmann {test['hl95']['estimate']:+.3f}, 95% interval [{test['hl95']['low']:+.3f}, "
+                        f"{test['hl95']['high']:+.3f}], Holm-adjusted {fmt_p(test['p_holm'])})")
+            out.append(end(f"Reading for {name} ({r['plain_test']}, {r['matched_test']}): {text}."))
+    return out
+
+
+def rq2lcb_section(path: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A41 (RQ2-LCB): E5's matched-set design on LCBench, after E5; the registered sentences only after both markers."""
+    s = load(path or ROOT / "results" / "rq2lcb" / "summary.json")
+    if not s:
+        return []
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    marker = verify_dir / RQ2LCB_VERIFIED
+    ks: dict[int, int] = defaultdict(int)
+    for k in s["k"].values():
+        if k is not None:
+            ks[k] += 1
+    coincide = [v for v in s["lw_3seed_coincidence_share"].values() if v is not None]
+    refusals = "; ".join(f"{t}: {why}" for t, why in s["refusals"].items()) or "none"
+    missing = "; ".join(f"{k}: {why}" for k, why in s["missing_method_values"].items()) or "none"
+    aligned = s["alignment"]["branch"] == "three_seed_mean"
+    label_text = ("the mean over LCBench's three budget-50 seeds of the final validation cross-entropy (alignment.json: "
+                  "every task's lw and 3seed config blocks agree on at least 99% of ids)" if aligned else
+                  "lw's epoch-50 validation cross-entropy (alignment.json: not every task reached 99% agreement), so "
+                  "tau_true equals tau_final and the label shares the referee's run")
+    lines = ["", "## RQ2 mechanism check on LCBench (not RQ2's answer)", "",
+             f"A41 (scripts/rq2lcb.py; results/rq2lcb/summary.json, code {s['git_hash'][:8]}). A different benchmark "
+             "(tabular classification MLPs trained with SGD and a cosine schedule, a continuous space sampled at 2,000 "
+             f"points) and a different referee: on each of LCBench's {s['n_tasks']} tasks ({s['n_scored']} scored; "
+             f"refused: {refusals}) a referee built by E2's recipe and refitted on 300 of the task's configs (k chosen "
+             "per task: " + ", ".join(f"k = {k} on {n}" for k, n in sorted(ks.items())) + ") ranks the configs that "
+             "regularised evolution (RE) and TPE looked up at 100 lookups (search seeds 0 to 9 each; sets chosen by RE "
+             "and TPE, not by the architect), against 200 quality-matched and 200 plain random sets per run, as E5. "
+             f"Label: {label_text}. Seed SD s_t: LCBench's three budget-50 seeds. Share of eligible ids whose lw "
+             "epoch-50 value equals one of their three 3seed values within 1e-9: "
+             + (f"{min(coincide):.3f} to {max(coincide):.3f} across tasks (reported; selects nothing). " if coincide
+                else "not available. ")
+             + "Unit = task. Registered tests T1 to T4 on tau_true (referee vs label): exact two-sided Wilcoxon "
+             "signed-rank on the per-task differences (zero differences dropped and counted), Holm at 0.05, with the "
+             "Hodges-Lehmann estimate and its distribution-free 95% interval; beside each, a paired percentile bootstrap "
+             "over tasks of the mean difference, printed and used by no reading. Matched non-inferiority: E5's margin "
+             "0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods). Method values missing "
+             f"(fewer than five scored runs): {missing}. Per-task values appear only as distributions. One reading "
+             "sentence per method, selected by the precedence of A41 note 1 (a Holm rejection of the matched test "
+             "first, then one of the plain test, then no rejection). The narrowness word (A41 note 1) is 'narrower than' "
+             "when the 95% Hodges-Lehmann interval of the per-task label-SD ratio lies below 1, 'wider than' when it "
+             "lies above 1, otherwise 'not shown to be narrower than'; that interval is uncorrected and descriptive "
+             "(no p, no Holm). "
+             + ("Registered after LCBench summary values were seen. " if s["prior_exposure"] == "seen" else "")
+             + verified_note(marker, "results/verify/RQ2LCB/") + ".", "",
+             "| test | method | search-like minus | tasks (zero differences) | Hodges-Lehmann [95%] | Wilcoxon p | "
+             "Holm-adjusted | rejects at 0.05 | task bootstrap of the mean [95%] (used by no reading) |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for name, t in sorted(s["tests"].items()):
+        b = t["bootstrap_mean"]
+        lines.append(f"| {name} | {RQ2LCB_NAMES[t['method']]} | {t['comparison']} | {t['n_tasks']} "
+                     f"({t['wilcoxon']['n_zero']}) | {fmt_interval(t['hl95'])} | {fmt_p(t['wilcoxon']['p'])} | "
+                     f"{fmt_p(t['p_holm'])} | {'yes' if t['reject'] else 'no'} | "
+                     f"{b['mean']:+.3f} [{b['low']:+.3f}, {b['high']:+.3f}] |")
+    lines += ["", "| method | search-like minus matched, Hodges-Lehmann [97.5%] | lower end above -0.05 "
+                  "(non-inferiority shown) |", "|---|---|---|"]
+    for method, name in RQ2LCB_NAMES.items():
+        ni = s["non_inferiority"][method]
+        lines.append(f"| {name} | {fmt_interval(ni['hl'])} | {'yes' if ni['shown'] else 'no'} |")
+    lines += ["", "Descriptive (no test, no p): per method and metric, the median over tasks of the per-task mean on "
+                  "search-like sets, and the Hodges-Lehmann estimate with its 95% interval of search-like minus matched "
+                  "and minus plain; the per-task distribution as minimum, quartiles and maximum.", "",
+              "| method | metric | search-like: median over tasks | minus matched [95%] | minus matched: min, q1, "
+              "median, q3, max | minus plain [95%] | minus plain: min, q1, median, q3, max |",
+              "|---|---|---|---|---|---|---|"]
+
+    def quart(q):
+        return ", ".join(f"{q[k]:+.3f}" for k in ("min", "q1", "median", "q3", "max")) if q else "n/a"
+
+    for method, name in RQ2LCB_NAMES.items():
+        for metric, label in RQ2LCB_METRIC_LABELS.items():
+            d = s["descriptive"][method][metric]
+            own = d["search_quantiles"]
+            lines.append(f"| {name} | {label} | {own['median']:.3f} | " if own else f"| {name} | {label} | n/a | ")
+            lines[-1] += (f"{fmt_interval(d['matched']['hl95'])} | {quart(d['matched']['quantiles'])} | "
+                          f"{fmt_interval(d['plain']['hl95'])} | {quart(d['plain']['quantiles'])} |")
+    if not sentences_released(verify_dir, marker, RQ2LCB_CRITIC):
+        return lines + ["", withheld_note("results/verify/RQ2LCB/rq2lcb_verified", RQ2LCB_CRITIC)]
+    return lines + [""] + rq2lcb_sentences(s)
+
+
 def bridge_lines(datasets: tuple[str, ...]) -> list[str]:
     """The A32 bridge (MPS minus Modal on retrained batch-1 configs) with the configs it covers."""
     bridge = load(ROOT / "results" / "picks" / "mps_bridge.json") or {}
@@ -1217,6 +1403,147 @@ def test_section(final_dir: Path | None = None, prereg_id: str = "final_v1") -> 
     return lines
 
 
+RQ3X_MARKERS = {"train": ("rq3x_train_verified", "critic_accept_train"),
+                "heldout": ("rq3x_heldout_verified", "critic_accept_heldout")}
+RQ3X_SCOPE = "external datasets, {what}; says nothing about ETTh1's test period"
+
+
+def rq3x_state(verify_dir: Path, stage: str) -> tuple[bool, bool]:
+    """(verified, released) for an RQ3X stage: its verifier marker, and that marker plus the critic's ACCEPT marker."""
+    verifier, critic = RQ3X_MARKERS[stage]
+    folder = verify_dir / "RQ3X"
+    verified = (folder / verifier).exists()
+    return verified, verified and (folder / critic).exists()
+
+
+def _span(values: list, fmt: str = "{}") -> str:
+    values = sorted(values)
+    if not values:
+        return "n/a"
+    return fmt.format(values[0]) if values[0] == values[-1] else f"{fmt.format(values[0])} to {fmt.format(values[-1])}"
+
+
+def _num(value, digits: int = 3, signed: bool = False) -> str:
+    if value is None or (isinstance(value, float) and not math.isfinite(value)):
+        return "n/a"
+    return f"{value:+.{digits}f}" if signed else f"{value:.{digits}f}"
+
+
+def rq3x_table(doc: dict) -> list[str]:
+    """The full per-family table of one stage (the only place per-family values appear; A40, May not write)."""
+    lines = ["| group | task | role | PatchTST/42 pairs | d (on - off) | r | 95% interval | rotation | sign-flip p | "
+             "twin share off lower | instance_norm share | later rows | sign agreement | Spearman val to later | "
+             "top-10% overlap | later rank of val-best | split-half Spearman | shift | refusals |",
+             "|" + "---|" * 19]
+    for group, f in sorted(doc["families"].items()):
+        pt, twin, later = f.get("pt42", {}), f.get("twin", {}), f.get("later", {})
+        whole = (later.get("table") or {}).get("whole") if "refused" not in later else None
+        lpt = later.get("pt42", {}) if "refused" not in later else {}
+        lines.append(" | ".join([
+            f"| {group}", f["task"], f["role"], str(pt.get("pairs", "refused")), _num(pt.get("d"), 4, True),
+            _num(pt.get("r"), 3, True),
+            f"[{_num(pt.get('low'), 4, True)}, {_num(pt.get('high'), 4, True)}]" if "low" in pt else "n/a",
+            "yes" if pt.get("rotation") else ("no" if "low" in pt else "n/a"), _num(pt.get("sign_flip_p"), 4),
+            _num(twin.get("share_off_lower")), _num(twin.get("anova_instance_norm_share")),
+            str(later.get("rows", "refused")),
+            ("yes" if lpt.get("agreement") else "no") if "agreement" in lpt else "n/a",
+            _num(whole["spearman"]) if whole else "n/a", _num(whole["top_overlap"]) if whole else "n/a",
+            f"{whole['validation_best']['rank']} of {whole['validation_best']['of']}" if whole else "n/a",
+            _num(f.get("split_half", {}).get("spearman")), _num(f.get("shift")),
+            "; ".join(f.get("refusals", [])) or "none"]) + " |")
+    for group, reason in sorted(doc.get("refused_families", {}).items()):
+        lines.append(f"| {group} | refused | | | | | | | | | | | | | | | | | {reason} |")
+    return lines
+
+
+def rq3x_sentences(doc: dict, label: str, earlier: dict | None = None) -> list[str]:
+    """A40's "May write" sentences, filled from one stage's output only (stage H's across-family statistics cover the
+    training-side families too, whose per-family values are stage T's committed output, ``earlier``)."""
+    across = doc["across"]
+    sec, prim = across["secondary"], across["primary_a"]
+    families = {**((earlier or {}).get("families") or {}), **doc["families"]}
+    counted = {g: f for g, f in families.items() if f.get("counted")}
+    out = []
+    n = sec["n"]
+    if n:
+        test = f"needs {n} of {n}" if 2 / 2 ** n < 0.05 else "cannot reach 0.05"
+        pairs = _span([f["pt42"]["pairs"] for f in counted.values()])
+        out.append(f"In {sec['d_above_0']} of {n} external source families (one task per family by a rule fixed before "
+                   f"any value; validation; PatchTST/42's shape and recipe for the family's horizon, {pairs} seed pairs), "
+                   "PatchTST/42 had lower validation MSE without instance normalisation (RevIN without affine) than with "
+                   f"it; {sec['intervals_above_0']} intervals of on minus off lay above 0 (off lower), "
+                   f"{sec['intervals_below_0']} below 0 and {sec['intervals_include_0']} included 0. Descriptive; at {n} "
+                   f"families a two-sided sign test {test}. ({label}; {RQ3X_SCOPE.format(what='validation')}.)")
+    if prim["n_l"]:
+        rows = _span([counted[g]["later"]["rows"] for g in prim["families"]])
+        lo, hi = prim["clopper_pearson_95"]
+        out.append(f"In {prim['a']} of {prim['n_l']} families, the sign of PatchTST/42's instance-normalisation contrast "
+                   f"on validation was the same on the segment that follows validation ({rows} rows; inference on saved "
+                   f"checkpoints; never used for training, selection or RL); Clopper-Pearson 95% interval [{lo:.2f}, "
+                   f"{hi:.2f}]. A base rate on other datasets, not a statement about ETTh1's test period. ({label}; "
+                   f"{RQ3X_SCOPE.format(what='validation and the segment that follows validation')}.)")
+    twins = [f for f in counted.values() if "share_off_lower" in f.get("twin", {})]
+    if twins:
+        k = sum(f["twin"]["share_off_lower"] > 0.5 for f in twins)
+        out.append(f"In {k} of {len(twins)} external families, the RevIN-off twin had the lower validation MSE in more "
+                   "than half of the 148 twin pairs (validation, one seed, 30-epoch cap, the A10 grid's widths, s296 "
+                   f"sub-grid). ({label}; {RQ3X_SCOPE.format(what='validation')}.)")
+    wholes = [f["later"]["table"]["whole"] for f in counted.values()
+              if "refused" not in f["later"] and "whole" in (f["later"].get("table") or {})]
+    if wholes:
+        rhos = sorted(w["spearman"] for w in wholes)
+        of = _span([w["validation_best"]["of"] for w in wholes])
+        out.append(f"From validation to the later segment, the 296-config tables had Spearman from {rhos[0]:.2f} to "
+                   f"{rhos[-1]:.2f} across families (median {float(np.median(rhos)):.2f}; one seed, 30-epoch cap); the "
+                   f"validation-best config ranked {_span([w['validation_best']['rank'] for w in wholes])} of {of} on "
+                   f"the later segment. ({label}; "
+                   f"{RQ3X_SCOPE.format(what='validation and the segment that follows validation')}.)")
+    traffic = doc["families"].get("caltrans_pems")
+    if traffic and traffic["task"] in ("traffic_long", "traffic_daily_short") and "d" in traffic.get("pt42", {}):
+        pt = traffic["pt42"]
+        word = {"above 0": "lower", "below 0": "higher"}.get(pt["interval"], "not different")
+        out.append(f"On a seven-sensor Traffic task, this project's recipe gave PatchTST/42 {word} validation MSE without "
+                   f"instance normalisation ({pt['d']:+.4f} [{pt['low']:+.4f}, {pt['high']:+.4f}], {pt['pairs']} seeds); "
+                   "the published direction on the public Traffic test split favours instance normalisation (Nie et al., "
+                   "arXiv 2211.14730, Table 11); the protocols differ. "
+                   f"({RQ3X_SCOPE.format(what='validation')}.)")
+    return out
+
+
+def rq3x_section(folder: Path | None = None, verify_dir: Path | None = None) -> list[str]:
+    """A40 (RQ3X), under RQ3 generality after the test section; no reference to A23 or RQ3C outcomes.
+
+    A stage's values print only after its verifier marker, and its registered sentences only after the verifier's
+    and the critic's markers (results/verify/RQ3X/); until then the stage carries "pending verifier re-score".
+    """
+    folder = folder or ROOT / "results" / "rq3x"
+    verify_dir = verify_dir or ROOT / "results" / "verify"
+    docs = {stage: load(folder / f"rq3x_{stage}.json") for stage in RQ3X_MARKERS}
+    lines = ["", "## RQ3 generality: RQ3X (A40)", "",
+             "External source families, one task per family by a rule fixed before any value; PatchTST/42's instance-"
+             "normalisation contrast (RevIN without affine, on minus off) on validation and on the segment that follows "
+             "validation (never used for training, selection or RL). Descriptive throughout; "
+             + RQ3X_SCOPE.format(what="validation and the segment that follows validation") + "."]
+    for stage, label in (("train", "training-side families only (interim)"), ("heldout", "all counted families")):
+        doc = docs[stage]
+        if not doc:
+            lines += ["", f"Stage {'T' if stage == 'train' else 'H'}: not run."]
+            continue
+        verified, released = rq3x_state(verify_dir, stage)
+        lines += ["", f"### Stage {'T' if stage == 'train' else 'H'} ({label})", ""]
+        if not verified:
+            lines.append(f"Pending verifier re-score (results/verify/RQ3X/{RQ3X_MARKERS[stage][0]}); no value or sentence "
+                         "is shown.")
+            continue
+        lines += rq3x_table(doc)
+        if not released:
+            lines += ["", f"Sentences withheld until the verifier's re-score (results/verify/RQ3X/{RQ3X_MARKERS[stage][0]}) "
+                          f"and the critic's ACCEPT (results/verify/RQ3X/{RQ3X_MARKERS[stage][1]}) both exist."]
+            continue
+        lines += [""] + rq3x_sentences(doc, label, docs["train"] if stage == "heldout" else None)
+    return lines
+
+
 def main() -> int:
     rows = list(read_rows(ROOT / "results" / "ledger.jsonl"))
     lines = ["# Report draft (generated)", "", "Generated by scripts/report.py from results/ledger.jsonl and the result files the",
@@ -1226,12 +1553,14 @@ def main() -> int:
     else:
         lines += table_section(rows) + seed_section(rows)
         lines += resolution_section() + fidelity_section() + e3b_section() + replay_sections() + claims_section()
-        lines += picks_section() + e4b_section() + e5_section() + e5_epochk_section()
+        lines += picks_section() + e4b_section() + e5_section() + e5_epochk_section() + rq2lcb_section()
         e8 = anova_section(rows)
         lines += e8 + (anova_halves_lines(rows) + split_half_lines() if e8 else []) + revin_section(rows)
         e6 = arms_section(rows)
         lines += e6 + (selection_optimism_section() if e6 else []) + rq3c_section(rows)
         lines += test_section()
+        rq3x = rq3x_section()
+        lines += rq3x if any((ROOT / "results" / "rq3x" / f"rq3x_{s}.json").exists() for s in RQ3X_MARKERS) else []
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT} from {len(rows)} ledger rows")
     return 0

@@ -1,0 +1,711 @@
+{
+  "allow_ett2_ablation": false,
+  "array_size": 5,
+  "estimate": {
+    "basis": "A40 planning values (3.99 s per epoch long; 0.38 s x W / 549 short), the pilot's largest per-config mean seconds per epoch for grid configs when given; every run at its cap",
+    "largest_shard": 20,
+    "largest_shard_su": 22.75,
+    "pilot_seconds_per_epoch": {},
+    "rule": "array size x the largest shard's time limit x the GPU's SU per hour (zrun books one --time)",
+    "shard_seconds": [
+      488.7,
+      886.0,
+      7176.4,
+      941.3,
+      589.7
+    ],
+    "su_per_hour": 7.0,
+    "suggested_time": "03:15:00",
+    "worst_case_su": 113.75
+  },
+  "families_sha256": "d048c40dd3ff651d2367ad4c866ba8bd4a48a3407dc52eb25cfdf39621ec017a",
+  "gpu": "mig",
+  "item": "RQ3X_PT42",
+  "kind": "leaguetst_external_table_spec",
+  "log_timing": true,
+  "n_configs_per_task": 2,
+  "per_task_min": null,
+  "registration": "A40",
+  "rq3x_cap": {
+    "bookings_su": 211.75,
+    "cap_su": 500.0,
+    "one_relaunch_su": 24.5,
+    "rule": "sum of the worst-case bookings of every RQ3X_Y16 and RQ3X_PT42 spec plus one relaunch of the largest shard, on MIG",
+    "specs": 2,
+    "total_su": 236.25
+  },
+  "seed": null,
+  "seeds": [
+    2021,
+    2022,
+    2023,
+    2024,
+    2025,
+    2026,
+    2027,
+    2028,
+    2029,
+    2030
+  ],
+  "shape": "short",
+  "shards": [
+    {
+      "index": 0,
+      "model_configs": {
+        "patchtst42_short_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        },
+        "patchtst42_short_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "australian_demand_weekly_short"
+    },
+    {
+      "index": 1,
+      "model_configs": {
+        "patchtst42_short_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        },
+        "patchtst42_short_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "electricity_daily_short"
+    },
+    {
+      "index": 2,
+      "model_configs": {
+        "patchtst42_short_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        },
+        "patchtst42_short_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "exchange_daily_short"
+    },
+    {
+      "index": 3,
+      "model_configs": {
+        "patchtst42_short_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        },
+        "patchtst42_short_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "jena_roof_weekly_short"
+    },
+    {
+      "index": 4,
+      "model_configs": {
+        "patchtst42_short_in0": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": false,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        },
+        "patchtst42_short_in1": {
+          "channel_mode": "independent",
+          "d_model": 16,
+          "dropout": 0.3,
+          "ff_ratio": 8,
+          "instance_norm": true,
+          "n_heads": 4,
+          "n_layers": 3,
+          "patch_len": 24,
+          "stride": 2
+        }
+      },
+      "runs": [
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2021
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2022
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2023
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2024
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2025
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2026
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2027
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2028
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2029
+        },
+        {
+          "config_id": "patchtst42_short_in1",
+          "seed": 2030
+        },
+        {
+          "config_id": "patchtst42_short_in0",
+          "seed": 2030
+        }
+      ],
+      "task": "nn5_daily_short"
+    }
+  ],
+  "split": {
+    "config": "configs/external_tasks.json",
+    "seed": 20261205,
+    "sha256": "4f6adb0ae9a15b9be438a8eb0e401244c434ea3869630f01b234f39219932d86"
+  },
+  "subset": "pt42",
+  "tasks": {
+    "australian_demand_weekly_short": {
+      "ablation_only": false,
+      "group": "australian_demand",
+      "horizon": 24,
+      "input_len": 104,
+      "manifest_sha256": "d396d69a98bf0c3b5e37f87df986bc076cf1ce527a004bd6df49950116e9e21b",
+      "recipe_dataset": "ILI",
+      "shape": "short",
+      "side": "train",
+      "train_windows": 353,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 16,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0025,
+        "lr_schedule": "constant",
+        "patience": 100
+      }
+    },
+    "electricity_daily_short": {
+      "ablation_only": false,
+      "group": "electricity_uci",
+      "horizon": 24,
+      "input_len": 104,
+      "manifest_sha256": "83333d7218690e5018660999ec8956465cf1332661895654d40e5346f0446e4d",
+      "recipe_dataset": "ILI",
+      "shape": "short",
+      "side": "train",
+      "train_windows": 640,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 16,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0025,
+        "lr_schedule": "constant",
+        "patience": 100
+      }
+    },
+    "exchange_daily_short": {
+      "ablation_only": false,
+      "group": "exchange_fx",
+      "horizon": 24,
+      "input_len": 104,
+      "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+      "recipe_dataset": "ILI",
+      "shape": "short",
+      "side": "train",
+      "train_windows": 5184,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 16,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0025,
+        "lr_schedule": "constant",
+        "patience": 100
+      }
+    },
+    "jena_roof_weekly_short": {
+      "ablation_only": false,
+      "group": "jena_station",
+      "horizon": 24,
+      "input_len": 104,
+      "manifest_sha256": "d24f5bb8854014dc971ec053a52493fdd3f9ce07f3d355c38b6f2ba2821e13b0",
+      "recipe_dataset": "ILI",
+      "shape": "short",
+      "side": "train",
+      "train_windows": 680,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 16,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0025,
+        "lr_schedule": "constant",
+        "patience": 100
+      }
+    },
+    "nn5_daily_short": {
+      "ablation_only": false,
+      "group": "nn5_atm",
+      "horizon": 24,
+      "input_len": 104,
+      "manifest_sha256": "150a3649df22d9a187ce31f9565fd186367d11e61c98279000f900c107381e83",
+      "recipe_dataset": "ILI",
+      "shape": "short",
+      "side": "held_out",
+      "train_windows": 426,
+      "training": {
+        "adam_beta1": 0.95,
+        "batch_size": 16,
+        "epochs": 100,
+        "first_epoch_lr_factor": 0.04,
+        "learning_rate": 0.0025,
+        "lr_schedule": "constant",
+        "patience": 100
+      }
+    }
+  }
+}

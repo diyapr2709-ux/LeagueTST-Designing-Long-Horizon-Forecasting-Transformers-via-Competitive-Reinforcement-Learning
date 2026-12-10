@@ -18,6 +18,50 @@ and `MANIFEST.json` (outside the repository).
 * `configs/external_tasks.json`: the proposed tasks, the committed split and the paths to raw files and task folders.
 * Tests: `tests/test_external_tasks.py`, `tests/test_external_jobs.py`, `tests/test_external_split.py`.
 
+RQ3X (docs/PLAN.md, Amendment A40; constants in `configs/rq3x.json`):
+
+* `leaguetst/external/isolation.py` (R3): block fields through make-task's code path, the per-file row mapping, the
+  Jena time map and the isolation check; `make-task` refuses a task whose used rows meet a later segment listed in
+  `results/rq3x/families.json` (R8).
+* `leaguetst/external/later.py` (R1, R2, R4): `make-later` writes a family task's later rows to the Mac later store;
+  the one logged loader (`results/external/later_access.log`); CPU scoring; checkpoint retention checks.
+* `leaguetst/external/rq3x_guard.py` (R8): refusals of RQ3X rows and paths for every RL input; the later-file scan.
+* `leaguetst/external/rq3x_records.py`, `rq3x_config.py`: record precedence and validity; registration checks.
+* `leaguetst/external/jobs.py` subsets `y16` and `pt42` (R5, R6), MIG only (R7), the RQ3X booking cap (R9).
+* `scripts/rq3x_families.py`, `scripts/rq3x_later.py`, `scripts/rq3x_analysis.py`; report.py's RQ3X section.
+* Tests: `tests/test_external_later.py`, `tests/test_rq3x_families.py`, `tests/test_rq3x_later.py`,
+  `tests/test_rq3x_analysis.py` (synthetic fixtures in `tests/rq3x_fixtures.py`).
+
+Readings the RQ3X code verifier accepted (results/verify/RQ3X/code_verify.md, section 3) and the fixes after it:
+
+* R9's "one relaunch included": the bookings of every RQ3X_Y16 and RQ3X_PT42 spec plus one relaunch of the largest
+  shard. A spec's booking is array size x the largest shard's time limit, as zrun books one `--time` for every array
+  task. RQ3X specs are written only to `results/external/specs/` under A40's names (`RQ3X_Y16_s<seed>[_<shape>].json`,
+  `RQ3X_PT42_<shape>.json`, `RQ3X_S296_s2021[_<task>].json`), and the cap reads that whole folder. A PatchTST/42 spec
+  runs exactly the ten registered seeds, one spec per task.
+* The pilot's seconds per epoch replace the planning value for grid configs (y16, s296) only; PatchTST/42 keeps 3.99 s
+  (long) and 0.38 s x W / 549 (short).
+* Item 4's validation sign comes from the CPU re-score (one device and one code path for both segments); item 1's
+  record sign is stored beside it. Each later half carries PatchTST/42's d, r, block-bootstrap interval and sign
+  agreement, descriptive.
+* Per-window arrays: `later_scores/<task>/<item>/<key>_s<seed>.npy` (later segment) and `..._val.npy` (CPU validation),
+  outside the repository, files 0444, digests in `results/rq3x/later/<task>.json`.
+* Owner decisions (stage T without final_v2; RQ3X_S296) are one full line (60 characters or more) quoted from a dated
+  `## Owner decision...` block of committed docs/PLAN.md, naming final_v2, or RQ3X_S296 and the task.
+* Jena roof files: per-file first and last timestamps and row counts come from per_file of
+  `logs/jena_roof_raw.inspect.json` at the SHA-256 configs/rq3x.json pins (Amendment A40, note 1); weather.csv's
+  from its one-file MANIFEST entry. families.json records them with the reader's row count; make-task's R8 check reads
+  those recorded times and fails closed.
+* ETTh2 and ETTm2: never read by RQ3X code; a task that reads no file a candidate reads and no Jena-pair file shares no
+  source row with any candidate and is listed in families.json under `tasks_not_read` with its files.
+* The scorer writes a family's later refusal only when families.json records it or the access log records a registered
+  build refusal (missing-data cap, finiteness, content check, no later window); any other loader refusal stops that task
+  and writes nothing. The analysis refuses while any stage task lacks scorer output, and checks every scorer row and
+  spec digest against the current records and specs.
+* Refusals, item 3's one relaunch covers configs without a record: run_task_entries resumes past existing records, so a
+  diverged or off-recipe record keeps its ledger row and its config stays refused. A rerun that appended a second ledger
+  row for the same key makes both scripts refuse (conflicting rows); no later row is chosen over an earlier one.
+
 ## Rules and where they are enforced
 
 | Rule | Enforcement |

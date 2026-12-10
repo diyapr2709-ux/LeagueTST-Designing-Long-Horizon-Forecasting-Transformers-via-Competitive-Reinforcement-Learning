@@ -21,6 +21,12 @@ audited recipe; the runner refuses a split, task folder or recipe that differs, 
 split never gets a spec.
 
 ``check_runs`` applies the pilot's pass criteria to fetched records (docs/external_tables.md).
+
+A40 (RQ3X) adds two subsets for its own items, planned by ``plan_rq3x_spec`` on family tasks only: y16, the 32
+yardstick config ids of configs/rq3x.json (R6), and pt42, PatchTST/42's yaml config with instance_norm true and
+false under recipe(<reference>, 100, 100), one shard of 2 configs x the seeds per task (R5; MIN_PER_TASK applies
+to table specs only). Every RQ3X spec pins MIG (R7), and the bookings of all RQ3X_Y16 and RQ3X_PT42 specs plus
+one relaunch stay within configs/rq3x.json's su_cap_booked (R9).
 """
 
 from __future__ import annotations
@@ -66,7 +72,9 @@ PILOT_SU_CAP = 75.0  # the owner's approval for the external pilot on MIG slices
 
 
 def subset_ids(subset: str) -> list[str]:
-    """Config ids of a subset, in grid order."""
+    """Config ids of a subset, in grid order (y16: the 32 yardstick ids of configs/rq3x.json, A40 R6)."""
+    if subset == "y16":
+        return yardstick_ids()
     if subset not in SUBSETS:
         raise ValueError(f"subset {subset!r} is not one of {sorted(SUBSETS)}")
     rule = SUBSETS[subset]
@@ -213,6 +221,8 @@ def shard_job(
     gpu = spec.get("gpu", DEFAULT_GPU)
     if device_label and not device_label.lower().startswith(gpu):
         raise ValueError(f"the spec runs on {gpu}; this task got {device_label}")
+    if str(spec.get("item", "")).startswith("RQ3X_") and gpu != "mig":
+        raise ValueError("every RQ3X spec pins MIG (A40 R7)")
     if not 0 <= index < len(spec["shards"]):
         raise ValueError(f"shard {index} is outside 0..{len(spec['shards']) - 1}")
     shard = spec["shards"][index]
@@ -229,6 +239,8 @@ def shard_job(
     digest = sha256_file(task_dir / MANIFEST_NAME)
     if digest != task["manifest_sha256"]:
         raise ValueError(f"{task_dir}: manifest SHA-256 {digest[:12]} is not the one the spec pinned")
+    if spec["subset"] == "pt42":
+        return pt42_shard_job(spec, shard, task, task_dir, allow_ett2)
     audited = recipe(task["recipe_dataset"], epochs=TABLE_EPOCHS, patience=TABLE_PATIENCE)
     if task["training"] != audited:
         raise ValueError(f"task {name}: the spec's training settings are not the audited table recipe {audited}")
@@ -381,3 +393,250 @@ def check_runs(spec: dict[str, Any], runs_dir: str | Path, tasks_root: str | Pat
     return {"pass": all(c["pass"] for c in checks.values()), "checks": checks, "records": len(records),
             "expected": len(expected), "measured_su_total": round(sum(measured.values()), 3),
             "measured_su_per_config": round(sum(measured.values()) / max(1, len(records)), 4), "cost": cost}
+
+
+# ------------------------------------------------------------------------------------ A40 (RQ3X): y16, pt42, cap
+
+RQ3X_ITEMS = {"RQ3X_S296": "s296", "RQ3X_Y16": "y16", "RQ3X_PT42": "pt42"}
+RQ3X_CAPPED = ("RQ3X_Y16", "RQ3X_PT42")
+# A40, Compute: the 30 Nov planning values. Seconds per epoch on long tasks (PatchTST/42 and grid configs), and
+# on short tasks 0.38 s per epoch for ILI T=24's 549 training windows, scaled by the task's training windows.
+PLAN_SECONDS_PER_EPOCH_LONG = 3.99
+PLAN_SECONDS_PER_EPOCH_SHORT = 0.38
+PLAN_SHORT_WINDOWS = 549
+
+
+def rq3x_registration() -> dict[str, Any]:
+    from leaguetst.external.rq3x_config import load_rq3x
+
+    return load_rq3x()
+
+
+def yardstick_ids(registration: dict[str, Any] | None = None) -> list[str]:
+    """The 32 yardstick config ids of configs/rq3x.json (A40 R6), in grid order, all inside s296."""
+    ids = list((registration or rq3x_registration())["runs"]["yardstick"]["config_ids"])
+    s296 = subset_ids("s296")
+    if len(ids) != 32 or len(set(ids)) != 32 or not set(ids) <= set(s296):
+        raise ValueError("configs/rq3x.json must list 32 distinct s296 config ids for the yardstick")
+    return [cid for cid in s296 if cid in set(ids)]
+
+
+def pt42_configs(shape: str, registration: dict[str, Any] | None = None) -> dict[str, dict[str, Any]]:
+    """PatchTST/42's two configs for a shape (A40 R5): the yaml model_config with instance_norm true and false."""
+    from leaguetst.table import patchtst42_config
+
+    pt42 = (registration or rq3x_registration())["runs"]["pt42"]
+    base = patchtst42_config({"long": "ETTh1", "short": "ILI"}[shape])
+    on_key, off_key = pt42["keys"][shape]
+    return {on_key: {**base, "instance_norm": True}, off_key: {**base, "instance_norm": False}}
+
+
+def pt42_recipe(recipe_dataset: str, registration: dict[str, Any] | None = None) -> dict[str, Any]:
+    """recipe(<reference dataset>, 100, 100), the audited recipe E6 and RQ3C used."""
+    pt42 = (registration or rq3x_registration())["runs"]["pt42"]
+    return recipe(recipe_dataset, epochs=int(pt42["epochs"]), patience=int(pt42["patience"]))
+
+
+def pt42_shard_job(spec: dict[str, Any], shard: dict[str, Any], task: dict[str, Any], task_dir: Path,
+                   allow_ett2: bool) -> tuple[dict[str, Any], list[tuple[str, dict]]]:
+    """A PatchTST/42 shard: its two configs and its (config, seed) runs; any other config, recipe or seed is refused."""
+    registration = rq3x_registration()
+    audited = pt42_recipe(task["recipe_dataset"], registration)
+    if task["training"] != audited:
+        raise ValueError(f"task {shard['task']}: the spec's training settings are not PatchTST/42's recipe {audited}")
+    configs = pt42_configs(task["shape"], registration)
+    seeds = set(int(s) for s in registration["runs"]["pt42"]["seeds"])
+    runs = [(str(r["config_id"]), int(r["seed"])) for r in shard.get("runs", [])]
+    if not runs or any(c not in configs or s not in seeds for c, s in runs) or len(set(runs)) != len(runs):
+        raise ValueError(f"shard {shard['index']}: runs outside PatchTST/42's two configs and registered seeds")
+    for key, config in (shard.get("model_configs") or {}).items():
+        if configs.get(key) != config:
+            raise ValueError(f"shard {shard['index']}: {key} is not PatchTST/42's config")
+    job = {"item": spec["item"], "dataset": shard["task"], "horizon": task["horizon"], "seed": None,
+           "runs": [[c, s] for c, s in runs], "training": audited, "task_dir": str(task_dir),
+           "allow_ett2_ablation": allow_ett2, "workers": 1, "threads_per_worker": 4}
+    return job, [(key, configs[key]) for key in sorted({c for c, _ in runs})]
+
+
+def planned_seconds_per_epoch(shape: str, train_windows: int, pilot: dict[str, float] | None = None) -> float:
+    """A40, Compute: seconds per epoch of one run on a task; the pilot's values replace the planning values when given."""
+    if shape == "long":
+        return float(pilot["long"]) if pilot and "long" in pilot else PLAN_SECONDS_PER_EPOCH_LONG
+    if pilot and "short_per_window" in pilot:
+        return float(pilot["short_per_window"]) * train_windows
+    return PLAN_SECONDS_PER_EPOCH_SHORT * train_windows / PLAN_SHORT_WINDOWS
+
+
+def pilot_seconds(timing_paths: Iterable[str | Path], tasks_root: str | Path) -> dict[str, float]:
+    """The pilot's largest per-config mean seconds per epoch per shape (short: per training window).
+
+    Only the task and seconds_per_epoch fields of the timing lines are read; the pilot tasks' manifests give
+    their shape and training windows.
+    """
+    out: dict[str, float] = {}
+    windows: dict[str, tuple[str, int]] = {}
+    for path in timing_paths:
+        for text in Path(path).read_text(encoding="utf-8").splitlines():
+            if not text.strip():
+                continue
+            line = json.loads(text)
+            task, seconds = line["task"], line.get("seconds_per_epoch")
+            if seconds is None:
+                continue
+            if task not in windows:
+                manifest = check_task(Path(tasks_root) / task)
+                windows[task] = (manifest["shape"], int(manifest["windows"]["train"]))
+            shape, train = windows[task]
+            key, value = ("long", float(seconds)) if shape == "long" else ("short_per_window", float(seconds) / train)
+            out[key] = max(out.get(key, 0.0), value)
+    if not out:
+        raise ValueError("no seconds_per_epoch in the pilot's timing logs")
+    return out
+
+
+def booking(shard_seconds: list[float], gpu: str = "mig") -> dict[str, Any]:
+    """The booking as zrun makes it: one --time for every array task, the largest shard's limit (1.5 x (planned
+    seconds + start-up), rounded up to a quarter hour), so worst case = array size x that limit x the GPU's rate."""
+    limit = time_limit(TIME_MARGIN * (max(shard_seconds) + EST_TASK_START_SECONDS))
+    hours = int(limit[:2]) + int(limit[3:5]) / 60
+    per_task = round(hours * GPU_SU_PER_HOUR[gpu], 2)
+    return {"worst_case_su": round(len(shard_seconds) * per_task, 2), "largest_shard_su": per_task,
+            "suggested_time": limit, "shard_seconds": [round(s, 1) for s in shard_seconds],
+            "rule": "array size x the largest shard's time limit x the GPU's SU per hour (zrun books one --time)"}
+
+
+def rq3x_cap(new: dict[str, Any], existing: Iterable[dict[str, Any]], cap: float) -> dict[str, Any]:
+    """A40 R9: the bookings of every RQ3X_Y16 and RQ3X_PT42 spec plus one relaunch (the largest shard) stay <= cap."""
+    specs = [s for s in existing if s.get("item") in RQ3X_CAPPED] + [new]
+    total = sum(float(s["estimate"]["worst_case_su"]) for s in specs)
+    relaunch = max(float(s["estimate"]["largest_shard_su"]) for s in specs)
+    out = {"cap_su": cap, "bookings_su": round(total, 2), "one_relaunch_su": relaunch,
+           "total_su": round(total + relaunch, 2), "specs": len(specs),
+           "rule": "sum of the worst-case bookings of every RQ3X_Y16 and RQ3X_PT42 spec plus one relaunch of the "
+                   "largest shard, on MIG"}
+    if out["total_su"] > cap:
+        raise ValueError(f"RQ3X cap: {out['total_su']} SU booked (one relaunch included) would pass {cap} SU (A40 R9)")
+    return out
+
+
+def plan_rq3x_spec(
+    item: str,
+    task_dirs: Iterable[str | Path],
+    split: dict[str, Any],
+    families: dict[str, Any],
+    *,
+    seed: int | None = None,
+    seeds: Iterable[int] = (),
+    existing: Iterable[dict[str, Any]] = (),
+    pilot: dict[str, float] | None = None,
+    gpu: str = "mig",
+    owner_decision: str = "",
+    xt_covered: Iterable[str] = (),
+) -> dict[str, Any]:
+    """A job spec for an RQ3X item on family tasks (A40 R5, R6, R7, R9).
+
+    RQ3X_Y16: subset y16, one seed per spec, the 32 yardstick configs in one shard per task. RQ3X_PT42: subset
+    pt42, one shard per task of PatchTST/42's two configs at every given seed, recipe(<reference>, 100, 100).
+    RQ3X_S296: subset s296 at seed 2021 with the table packing, only with the owner's dated decision and only for a
+    family task XT does not cover. Every spec pins MIG. Y16 and PT42 specs are refused when every RQ3X booking,
+    one relaunch included, would pass configs/rq3x.json's su_cap_booked.
+    """
+    registration = rq3x_registration()
+    if item not in RQ3X_ITEMS:
+        raise ValueError(f"item {item!r} is not one of {sorted(RQ3X_ITEMS)}")
+    if gpu != "mig":
+        raise ValueError("every RQ3X spec pins MIG (A40 R7)")
+    subset = RQ3X_ITEMS[item]
+    check_split_shape(split)
+    if split_digest(split) != registration["split"]["sha256"]:
+        raise ValueError("the split differs from the one configs/rq3x.json pins")
+    if (families.get("split") or {}).get("sha256") != registration["split"]["sha256"]:
+        raise ValueError("families.json pins another split")
+    family_tasks = {g["task"]: name for name, g in (families.get("groups") or {}).items() if g.get("task")}
+    existing = list(existing)
+    if subset == "pt42":
+        seeds = sorted(int(s) for s in seeds)
+        allowed = sorted(int(s) for s in registration["runs"]["pt42"]["seeds"])
+        if seeds != allowed:
+            raise ValueError(f"a PatchTST/42 spec runs exactly the registered seeds {allowed} (20 runs per shard)")
+    elif subset == "y16":
+        if seed not in [int(s) for s in registration["runs"]["yardstick"]["seeds"]]:
+            raise ValueError(f"the yardstick runs at seeds {registration['runs']['yardstick']['seeds']}, not {seed}")
+    else:
+        if seed != int(registration["runs"]["twin_table"]["seed"]):
+            raise ValueError("RQ3X_S296 runs at seed 2021 only")
+        if not owner_decision:
+            raise ValueError("RQ3X_S296 needs a dated owner decision before its spec is planned (A40 R9)")
+    if subset in ("y16", "s296") and not pilot:
+        raise ValueError("the pilot's timing logs set s for grid configs (A40, Compute); pass them")
+    ids = subset_ids(subset) if subset != "pt42" else []
+    tasks: dict[str, dict[str, Any]] = {}
+    shards: list[dict[str, Any]] = []
+    seconds: list[float] = []
+    for task_dir in task_dirs:
+        task_dir = Path(task_dir)
+        name = task_dir.name
+        side = side_of(split, name)
+        if name not in family_tasks:
+            raise ValueError(f"task {name} is not a family task in families.json")
+        if subset == "s296" and name in set(xt_covered):
+            raise ValueError(f"XT covers {name} at seed 2021; RQ3X_S296 is only for a family task XT does not cover")
+        held = [s for s in existing if s.get("item") == item and name in s.get("tasks", {})
+                and (subset == "pt42" or int(s.get("seed") or -1) == int(seed))]
+        if held:
+            raise ValueError(f"task {name} is already in another {item} spec" + ("" if subset == "pt42" else f" at seed {seed}"))
+        manifest = check_task(task_dir)
+        if manifest["task"] != name or name in tasks:
+            raise ValueError(f"{task_dir}: task {manifest['task']} given twice or under another name")
+        shape = manifest["shape"]
+        train_windows = int(manifest["windows"]["train"])
+        training = (pt42_recipe(manifest["recipe_dataset"], registration) if subset == "pt42"
+                    else recipe(manifest["recipe_dataset"], epochs=TABLE_EPOCHS, patience=TABLE_PATIENCE))
+        tasks[name] = {"shape": shape, "side": side, "group": family_tasks[name], "input_len": int(manifest["input_len"]),
+                       "horizon": int(manifest["horizon"]), "recipe_dataset": manifest["recipe_dataset"],
+                       "manifest_sha256": sha256_file(task_dir / MANIFEST_NAME), "ablation_only": False,
+                       "training": training, "train_windows": train_windows}
+        if subset == "pt42":
+            configs = pt42_configs(shape, registration)
+            runs = [{"config_id": key, "seed": s} for s in seeds for key in configs]
+            shards.append({"index": len(shards), "task": name, "runs": runs, "model_configs": configs})
+            seconds.append(len(runs) * int(training["epochs"]) * planned_seconds_per_epoch(shape, train_windows))
+        else:
+            per_epoch = planned_seconds_per_epoch(shape, train_windows, pilot)
+            for part in ([ids] if subset == "y16" else deal(ids, max(1, len(ids) // MIN_PER_TASK))):
+                shards.append({"index": len(shards), "task": name, "config_ids": part})
+                seconds.append(len(part) * int(training["epochs"]) * per_epoch)
+    if not tasks:
+        raise ValueError("no task given")
+    shapes = sorted({t["shape"] for t in tasks.values()})
+    if len(shapes) != 1:
+        raise ValueError(f"an RQ3X spec holds one shape (one time limit fits every shard); got {shapes}")
+    estimate = booking(seconds, gpu)
+    estimate.update({"basis": "A40 planning values (3.99 s per epoch long; 0.38 s x W / 549 short), the pilot's largest "
+                              "per-config mean seconds per epoch for grid configs when given; every run at its cap",
+                     "pilot_seconds_per_epoch": pilot or {}, "su_per_hour": GPU_SU_PER_HOUR[gpu],
+                     "largest_shard": max(len(s.get("config_ids", s.get("runs", []))) for s in shards)})
+    spec = {"kind": SPEC_KIND, "item": item, "subset": subset, "seed": None if subset == "pt42" else int(seed),
+            "seeds": list(seeds) if subset == "pt42" else [int(seed)], "shape": shapes[0],
+            "n_configs_per_task": 2 if subset == "pt42" else len(ids), "per_task_min": None, "log_timing": True,
+            "allow_ett2_ablation": False, "gpu": gpu, "registration": "A40",
+            "split": {"sha256": split_digest(split), "seed": int(split["seed"])}, "tasks": tasks, "shards": shards,
+            "array_size": len(shards), "estimate": estimate}
+    if item in RQ3X_CAPPED:
+        spec["rq3x_cap"] = rq3x_cap(spec, existing, float(registration["su_cap_booked"]))
+    else:
+        spec["owner_decision"] = owner_decision
+        spec["rq3x_cap"] = {"note": "RQ3X_S296 is outside the 500 SU cap; it needs the owner's dated decision (A40 R9)"}
+    return spec
+
+
+def rq3x_spec_names(spec: dict[str, Any]) -> set[str]:
+    """A40's registered file names for an RQ3X spec (code verifier F5): RQ3X_Y16_s<seed>[_<shape>].json,
+    RQ3X_PT42_<shape>.json, RQ3X_S296_s2021[_<task>].json (the task only for a one-task spec)."""
+    item, shape = spec["item"], spec["shape"]
+    if item == "RQ3X_PT42":
+        return {f"RQ3X_PT42_{shape}.json"}
+    if item == "RQ3X_Y16":
+        return {f"RQ3X_Y16_s{spec['seed']}.json", f"RQ3X_Y16_s{spec['seed']}_{shape}.json"}
+    tasks = list(spec["tasks"])
+    return {"RQ3X_S296_s2021.json"} | ({f"RQ3X_S296_s2021_{tasks[0]}.json"} if len(tasks) == 1 else set())
