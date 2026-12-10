@@ -37,7 +37,8 @@ Training tables pass `BundleGuard`: names, provenance and metric rules first; th
 this process built from its seed, or a copy of one) on its provenance; a registered copy (relabel, antithetic, partial
 shuffle, subsample) that this process derived from a recorded table, by its root digest and registered transforms;
 any other table only by its own content digest in the bundle's guard record. `tables.made_here` registers every
-surrogate and copy with its content digest and provenance when it is made, so a table with forged derived or generator
+surrogate and copy with a digest of its values, seeds, epochs, curves and latent values and its provenance when it is
+made, so a table with forged derived or generator
 provenance, one read from the bundle or a file, and one changed after it was made are refused; a copy's root digest
 comes only from a registered parent. The guard record (CG29): `guard.build_bundle_record` runs HeldOutGuard with the
 committed fingerprints over the bundle's file tables on the Mac and writes `guard_record.json`;
@@ -45,7 +46,8 @@ committed fingerprints over the bundle's file tables on the Mac and writes `guar
 commit; `BundleGuard.from_bundle` refuses a missing manifest or record, a record whose sha256 differs from the
 manifest's entry, and one written under other fingerprints. HPO-B v3's unstated-metric allowance (A42.5) comes from
 its entry in the bundle's copy of the external MANIFEST (`external_MANIFEST.json`, also sha256-checked) and reaches both
-guards; any other unstated source is refused. Every update's draws are logged with builder, root digest and transforms.
+guards; any other unstated source is refused, and HPO-B's meta-test file and its archive are refused sources whatever
+the converter does. Every update's draws are logged with builder, root digest and transforms.
 Gates read finished policies only (DONE.json and the summary's final checkpoint, no firewall-log line for the chain)
 and one search set per policy, keyed by adapter sha256, V table digests, seeds and preset, published atomically with
 the first writer winning and shared by G-RL, G-ID, G-FP and G-DIV.
@@ -74,10 +76,11 @@ grpo_v3 (MAIN_V4, S_G), league_v3 (MAIN_V4_LEAGUE, S_L), uniform_v3 (MAIN_V4_UNI
 * Smokes are booked once; a finished job counts at its spend; no policy but grpo_v3 p0 starts before G-RL passes, and
   `--grl` takes only an rl4_gates g-rl record committed unchanged; an H100 smoke needs the A100 result and
   `rl4_cost.h100_smoke_needed`. Training jobs read the bundle at `$LEAGUETST/rl4/bundle/training`.
-* `fetch_checkpoints.py` copies a policy's checkpoints and the league snapshots dropped from its pool (each with the
-  sha256 record the trainer writes when it saves a snapshot) to the Mac, checks every copy, and only then deletes them
-  on scratch, keeping A42.4's set (the latest resume state, the league pool's snapshots, grpo_v3 p0's update-40
-  adapter and every final adapter).
+* `fetch_checkpoints.py` copies a policy's checkpoints and the league snapshots older than the oldest one in its
+  logged pool (each with the sha256 record the trainer writes when it saves a snapshot; a newer folder may be a pool
+  member whose row is not written yet) to the Mac, checks every copy, and only then deletes them on scratch, keeping
+  A42.4's set (the latest resume state, the league pool's snapshots, grpo_v3 p0's update-40 adapter and every final
+  adapter). It refuses while any job of the policy's chain is queued or running by zrun's registry and sacct.
 * Precision: bfloat16 only. A card without native bfloat16 (V100) is not eligible for any stage and is never smoked
   (W3). zrun offers mig, a100 and h100.
 * G-S (`smoke.py`): one 90-minute job per card on 2 tables: one update's rollout and update pass as grpo_v3 and as

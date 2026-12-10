@@ -422,11 +422,11 @@ def test_dropped_league_snapshots_carry_a_sha256_and_are_copied_then_deleted(tmp
     remote_root = str(trainer.out.parent.parent)
     (league / "snapshot_0001" / "adapter_config.json").write_text("{}")
     with pytest.raises(SystemExit, match="nothing deleted"):
-        F.fetch("league_v3", 0, tmp_path / "mac0", ssh, copy, delete=True, remote_root=remote_root)
+        F.fetch("league_v3", 0, tmp_path / "mac0", ssh, copy, delete=True, remote_root=remote_root, job_active=False)
     assert (league / "snapshot_0000").exists() and (league / "snapshot_0001").exists()
     shutil.rmtree(league / "snapshot_0001")
     (league / "snapshot_0001.sha256.json").unlink()
-    out = F.fetch("league_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=remote_root)
+    out = F.fetch("league_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=remote_root, job_active=False)
     assert "league/snapshot_0000" in out["copied"] and out["deleted"] == out["copied"]
     assert sorted(p.name for p in league.iterdir()) == ["snapshot_0002", "snapshot_0002.sha256.json"]
     assert artifacts.verify_snapshot(tmp_path / "mac" / "league_v3" / "p0" / "league" / "snapshot_0000")

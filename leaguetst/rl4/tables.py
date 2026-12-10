@@ -326,8 +326,8 @@ class Table:
 
 @dataclass(frozen=True)
 class MadeHere:
-    """A table this process built or derived: its content digest and provenance then, and whether its chain starts at
-    a surrogate this process built from its seed."""
+    """A table this process built or derived: its state digest (values, seeds, epochs, curves and latent values) and
+    provenance then, and whether its chain starts at a surrogate this process built from its seed."""
 
     ref: Any
     digest: str
@@ -338,6 +338,19 @@ class MadeHere:
 _MADE_HERE: dict[int, MadeHere] = {}
 
 
+def _state_digest(table: Table) -> str:
+    """The registry's digest of a table: its content digest, every seed's validation and training curve, and the
+    latent values, so a change to any of them after the table was made is seen."""
+    digest = hashlib.sha256(table.content_digest().encode())
+    for cid in table.space.ids:
+        for seed, o in sorted(table.obs[cid].items()):
+            digest.update(np.asarray(o.val_curve, dtype=float).tobytes() + b"|")
+            digest.update(np.asarray(o.train_curve, dtype=float).tobytes() + b";")
+    if table.latent is not None:
+        digest.update(b"latent" + np.asarray([table.latent[c] for c in table.space.ids], dtype=float).tobytes())
+    return digest.hexdigest()
+
+
 def _register(table: Table, generator_root: bool) -> Table:
     key = id(table)
 
@@ -346,7 +359,7 @@ def _register(table: Table, generator_root: bool) -> Table:
         if entry is not None and entry.ref is ref:
             del _MADE_HERE[key]
 
-    _MADE_HERE[key] = MadeHere(weakref.ref(table, forget), table.content_digest(), table.provenance, generator_root)
+    _MADE_HERE[key] = MadeHere(weakref.ref(table, forget), _state_digest(table), table.provenance, generator_root)
     return table
 
 
@@ -356,7 +369,7 @@ def made_here(table: Table) -> MadeHere | None:
     entry = _MADE_HERE.get(id(table))
     if entry is None or entry.ref() is not table or entry.provenance != table.provenance:
         return None
-    return entry if entry.digest == table.content_digest() else None
+    return entry if entry.digest == _state_digest(table) else None
 
 
 def metric_reason(table: Table, allow_test_metric: bool = False, allow_unstated_metric: bool = False) -> str | None:

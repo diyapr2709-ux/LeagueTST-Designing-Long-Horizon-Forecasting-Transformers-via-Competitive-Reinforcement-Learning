@@ -530,3 +530,55 @@ def test_make_core_reads_the_bundle_and_passes_hpob_s_unstated_metric_flag_only(
     without = G.BundleGuard(G.ProvenanceAllowlist(sources=frozenset({"b" * 64})), [hpob.content_digest()])
     with pytest.raises(G.HeldOutTableError, match="unstated"):
         without.check([hpob])
+
+
+def test_the_venue_allowlist_refuses_hpob_meta_test_and_its_archive(tmp_path):
+    """Confirmation F3: a second line beside CG15's converter. In the external MANIFEST's layout (files keyed by name,
+    the archive under source_archive), HPO-B's meta-test file and the archive that holds it are refused sources, even
+    with an unstated-metric allowance and a digest in the guard record; meta-train and meta-validation are not."""
+    manifest = {"lookup_benchmarks": [
+        {"name": "HPO-B meta-dataset (v1/v2/v3)", "folder": "raw/lookup/hpob",
+         "files": {"hpob-data/meta-train-dataset.json": {"bytes": 1, "sha256": "1" * 64},
+                   "hpob-data/meta-validation-dataset.json": {"bytes": 1, "sha256": "2" * 64},
+                   "hpob-data/meta-test-dataset.json": {"bytes": 1, "sha256": "3" * 64}},
+         "source_archive": {"name": "hpob-data.zip", "sha256": "4" * 64, "status": "ok"}},
+        {"name": "LCBench", "folder": "raw/lookup/lcbench", "files": {"data_2k_lw.json": {"sha256": "5" * 64}}}]}
+    (tmp_path / "MANIFEST.json").write_text(json.dumps(manifest))
+    allow = G.ProvenanceAllowlist.from_manifest(tmp_path / "MANIFEST.json")
+    assert allow.refused_sources == {"3" * 64, "4" * 64}
+    assert allow.unstated_sources == {"1" * 64, "2" * 64} and allow.sources == {"1" * 64, "2" * 64, "5" * 64}
+
+    def tier_a(sha, table_id, seed):
+        base = surrogate(seed)
+        return make_table(base.space, {c: list(base.values(c)) for c in base.space.ids}, table_id=table_id,
+                          dataset=table_id, provenance=T.Provenance(tier="A", builder="converter.from_records",
+                                                                    source=f"{table_id}.json", source_sha256=sha,
+                                                                    metric="accuracy", metric_split="unstated"))
+
+    train, valid = tier_a("1" * 64, "hpob_train_1", 62), tier_a("2" * 64, "hpob_valid_1", 63)
+    test, archived = tier_a("3" * 64, "hpob_task_9", 64), tier_a("4" * 64, "hpob_task_8", 65)
+    guard = G.BundleGuard(allow, [t.content_digest() for t in (train, valid, test, archived)])
+    guard.check([train, valid])
+    for table in (test, archived, relabel(test, 2)):
+        with pytest.raises(G.HeldOutTableError, match="meta-test"):
+            guard.check([table])
+
+
+def test_made_here_sees_a_latent_or_curve_change_after_the_table_was_made():
+    """Confirmation F4: the registry's digest covers latent values and curves, not only values, seeds and epochs."""
+    from dataclasses import replace
+
+    guard = G.BundleGuard(fixture_allowlist())
+    for change in ("latent", "val_curve", "train_curve"):
+        copy = relabel(surrogate(66), 2)
+        assert guard.reason(copy) is None and T.made_here(copy) is not None
+        cid = copy.space.ids[0]
+        if change == "latent":
+            copy.latent = {**copy.latent, cid: copy.latent[cid] * 2}
+        else:
+            seed = sorted(copy.obs[cid])[0]
+            old = copy.obs[cid][seed]
+            copy.obs[cid] = {**copy.obs[cid], seed: replace(old, **{change: tuple(v + 1.0 for v in getattr(old, change))
+                                                                     or (1.0,)})}
+        assert T.made_here(copy) is None
+        assert "built it from its seed" in guard.reason(copy)

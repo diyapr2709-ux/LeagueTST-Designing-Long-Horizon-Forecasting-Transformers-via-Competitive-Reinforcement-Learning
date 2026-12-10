@@ -2,9 +2,11 @@
 (A42.4), keeping on scratch the latest resume state, the league pool's snapshot adapters, grpo_v3 p0's update-40
 adapter and every final adapter. Runs on the Mac; a dry run unless --delete.
 
-Two kinds are copied: checkpoints/update_* other than the kept ones, and league/snapshot_* folders no longer in the
-pool (league.jsonl's last row), each with the sha256 record the trainer wrote when it saved it. Every copy is checked
-here first (artifacts.verify_checkpoint, artifacts.verify_snapshot); only when all pass are they deleted on Zaratan.
+Two kinds are copied: checkpoints/update_* other than the kept ones, and league/snapshot_* folders older than the
+oldest snapshot in the pool league.jsonl last logged (a newer one may be a pool member whose row is not written yet),
+each with the sha256 record the trainer wrote when it saved it. Every copy is checked here first
+(artifacts.verify_checkpoint, artifacts.verify_snapshot); only when all pass are they deleted on Zaratan. Nothing is
+fetched while the policy's job is queued or running (zrun's registry and sacct state, read on the Mac).
 Remote access goes through zrun's ssh and rsync (one ControlMaster session); tests pass fakes.
 
     python scripts/rl4_launch/fetch_checkpoints.py --arm grpo_v3 --policy-index 0 --dest ~/leaguetst_attempt4 [--delete]
@@ -19,7 +21,7 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -44,17 +46,30 @@ def prunable(arm: str, index: int, names: list[str], final: int | None) -> list[
 
 
 def dropped_snapshots(names: list[str], pool: list[str] | None) -> list[str]:
-    """League snapshot folders no longer in the pool; none when the pool is unknown (no league.jsonl yet)."""
-    if pool is None:
+    """League snapshot folders older than the oldest snapshot in the logged pool; none when the pool is unknown (no
+    league.jsonl yet) or holds no snapshot. A folder newer than the logged pool is never dropped: the trainer saves a
+    snapshot before it appends the row that lists it."""
+    logged = sorted(int(n[4:]) for n in (pool or []) if re.fullmatch(r"snap\d{4}", n))
+    if not logged:
         return []
-    keep = {f"snapshot_{n[4:]}" for n in pool if n.startswith("snap")}
-    return sorted(n for n in names if re.fullmatch(r"snapshot_\d{4}", n) and n not in keep)
+    return sorted(n for n in names if re.fullmatch(r"snapshot_\d{4}", n) and int(n[9:]) < logged[0])
+
+
+def policy_active(arm: str, index: int, events: list[dict[str, Any]], per_job: dict[str, dict[str, Any]]) -> bool:
+    """Whether any job of the policy's chain is booked and not done by zrun's sacct reading (a booking without a
+    Slurm id yet counts as queued)."""
+    stem = f"attempt4-{arm}-p{index}"
+    return any(e.get("event") == "external" and str(e.get("name", "")).rsplit("-l", 1)[0] == stem
+               and not per_job.get(e["name"], {}).get("done", False) for e in events)
 
 
 def fetch(arm: str, index: int, dest: Path, ssh: Callable[[str], str], copy: Callable[[str, Path], None],
-          delete: bool = False, remote_root: str = REMOTE_ROOT) -> dict[str, list[str]]:
-    """Copy every prunable checkpoint and every snapshot dropped from the league pool of one policy, verify all of them
-    here, and (with ``delete``) only then remove them on scratch."""
+          delete: bool = False, remote_root: str = REMOTE_ROOT, job_active: bool | None = None) -> dict[str, list[str]]:
+    """Copy every prunable checkpoint and every snapshot older than the logged pool of one policy, verify all of them
+    here, and (with ``delete``) only then remove them on scratch. Refused while the policy's job is queued or running
+    (``job_active``), and a deleting run that cannot tell is refused too."""
+    if job_active or (delete and job_active is None):
+        raise SystemExit(f"attempt4-{arm}-p{index} is queued or running (or its state is unknown); nothing fetched")
     remote = f"{remote_root}/{arm}/p{index}"
     names = [n for n in ssh(f"ls {shlex.quote(remote + '/checkpoints')} 2>/dev/null || true").split() if n]
     summary = ssh(f"cat {shlex.quote(remote + '/summary.json')} 2>/dev/null || true").strip()
@@ -109,7 +124,10 @@ def main(argv=None) -> dict:
     def copy(remote: str, local: Path) -> None:
         subprocess.run(["rsync", "-a", "-e", zrun.RSYNC_SSH, f"{zrun.HOST}:{remote}/", f"{local}/"], check=True)
 
-    result = fetch(args.arm, args.policy_index, Path(args.dest).expanduser(), lambda c: zrun.ssh(c), copy, args.delete)
+    _, per_job, _ = zrun.usage_by_agent()
+    active = policy_active(args.arm, args.policy_index, zrun.registry_events(), per_job)
+    result = fetch(args.arm, args.policy_index, Path(args.dest).expanduser(), lambda c: zrun.ssh(c), copy, args.delete,
+                   job_active=active)
     print(json.dumps(result))
     return result
 
