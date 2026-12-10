@@ -11,8 +11,11 @@ Updated by every loop iteration. Newest first.
   note 1 was committed before any LCBench value (55704965). The alignment check, structure only (c51db232), gives
   branch lw_epoch50 with aligned False. The run was made once at clean commit c51db232 (46176a89). The independent
   verifier re-score PASSES (a6672e08): all 35 tasks and 700 searches re-run, max |diff| 2.1e-14, 0 mismatches. The
-  verifier notes that the combination that occurred is not among note 1's four listed combinations; the critic is
-  reviewing the report section. Its sentences stay withheld in the report until critic_accept exists.
+  verifier notes that the combination that occurred is not among note 1's four listed combinations.
+  * Critic on the report section: REVISE. The precedence settles the case; caption changes C1 to C4 and the
+    correction note P1 were required. These were applied with tests (cbc5811c); P1 changes no rule. The confirmation
+    pass ACCEPTED. critic_accept names cbc5811c, and docs/REPORT_DRAFT.md was regenerated with the released sentences
+    (b7adbc47).
 * RQ3X (A40): code verifier PASS WITH FIXES, and the critic's J1 confirmed (9f9ce7b1). A40 note 1, the Jena per-file
   times, was committed before any RQ3X value (d2405696). The families file was drawn once (f726fecc): eight counted
   families plus exchange_fx as a control. All 17 task folders were built (train and validation rows only) and synced
