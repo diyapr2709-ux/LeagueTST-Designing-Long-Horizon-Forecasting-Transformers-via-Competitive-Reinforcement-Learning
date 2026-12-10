@@ -25,11 +25,18 @@ than 150 or the ladder's 100; the core refuses any other preset-derived field. P
 antithetic pairs, seeds below 1e9), 16 searches each at k = 8 at every step (rivals: 3 earlier checkpoints of the
 policy, never the base, plus 1 classical rival at k = 1); `core.batch_advantages` applies the shuffled control (in
 shuffled_v3), each group's capped step credit, the 1e-6 floor and the streaming filter on pairs (window 64; its first
-8 units face only the floor, flagged for a clause in A42.6), at most 32 groups with a pair never split. The full state
+8 units face only the floor, A42.6's warm-up clause), at most 32 groups with a pair never split. The full state
 is saved after every update; `run(resume=True)` continues bit-exact; MismatchStop, a non-finite loss or a firewall
 breach fail the policy, three interruptions of one update too. Deployment and gates search at idle 8 and cap 58 (LLM)
 or idle 50 (classical). G4 runs S_L and S_G at 0.00625 with level passing, p* = max(main, worst case, anonymised
 copy) under the co-conditions, family L at Holm 0.025 (descriptive against a 3-policy uniform_v3).
+
+Training tables pass `BundleGuard`: names, provenance and metric rules, then a generator table on its provenance, a
+pool table (Tier A or C) when its content digest is in the bundle's guard record (written on the Mac by
+`write_bundle_manifest` after the full guard), and a registered copy of one (relabel, antithetic, partial shuffle,
+subsample) when its provenance carries a recorded root digest and only registered transforms. Every update's draws are
+logged with builder, root digest and transforms. Gates read finished policies only (DONE.json and the summary's final
+checkpoint) and one stored search set per policy, shared by G-RL, G-ID, G-FP and G-DIV.
 
 ## Arms
 
@@ -46,6 +53,16 @@ grpo_v3 (MAIN_V4, S_G), league_v3 (MAIN_V4_LEAGUE, S_L), uniform_v3 (MAIN_V4_UNI
   `zaratan_job.sh`: the packed vLLM environment unpacked to node-local /tmp, the pre-flight (kill date, checkout and
   clean tree, forbidden paths in arguments and environment, symlinks, group quota plus 5 GiB, weights against the
   revision's published sha256 list), and the audit hook in every Python process (vLLM workers included).
+* The quota is read when the job starts (`preflight.group_quota`, `beegfs-ctl --getquota --gid zt-msai635`): worst-case
+  writes (A42-M's per stage after the smoke) plus 5 GiB, and 10,000 chunk files, must fit.
+* The hook's roots: `$LEAGUETST/data`, `$LEAGUETST/runs`, `$LEAGUETST/code` (zrun's code copies), the checkout's
+  results/ and any later root; shell strings, `sh -c`, cwd-relative paths and os.spawn/exec are resolved and refused.
+  A logged breach fails the policy at its next link.
+* Smokes are booked once; a finished job counts at its spend; no policy but grpo_v3 p0 starts before G-RL passes; an
+  H100 smoke needs the A100 result and `rl4_cost.h100_smoke_needed`.
+* `fetch_checkpoints.py` copies a policy's checkpoints to the Mac, checks each sha256, and only then deletes them on
+  scratch, keeping A42.4's set (the latest resume state, the league pool's snapshots, grpo_v3 p0's update-40 adapter
+  and every final adapter).
 * Precision: bfloat16 only. A card without native bfloat16 (V100) is not eligible for any stage and is never smoked
   (W3). zrun offers mig, a100 and h100.
 * G-S (`smoke.py`): one 90-minute job per card on 2 tables: one update's rollout and update pass as grpo_v3 and as
@@ -59,8 +76,7 @@ grpo_v3 (MAIN_V4, S_G), league_v3 (MAIN_V4_LEAGUE, S_L), uniform_v3 (MAIN_V4_UNI
 
 1. The published sha256 list of Qwen3-8B at the pinned revision must be committed as
    `leaguetst/rl4/llm/weights_sha256.json` (written by `zaratan_stage.sh weights`); the pre-flight refuses until then.
-2. Each job's pre-flight reads the zt-msai635 group quota when it starts (`beegfs-ctl --getquota --gid zt-msai635`,
-   `preflight.group_quota`) and refuses when worst-case writes plus 5 GiB, or 10,000 chunk files, do not fit.
-3. The streaming filter's 8-unit warm-up needs a clause in A42.6 (or removal).
-4. zrun gained a `book` subcommand (backup of the folder before the change: `~/leaguetst_zaratan_backup_20261209`).
-5. Before the training bundle and the freeze: critic C15 to C25.
+2. zrun gained a `book` subcommand (backup of the folder before the change: `~/leaguetst_zaratan_backup_20261209`).
+3. Before the training bundle and the freeze: critic C15 to C25.
+4. Text: A42.7 still describes HeldOutGuard on training tables (BundleGuard above), and A42.6 says "without
+   replacement" for rivals, which holds from update 21 (before it the pool has 1 or 2 snapshots).

@@ -332,7 +332,9 @@ def test_a_registered_run_refuses_every_unregistered_setting():
     from leaguetst.rl4.llm.trainer import run_contract_problems
 
     good_policy = SimpleNamespace(prompt_spec=PromptSpec(), generator=SimpleNamespace(spec=DecodeSpec()))
-    lora = {"r": 32, "lora_alpha": 64, "lora_dropout": 0.0}
+    from leaguetst.rl4.llm.models import LORA_TARGETS
+
+    lora = {"r": 32, "lora_alpha": 64, "lora_dropout": 0.0, "target_modules": sorted(LORA_TARGETS)}
     cfg = TrainConfig()
     assert run_contract_problems(cfg, good_policy, lora, objective.MAIN_V4) == []
     assert run_contract_problems(replace(cfg, updates=100), good_policy, lora, objective.MAIN_V4) == []
@@ -344,7 +346,8 @@ def test_a_registered_run_refuses_every_unregistered_setting():
                spec=DecodeSpec(temperature=0.7))), lora),
            (cfg, SimpleNamespace(prompt_spec=PromptSpec(), generator=SimpleNamespace(
                spec=DecodeSpec(answer_tokens=100))), lora),
-           (cfg, good_policy, {**lora, "r": 16})]
+           (cfg, good_policy, {**lora, "r": 16}), (cfg, good_policy, {**lora, "target_modules": ["q_proj", "v_proj"]}),
+           (cfg, good_policy, {k: v for k, v in lora.items() if k != "target_modules"})]
     for c, policy, l in bad:
         assert run_contract_problems(c, policy, l, objective.MAIN_V4), (c, policy, l)
 
