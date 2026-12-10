@@ -541,7 +541,7 @@ def test_fetch_copies_verifies_and_only_then_deletes(tmp_path):
         shutil.copytree(src, dst)
 
     assert F.prunable("grpo_v3", 0, ["update_0010", "update_0040", "update_0050"], 50) == ["update_0010"]
-    out = F.fetch("grpo_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=str(remote))
+    out = F.fetch("grpo_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=str(remote), job_active=False)
     assert out["copied"] == out["deleted"] == ["update_0010", "update_0020", "update_0030"]
     assert sorted(p.name for p in (policy / "checkpoints").iterdir()) == ["update_0040", "update_0050"]
     bad = remote / "league_v3" / "p1" / "checkpoints" / "update_0010"
@@ -551,8 +551,55 @@ def test_fetch_copies_verifies_and_only_then_deletes(tmp_path):
                                                      "adapter_sha256": "0" * 64}))
     (bad.parent / "update_0020" / "adapter").mkdir(parents=True)
     with pytest.raises(SystemExit, match="nothing deleted"):
-        F.fetch("league_v3", 1, tmp_path / "mac2", ssh, copy, delete=True, remote_root=str(remote))
+        F.fetch("league_v3", 1, tmp_path / "mac2", ssh, copy, delete=True, remote_root=str(remote), job_active=False)
     assert bad.exists()
+
+
+def test_fetch_keeps_a_snapshot_newer_than_the_logged_pool_and_waits_for_the_job(tmp_path):
+    """Confirmation F1, the verifier's fake scratch: snapshots 0 to 100, league.jsonl's last row still the pool of 20
+    to 90 (snapshot_0100 saved, its row not yet written). Only 0 and 10 go; nothing is fetched while the policy's job
+    is queued or running, or when a deleting run cannot tell."""
+    import shutil
+
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import fetch_checkpoints as F
+    finally:
+        sys.path.remove(str(LAUNCH))
+    from leaguetst.rl4.llm import artifacts
+
+    policy = tmp_path / "remote" / "league_v3" / "p0"
+    for u in range(0, 110, 10):
+        folder = policy / "league" / f"snapshot_{u:04d}"
+        folder.mkdir(parents=True)
+        (folder / "adapter_config.json").write_text(json.dumps({"u": u}))
+        artifacts.record_snapshot(folder)
+    (policy / "league.jsonl").write_text(json.dumps({"update": 90, "pool": [f"snap{u:04d}" for u in range(20, 100, 10)]})
+                                         + "\n")
+
+    def ssh(command):
+        return subprocess.run(command, shell=True, capture_output=True, text=True).stdout
+
+    def copy(src, dst):
+        shutil.copytree(src, dst)
+
+    remote = str(tmp_path / "remote")
+    for active in (True, None):
+        with pytest.raises(SystemExit, match="queued or running"):
+            F.fetch("league_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=remote, job_active=active)
+    assert len([p for p in (policy / "league").iterdir() if p.is_dir()]) == 11
+    out = F.fetch("league_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=remote, job_active=False)
+    assert out["deleted"] == ["league/snapshot_0000", "league/snapshot_0010"]
+    left = sorted(p.name for p in (policy / "league").iterdir() if p.is_dir())
+    assert left == [f"snapshot_{u:04d}" for u in range(20, 110, 10)]
+    assert F.dropped_snapshots(["snapshot_0000", "snapshot_0100"], ["fresh1"]) == []
+    events = [{"event": "external", "name": "attempt4-league_v3-p0-l0"}, {"event": "external",
+                                                                         "name": "attempt4-league_v3-p0-l1"},
+              {"event": "external", "name": "attempt4-league_v3-p1-l0"}]
+    assert F.policy_active("league_v3", 0, events, {"attempt4-league_v3-p0-l0": {"done": True}})
+    assert not F.policy_active("league_v3", 0, events, {"attempt4-league_v3-p0-l0": {"done": True},
+                                                         "attempt4-league_v3-p0-l1": {"done": True}})
+    assert not F.policy_active("league_v3", 2, events, {})
 
 
 def test_the_job_reads_the_group_quota_when_it_starts(tmp_path, monkeypatch):

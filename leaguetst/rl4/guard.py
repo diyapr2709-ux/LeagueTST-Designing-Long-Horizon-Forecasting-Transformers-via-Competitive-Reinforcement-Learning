@@ -94,6 +94,9 @@ SOURCE_BUILDERS = frozenset({"converter.from_records", "records.patchtst"})
 UNSTATED_METRIC_ENTRY = re.compile(r"(?<![a-z0-9])hpo[-_ ]?b(?![a-z])", re.IGNORECASE)
 """A42.5 (dated with A42's commit): the allow_unstated_metric flag holds for source HPO-B v3 only; the external
 MANIFEST entry whose name or folder matches this pattern gives the source files it covers."""
+HELD_OUT_FILE = re.compile(r"meta[-_ ]?test|\.(zip|tar|tgz|gz|bz2|xz|7z|rar)$", re.IGNORECASE)
+"""Files of the HPO-B v3 entry never used as a table source at the training venue (A42.5): the meta-test split, which
+is RQ1-T's, and an archive, which holds it."""
 GUARD_RECORD = "guard_record.json"
 EXTERNAL_MANIFEST = "external_MANIFEST.json"
 BUNDLE_MANIFEST = Path(__file__).with_name("training_bundle_manifest.json")
@@ -675,29 +678,35 @@ class ProvenanceAllowlist:
     checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name})
     unstated_sources: frozenset[str] = frozenset()
     """Source files whose tables may carry an unstated metric split: HPO-B v3's only (A42.5)."""
+    refused_sources: frozenset[str] = frozenset()
+    """Source files refused whatever the converter does: HPO-B v3's meta-test file and its archive (A42.5, F3)."""
 
     @classmethod
     def from_manifest(cls, path: str | Path, **kwargs) -> "ProvenanceAllowlist":
         """Every 64-hex sha256 value found in a MANIFEST.json, as registered sources; those under the HPO-B v3 entry
-        (UNSTATED_METRIC_ENTRY on its name or folder) also as the unstated-metric sources."""
+        (UNSTATED_METRIC_ENTRY on its name or folder) also as the unstated-metric sources, except its meta-test file
+        and its archive (HELD_OUT_FILE on the file's key or name), which are refused sources."""
         found: set[str] = set()
         unstated: set[str] = set()
+        refused: set[str] = set()
 
-        def walk(x: Any, into: set[str]) -> None:
+        def walk(x: Any, hpob: bool, label: str) -> None:
             if isinstance(x, Mapping):
-                hpob = any(UNSTATED_METRIC_ENTRY.search(str(x.get(k, ""))) for k in ("name", "folder"))
+                hpob = hpob or any(UNSTATED_METRIC_ENTRY.search(str(x.get(k, ""))) for k in ("name", "folder"))
+                label = str(x.get("name", label))
                 for k, v in x.items():
                     if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) and "sha" in str(k).lower():
                         found.add(v)
-                        if hpob or into is unstated:
-                            unstated.add(v)
-                    walk(v, unstated if hpob else into)
+                        if hpob:
+                            (refused if HELD_OUT_FILE.search(label) else unstated).add(v)
+                    walk(v, hpob, str(k) if isinstance(v, Mapping) else label)
             elif isinstance(x, list):
                 for v in x:
-                    walk(v, into)
+                    walk(v, hpob, label)
 
-        walk(json.loads(Path(path).read_text()), found)
-        return cls(sources=frozenset(found), unstated_sources=frozenset(unstated), **kwargs)
+        walk(json.loads(Path(path).read_text()), False, "")
+        return cls(sources=frozenset(found - refused), unstated_sources=frozenset(unstated),
+                   refused_sources=frozenset(refused), **kwargs)
 
     def admits_unstated(self, table: Table) -> bool:
         """A42.5's dated flag: a table built by a registered converter from an HPO-B v3 source file."""
@@ -713,6 +722,8 @@ class ProvenanceAllowlist:
         rq3x = is_rq3x_path(prov.source)
         if rq3x:
             return f"its source {prov.source!r} is {rq3x} (A40 R8)"
+        if {prov.root_sha256, prov.source_sha256} & self.refused_sources:
+            return f"its source {prov.source!r} is HPO-B's meta-test split or the archive holding it (A42.5)"
         if prov.builder not in self.builders or prov.root_builder not in self.builders:
             return f"builder {prov.builder!r} (root {prov.root_builder!r}) is not registered"
         if prov.root_builder in SOURCE_BUILDERS and prov.root_sha256 not in self.sources:
