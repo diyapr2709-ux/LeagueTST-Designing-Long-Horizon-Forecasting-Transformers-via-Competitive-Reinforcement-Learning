@@ -95,7 +95,7 @@ def stage_command(args) -> tuple[str, list[str]]:
             "--bundle", TRAINING_BUNDLE, *extra]
     return f"attempt4-{args.gate}-{args.arm}", ["scripts/rl4_gates.py", args.gate, "--root", RUN_ROOT, "--model", model,
                                                "--tables", str(args.tables), "--arm", args.arm,
-                                               "--out", f"{RUN_ROOT}/gates"]
+                                               "--out", f"{RUN_ROOT}/gates", "--bundle", TRAINING_BUNDLE]
 
 
 def plan(args, events: list[Mapping[str, Any]], active: int, c_train: float | None,

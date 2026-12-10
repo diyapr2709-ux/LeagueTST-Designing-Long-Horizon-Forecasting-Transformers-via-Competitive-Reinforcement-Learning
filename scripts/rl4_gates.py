@@ -52,6 +52,17 @@ from leaguetst.rl4.tables import SurrogatePrior, Table, patchtst_space, surrogat
 Returns = dict[tuple[str, int], float]
 
 
+def v_set(n: int, bundle: str | Path | None = None, manifest: str | Path | None = None) -> list[Table]:
+    """A42.5's V: every HPO-B v3 meta-validation table in the training bundle's v.json (checked against the committed
+    bundle manifest) and ``n`` Tier B surrogates over the PatchTST space at V's seeds."""
+    tier_a: list[Table] = []
+    if bundle:
+        from leaguetst.rl4.tablefile import bundle_v
+
+        tier_a, _ = bundle_v(bundle, manifest)
+    return tier_a + v_tables(n)
+
+
 def v_tables(n: int, space=None, prior: SurrogatePrior = SurrogatePrior()) -> list[Table]:
     """V: Tier B surrogates at the registered V seeds (2e9 onward), never drawn for training."""
     if not 0 < n <= len(V_SEEDS):
@@ -305,8 +316,11 @@ def main(argv=None) -> dict[str, Any]:
     p.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
     p.add_argument("--device", default="cuda")
     p.add_argument("--out", required=True)
+    p.add_argument("--bundle", default=None, help="the training bundle: V's HPO-B meta-validation tables (v.json)")
+    p.add_argument("--bundle-manifest", default=None)
     args = p.parse_args(argv)
-    root, seeds, tables, out = Path(args.root), list(V_SEARCH_SEEDS), v_tables(args.tables), Path(args.out)
+    root, seeds, out = Path(args.root), list(V_SEARCH_SEEDS), Path(args.out)
+    tables = v_set(args.tables, args.bundle, args.bundle_manifest)
     by_id = {t.table_id: t for t in tables}
     if args.gate == "g-rl":
         p0, status = adapter_paths(root, "grpo_v3", update=40)

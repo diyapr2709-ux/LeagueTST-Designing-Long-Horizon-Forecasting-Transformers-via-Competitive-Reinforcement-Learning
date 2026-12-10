@@ -139,6 +139,23 @@ def block_relabelling(space: Space, rng: np.random.Generator, free_fields: Seque
     return mapping
 
 
+def relabel_fields(space: Space) -> tuple[str, ...]:
+    """The fields a block relabelling can permute: every field of a full product space; for a Tier A space that holds
+    only the cells its records reached, the largest set found greedily in field order for which every block holds
+    every combination (possibly none, and then no relabelling exists)."""
+    chosen: tuple[str, ...] = ()
+    for f in space.fields:
+        trial = chosen + (f,)
+        block_fields = tuple(g for g in space.fields if g not in trial)
+        groups: dict[tuple, set] = {}
+        for cid in space.ids:
+            choice = space.choices[cid]
+            groups.setdefault(tuple(choice[g] for g in block_fields), set()).add(tuple(choice[g] for g in trial))
+        if all(len(members) == math.prod(len(space.domains[g]) for g in trial) for members in groups.values()):
+            chosen = trial
+    return chosen
+
+
 def relabel(table: Table, seed: int, free_fields: Sequence[str] | None = None,
             fixed: Mapping[str, Mapping[Any, Any]] | None = None) -> Table:
     """A relabelled copy; with no free fields given, every field is free (the space must be a full product)."""

@@ -45,7 +45,20 @@ def test_from_records_bins_flips_merges_and_keeps_its_input():
     raw = table.pre_transform
     assert raw is not None and len(raw.space) == 6
     assert sorted(v for c in raw.space.ids for v in raw.values(c)) == sorted(r["acc"] for r in records)
-    assert table.params["merged"] >= 1 and not table.has_curves
+    assert not table.has_curves and table.params["records"] == 6 and table.params["cells"] == len(table.space)
+    # A42.5: records in one cell are its draws (as seeds are), never averaged
+    assert sum(len(table.obs[c]) for c in table.space.ids) == 6 and table.params["draws_max"] >= 2
+
+
+def test_from_records_keeps_every_record_of_a_cell_as_a_draw_with_its_curve():
+    records = [{"a": a, "value": 1.0 + 0.1 * i, "curve": [2.0 + i, 1.0 + 0.1 * i], "cost": 2}
+               for i, a in enumerate([0, 0, 0, 1, 1, 2])]
+    table = T.from_records(records, ("a",), "value", table_id="d", dataset="d", source="s", source_sha256="c" * 64,
+                           metric="m", metric_split="validation", cost_key="cost", curve_key="curve")
+    cell = table.space.to_id({"a": 0})
+    assert [o.best for o in table.obs[cell].values()] == pytest.approx([1.0, 1.1, 1.2])
+    assert [o.val_curve for o in table.obs[cell].values()] == [(2.0, 1.0), (3.0, 1.1), (4.0, 1.2)]
+    assert table.has_curves and table.params["draws_max"] == 3 and table.params["cells"] == 3
 
 
 def test_metric_split_is_labelled_and_test_metrics_refused():

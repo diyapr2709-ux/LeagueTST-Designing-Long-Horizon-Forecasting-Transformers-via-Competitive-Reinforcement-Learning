@@ -97,6 +97,12 @@ MANIFEST entry whose name or folder matches this pattern gives the source files 
 HELD_OUT_FILE = re.compile(r"meta[-_ ]?test|\.(zip|tar|tgz|gz|bz2|xz|7z|rar)$", re.IGNORECASE)
 """Files of the HPO-B v3 entry never used as a table source at the training venue (A42.5): the meta-test split, which
 is RQ1-T's, and an archive, which holds it."""
+EXTERNAL_CONTENT_CHECK = "external_content_check_v1"
+"""The raw-series check leaguetst/external runs when it makes a task (fingerprint.content_check, threshold 0.98),
+whose maximum each Tier C task manifest carries (A42.5)."""
+TIER_C_SOURCES = "tier_c_sources.json"
+"""The training bundle's list of Tier C source digests (each table's XT records), registered beside the external
+MANIFEST's files."""
 GUARD_RECORD = "guard_record.json"
 EXTERNAL_MANIFEST = "external_MANIFEST.json"
 BUNDLE_MANIFEST = Path(__file__).with_name("training_bundle_manifest.json")
@@ -675,11 +681,15 @@ class ProvenanceAllowlist:
 
     sources: frozenset[str] = frozenset()
     builders: frozenset[str] = TRAINING_BUILDERS
-    checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name})
+    checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name, EXTERNAL_CONTENT_CHECK})
     unstated_sources: frozenset[str] = frozenset()
     """Source files whose tables may carry an unstated metric split: HPO-B v3's only (A42.5)."""
     refused_sources: frozenset[str] = frozenset()
     """Source files refused whatever the converter does: HPO-B v3's meta-test file and its archive (A42.5, F3)."""
+    held_out_tasks: frozenset[str] = frozenset()
+    """Forecasting tasks of the committed split that never become training data: A43's held-out groups and the ETT2
+    ablation tasks (a second line beside the Tier C builder's split check). Their tables' digests do not exist before
+    A43's tables are built, so a Tier C table is refused by its task name."""
 
     @classmethod
     def from_manifest(cls, path: str | Path, **kwargs) -> "ProvenanceAllowlist":
@@ -722,6 +732,8 @@ class ProvenanceAllowlist:
         rq3x = is_rq3x_path(prov.source)
         if rq3x:
             return f"its source {prov.source!r} is {rq3x} (A40 R8)"
+        if prov.tier == "C" and ({table.dataset, str(table.params.get("task", ""))} & self.held_out_tasks):
+            return f"task {table.dataset!r} is held out of training by the committed split (A43, A42.5)"
         if {prov.root_sha256, prov.source_sha256} & self.refused_sources:
             return f"its source {prov.source!r} is HPO-B's meta-test split or the archive holding it (A42.5)"
         if prov.builder not in self.builders or prov.root_builder not in self.builders:

@@ -30,7 +30,16 @@ rival_names), record_league(row), check_config(cfg, algo) and update_stats().
   update_stats() hands the trainer one update's step-credit ratios, anchor hit rates and filter counts.
 
 TableSampler draws an update's training tables: Tier B surrogates over the given spaces and pool tables (Tier A
-or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs.
+or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs. A pool table
+drawn as it is comes back as a per-draw copy (Table.tagged), and a pair id is set on per-draw copies only
+(tables.antithetic_pair), so a shared pool table is never written to and two draws of it are two units. A pool draw
+first picks a source uniformly among the pool's sources (params["pool_source"]: HPO-B v3 meta-train, LCBench, PD1,
+Tier C), then a table uniformly within it (A42.5, CG16). A surrogate's space follows the same two-step rule (the
+critic's note to A42 and A43, item 3): a family drawn uniformly among the PatchTST feasible space and each admitted
+Tier A source, then, for a Tier A source, the space of one of that source's pool tables drawn uniformly. A sparse
+Tier A table is relabelled only on the fields a block relabelling allows and is drawn as it is when none does; a
+table with no reversible field has no twin and is a unit of one (note item 2). ``draw_shares`` gives the realised
+share of each draw kind from the draws the core logs.
 """
 
 from __future__ import annotations
@@ -44,7 +53,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
-from leaguetst.rl4.anonymize import View, anonymised_view, identity_view, relabel
+from leaguetst.rl4.anonymize import View, anonymised_view, identity_view, relabel, relabel_fields
 from leaguetst.rl4.env import Episode, TableObservation, run_search, step_seed
 from leaguetst.rl4.guard import HeldOutGuard, name_hit
 from leaguetst.rl4.interfaces import Observation, SearchPolicy, StepOutput, Trajectory
@@ -53,7 +62,7 @@ from leaguetst.rl4 import objective
 from leaguetst.rl4.objective import IDLE_STEPS, AlgoSpec, Preset, is_flat
 from leaguetst.rl4.rewards import (Group, RewardSpec, Scorer, batch_advantages, score_search, search_advantages,
                                    shuffle_rewards)
-from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin, partial_shuffle, patchtst_space,
+from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_pair, partial_shuffle, patchtst_space,
                                   reversible_fields, subsample, surrogate_table)
 
 IDLE_LIMIT = IDLE_STEPS
@@ -182,15 +191,40 @@ class TableSampler:
     shuffle_fraction: float = 0.25
     subsample_share: float = 0.5
 
+    def tier_a_sources(self) -> dict[str, list[Table]]:
+        """The admitted Tier A sources (HPO-B v3 meta-train, LCBench, PD1) with their pool tables."""
+        out = {s: [t for t in tables if t.provenance.tier == "A"] for s, tables in self.sources().items()}
+        return {s: tables for s, tables in out.items() if tables}
+
+    def surrogate_space(self, rng: np.random.Generator) -> Space:
+        """Note item 3's two-step rule: a family uniformly among PatchTST (``spaces``) and each admitted Tier A source,
+        then the space of one of that source's pool tables, uniformly; with no Tier A source, a PatchTST space."""
+        tier_a = list(self.tier_a_sources().values())
+        if tier_a:
+            family = int(rng.integers(1 + len(tier_a)))
+            if family:
+                tables = tier_a[family - 1]
+                return tables[int(rng.integers(len(tables)))].space
+        return self.spaces[int(rng.integers(len(self.spaces)))]
+
+    def sources(self) -> dict[str, list[Table]]:
+        """The pool by source, sources in sorted order and tables in pool order."""
+        out: dict[str, list[Table]] = {}
+        for table in self.pool:
+            out.setdefault(str(table.params.get("pool_source") or table.provenance.tier), []).append(table)
+        return dict(sorted(out.items()))
+
     def _base(self, kind: str, update: int, index: int, rng: np.random.Generator) -> Table:
         seed = int(rng.integers(TRAIN_SEED_LIMIT))
         if kind == "surrogate" or not self.pool:
-            space = self.spaces[int(rng.integers(len(self.spaces)))]
-            return surrogate_table(space, seed, f"sur-u{update}-{index}-{seed}", self.prior)
-        parent = self.pool[int(rng.integers(len(self.pool)))]
+            return surrogate_table(self.surrogate_space(rng), seed, f"sur-u{update}-{index}-{seed}", self.prior)
+        by_source = list(self.sources().values())
+        tables = by_source[int(rng.integers(len(by_source)))]
+        parent = tables[int(rng.integers(len(tables)))]
         if kind == "pool":
-            return parent
-        moved = relabel(parent, seed)
+            return parent.tagged()
+        free = relabel_fields(parent.space)
+        moved = relabel(parent, seed, free) if free else parent.tagged()
         if kind == "shuffled":
             return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
         if kind == "subsample":
@@ -203,11 +237,12 @@ class TableSampler:
         out: list[Table] = []
         while len(out) < n:
             table = self._base(kinds[int(rng.choice(len(kinds), p=weights / weights.sum()))], update, len(out), rng)
-            out.append(table)
-            fields = reversible_fields(table.space) if self.antithetic and len(out) < n else []
+            fields = reversible_fields(table.space) if self.antithetic and len(out) + 1 < n else []
             if fields:
                 shares = _main_effect_shares(table)
-                out.append(antithetic_twin(table, max(fields, key=lambda f: shares[f])))
+                out += antithetic_pair(table, max(fields, key=lambda f: shares[f]), f"u{update}-{len(out)}")
+            else:
+                out.append(table)
         return out[:n]
 
 
@@ -250,8 +285,8 @@ class Core:
             raise ValueError(f"tables {held} come from M or V seeds (at or above {TRAIN_SEED_LIMIT}); never trained on")
         self.guard.check(tables)
         self.draws += [{"update": update, "table": self.table_id(t), "builder": t.provenance.builder,
-                        "root_digest": t.provenance.root_digest or None, "transforms": list(t.provenance.transforms)}
-                       for t in tables]
+                        "root_builder": t.provenance.root_builder, "root_digest": t.provenance.root_digest or None,
+                        "transforms": list(t.provenance.transforms)} for t in tables]
         self._groups.clear()
         for t in tables:
             self._assign_view(t, rng)
@@ -471,9 +506,13 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     committed guard.BUNDLE_MANIFEST), and the registered sources and HPO-B's unstated-metric sources come from the
     bundle's copy of the external MANIFEST when the committed manifest lists one (else ``manifest``). A registered run
     is refused without a bundle (trainer.run_contract_problems). A training process never opens the held-out
-    fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool tables
-    join through TableSampler(pool=...) once they are built."""
-    from leaguetst.rl4.guard import EXTERNAL_MANIFEST, BundleGuard, ProvenanceAllowlist, bundle_file, bundle_lists
+    fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. With a bundle, the pool
+    is the bundle's Tier A and Tier C tables (tablefile.bundle_pool, which never opens V's files), drawn by source
+    (CG16), and a surrogate's space is drawn by the same two-step rule (TableSampler.surrogate_space)."""
+    import json
+
+    from leaguetst.rl4.guard import (EXTERNAL_MANIFEST, TIER_C_SOURCES, BundleGuard, ProvenanceAllowlist, bundle_file,
+                                     bundle_lists)
 
     if isinstance(preset, str):
         preset = getattr(objective, preset)
@@ -482,10 +521,46 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     if bundle and manifest is None and bundle_lists(EXTERNAL_MANIFEST, bundle_manifest):
         manifest = str(bundle_file(bundle, EXTERNAL_MANIFEST, bundle_manifest))
     allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
+    if bundle and bundle_lists(TIER_C_SOURCES, bundle_manifest):
+        extra = json.loads(bundle_file(bundle, TIER_C_SOURCES, bundle_manifest).read_text())
+        allowlist = replace(allowlist, sources=allowlist.sources | frozenset(extra["sha256"]),
+                            held_out_tasks=frozenset(extra.get("held_out_tasks", ())))
     guard = BundleGuard.from_bundle(bundle, allowlist, bundle_manifest) if bundle else BundleGuard(allowlist)
     if not 0 <= validation <= 1000:
         raise ValueError("at most 1000 meta-validation tables per core seed")
     held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
             for i in range(validation)]
-    return Core(TableSampler([grid], prior=surrogate_prior), held, guard, preset, anonymise_share=anonymise_share,
-                seed=seed)
+    pool: list[Table] = []
+    if bundle:
+        from leaguetst.rl4.tablefile import bundle_pool
+
+        pool = bundle_pool(bundle, bundle_manifest)
+    sampler = TableSampler([grid], pool=pool, prior=surrogate_prior)
+    return Core(sampler, held, guard, preset, anonymise_share=anonymise_share, seed=seed)
+
+
+DRAW_KINDS = ("surrogate", "pool", "relabelled", "shuffled", "subsample")
+
+
+def draw_kind(draw: Mapping[str, Any]) -> tuple[str, bool]:
+    """(kind, is an antithetic twin) of one logged draw, from its root builder and transforms alone. A relabelled
+    draw of a table that allows no relabelling was drawn as it is and counts as "pool"."""
+    transforms = list(draw.get("transforms") or [])
+    twin = bool(transforms) and transforms[-1] == "generator.antithetic"
+    base = transforms[:-1] if twin else transforms
+    if "generator.partial_shuffle" in base:
+        return "shuffled", twin
+    if "generator.subsample" in base:
+        return "subsample", twin
+    if "generator.relabel" in base:
+        return "relabelled", twin
+    return ("surrogate" if draw.get("root_builder") == "generator.surrogate" else "pool"), twin
+
+
+def draw_shares(draws: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The realised share of each draw kind over the logged draws (twins counted with their own kind) and the share
+    of twins (A42.5's mixture as drawn; the critic's note item 2)."""
+    kinds = [draw_kind(d) for d in draws]
+    n = len(kinds)
+    return {"draws": n, "shares": {k: (sum(kind == k for kind, _ in kinds) / n if n else 0.0) for k in DRAW_KINDS},
+            "twin_share": sum(twin for _, twin in kinds) / n if n else 0.0}
