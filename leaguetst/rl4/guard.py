@@ -786,13 +786,13 @@ class HeldOutGuard:
 # The training side (L1): no fingerprint in a training process.
 
 class BundleGuard:
-    """The guard a training process runs: the name, provenance and metric rules of HeldOutGuard, and, instead of the
-    value rules, the Mac's record of the full guard's pass. A generator table (Tier B surrogate or a table derived from
-    one) passes on its provenance alone. A pool table (Tier A or C) passes when its content digest is listed in the
-    training bundle's manifest, which write_bundle_manifest writes on the Mac after HeldOutGuard.check; a copy derived
-    from it (relabelled, partially shuffled, subsampled or antithetic, each a registered derived builder) passes when
-    its provenance names a recorded root digest and only registered transforms. It never opens
-    heldout_fingerprints.json, which the training checkout does not hold."""
+    """The guard a training process runs (A42.7): the name, provenance and metric rules of HeldOutGuard, and, instead
+    of the value rules, the Mac's record of the full guard's pass (the bundle's guard record, read by from_bundle). A
+    generator table (a Tier B surrogate this process built from its seed, or a copy of one) passes on its provenance.
+    A registered copy (relabelled, antithetic, partially shuffled or subsampled) passes only when this process derived
+    it from a recorded table (tables.made_here), by its root digest and registered transforms. Any other table passes
+    only when its own content digest is in the record. A table that arrives from the bundle or a file never passes on
+    provenance. It never opens heldout_fingerprints.json, which the training checkout does not hold."""
 
     def __init__(self, allowlist: ProvenanceAllowlist, passed: Iterable[str] = (), allow_datasets: Iterable[str] = (),
                  allow_test_metric: bool = False, allow_unstated_metric: bool = False,
