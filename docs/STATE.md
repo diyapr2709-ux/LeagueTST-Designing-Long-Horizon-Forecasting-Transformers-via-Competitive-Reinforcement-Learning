@@ -33,8 +33,8 @@ Updated by every loop iteration. Newest first.
 * CG15 to CG19 (converters, pool weighting, the Tier C split check, the teacher runner, freeze hashes), the bundle
   stage, the critic's C1 and C2 (Addendum 6), and the verifier's F3 to F5 are merged into main (a6fb88f8). Then N1,
   one table code per draw position, merged at 90755f66 (1,391 passed, 8 skipped, 0 failed). The reports are in
-  results/verify/attempt4/ (code_verify_cg15_19*.md). A last one-line change (tagging relabelled draws) is with the
-  integrator.
+  results/verify/attempt4/ (code_verify_cg15_19*.md). The last change, a draw-position tag on every
+  pool-derived draw, merged at c6decc52 after a verifier PASS (1,392 passed, 0 failed).
   No table has been built from real files and no teacher episode has run. The tier-a build was deferred while the Mac
   ran on battery. Order: tier-a, then tier-c once XT is fetched, then teachers (--a42-commit aa6097b2), then bundle,
   then the owner commits the bundle manifest.
