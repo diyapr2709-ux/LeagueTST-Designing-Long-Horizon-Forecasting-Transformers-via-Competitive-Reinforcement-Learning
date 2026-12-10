@@ -82,3 +82,34 @@ Practical points for the run:
 * N1 does not affect tier-a; it must be fixed before the teacher stage.
 
 Verdict: PASS WITH FIXES
+
+## 5. Follow-up: N1 at e4039beb (10 Dec 2026)
+
+Branch head e4039beb: main's f77367e5 plus one commit. The diff f77367e5..e4039beb touches leaguetst/rl4/core.py,
+scripts/rl4_gates.py and tests/test_rl4_build_tables.py (one new test). No existing test changed.
+
+Full suite, detached, at e4039beb (log /private/tmp/claude-501/s/446197880188/scratchpad/r8/pytest_full.log):
+1,391 passed, 8 skipped, 0 failed, exit 0, 371.5 s. This matches the integrator's count.
+
+| Check | Result |
+|---|---|
+| My 12-from-2 case (.../r7/dup_teacher.py) | Before: 10 distinct codes and a RuntimeError from run_teachers. Now: 12 distinct codes, and run_teachers finishes with 48 episodes. TableSampler._base tags an as-is draw and a relabel fallback with params["draw"] = u<update>-<index>. A twin inherits the tag through Table.derived's params. Core.table_id hashes table_id + "\|draw:..." when the tag is present. Test `test_n1_a_pool_table_drawn_again_gets_its_own_code_and_the_selections_agree`: a repeated pool table, as-is and through the fallback, gives one code per position, and R, the SFT's selection and the teacher's marks agree at 2 per position. |
+| No leak | Codes are "tab" plus 12 hex digits of a sha256; none contains the id or source text (my run and the test's regex). As before, someone holding the candidate ids could recompute a code. The code was never a secret, and the model cannot invert it. |
+| Deterministic across a resume | The tag is the update index and the position in that update's draw. Both follow the sampler's generator, which the core's saved state restores. Two fresh cores drawing the teacher's tables gave identical code lists (.../r8/codes.py). |
+| Training filter units | Unchanged. batch_advantages still keys a unit by Group.pair (antithetic_pair's per-position id) or `#<group index>`. params["draw"] does not enter the content digest or the guard. |
+| Low item: shared guard | `core.bundle_guard` is make_core's old guard construction moved unchanged into one function. rl4_gates.v_set now runs it over V's Tier A tables (`.check(tier_a)`); they are recorded in the guard record by build_bundle_record. |
+| Regressions | None found. |
+
+Residual note (low; no action required before the teacher run): a successful relabel carries no draw tag. Its id is
+table_id + "~r" + a hash of the mapping, so two relabelled draws of one pool table that pick the same mapping would
+still share a code. run_teachers' cross-check would then stop the run loudly. Counted with .../r8/codes.py:
+* an s296 Tier C space (the relabelling permutes three fields and the 74 architecture blocks) gave 5,000 distinct ids
+  from 5,000 seeds;
+* a 4x4 two-field grid gave 336 distinct ids from 500 seeds, and 58 codes from 60 draws.
+* A grid that small cannot enter the pool, because MIN_CELLS is 100. For a table of 100 or more cells the mapping count
+  is large, and so few relabelled draws fall on one table that a collision in a 500-table teacher run is improbable.
+
+Tagging every pool-derived draw with its position would remove the case entirely; this is a one-line change in
+TableSampler._base.
+
+Follow-up verdict: PASS
