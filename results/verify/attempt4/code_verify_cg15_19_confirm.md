@@ -113,3 +113,26 @@ Tagging every pool-derived draw with its position would remove the case entirely
 TableSampler._base.
 
 Follow-up verdict: PASS
+
+## 6. Follow-up: the residual note at f68dc3fb (10 Dec 2026)
+
+Branch head f68dc3fb: main's f599ec21 plus one commit. The diff touches core.py (TableSampler._base and
+Core.table_id's docstring) and adds one test; no existing test changed. TableSampler._base now tags a per-draw copy
+of the pool table with params["draw"] = u<update>-<index> before any relabel, shuffle or subsample, so every
+pool-derived draw, and its twin, carries its position into the code.
+
+Full suite, detached, at f68dc3fb (log /private/tmp/claude-501/s/446197880188/scratchpad/r9/pytest_full.log):
+1,392 passed, 8 skipped, 0 failed, exit 0, 371.5 s. This matches the integrator's count.
+
+Checks (.../r9/check.py):
+* My small-grid case: 60 relabelled draws of one 4x4 pool table still give 58 distinct table ids, since two draws
+  picked the same mapping, but now 60 distinct codes. Before: 58 codes.
+* The tag does not enter the content digest (a tagged copy's digest equals the pool table's), nor the guard.
+* BundleGuard admits a draw exactly when its source is admitted, for each kind (as is, relabelled, partially shuffled,
+  subsampled; 8 draws each): 8 of 8 from a recorded pool table, 0 of 8 from an unrecorded one.
+* Stable across a resume: two fresh cores drawing the same teacher tables gave identical code lists.
+* New test: test_two_relabelled_draws_with_the_same_mapping_get_distinct_codes_and_the_selections_agree.
+
+Regressions: none found.
+
+Follow-up verdict: PASS
