@@ -11,21 +11,37 @@ Updated by every loop iteration. Newest first.
   note 1 was committed before any LCBench value (55704965). The alignment check, structure only (c51db232), gives
   branch lw_epoch50 with aligned False. The run was made once at clean commit c51db232 (46176a89). The independent
   verifier re-score PASSES (a6672e08): all 35 tasks and 700 searches re-run, max |diff| 2.1e-14, 0 mismatches. The
-  verifier notes that the combination that occurred is not among note 1's four listed combinations; the critic is
-  reviewing the report section. Its sentences stay withheld in the report until critic_accept exists.
+  verifier notes that the combination that occurred is not among note 1's four listed combinations.
+  * Critic on the report section: REVISE. The precedence settles the case; caption changes C1 to C4 and the
+    correction note P1 were required. These were applied with tests (cbc5811c); P1 changes no rule. The confirmation
+    pass ACCEPTED. critic_accept names cbc5811c, and docs/REPORT_DRAFT.md was regenerated with the released sentences
+    (b7adbc47).
 * RQ3X (A40): code verifier PASS WITH FIXES, and the critic's J1 confirmed (9f9ce7b1). A40 note 1, the Jena per-file
   times, was committed before any RQ3X value (d2405696). The families file was drawn once (f726fecc): eight counted
   families plus exchange_fx as a control. All 17 task folders were built (train and validation rows only) and synced
   to Zaratan with hashes checked. Specs committed (2000a1ac).
 * Zaratan, from 23:21: the XT arrays (short as Slurm 24484772, plus long) and the six RQ3X arrays (PT42 long and short,
-  Y16 at seeds 2022 and 2023 by shape) are being submitted on MIG 1g.5gb at code 2000a1ac. Worst cases: XT 857.5 SU,
+  Y16 at seeds 2022 and 2023 by shape) were submitted on MIG 1g.5gb (code stamps below). Worst cases: XT 857.5 SU,
   RQ3X about 461 SU, within the approvals. An earlier attempt failed with ssh exit 255 after a network drop; no SU was
   spent.
+* XT and RQ3X submissions carry different commit stamps because docs commits landed while the submission script
+  ran: xt-short 2000a1ac, xt-long a6672e08, RQ3X PT42 and Y16 2022 79cb9c3a, Y16 2023 later. `git diff 2000a1ac
+  4b98467a` touches no file under leaguetst/, scripts/, configs/ or results/external/, so the code each job ran is
+  identical; every record carries its own hash, as A40 requires.
+  All eight arrays were submitted by 23:45 (Y16 2023 short and long: Slurm 24484830 and 24484887).
 * Attempt 4: the independent code verifier FAILED the integrator's branch. Findings: B1 to B11 (smoke versus G-S spec,
   cost totals, the untrained base in the league pool, k cut near the budget end, G4's entry point and the 3-policy
   crash, gate seeds, power table, run contract, docs, core seed per policy, arena default k), L1 (the held-out
   fingerprints leak validation ranks), and Z1 to Z6 on the Zaratan 8B path. The integrator is fixing them; A42/A43
   stay uncommitted until the verifier passes.
+* Attempt 4, round 2 (10 Dec, just after midnight): the independent code verifier FAILED again, narrowly. The full
+  suite passes (1,336 passed, 8 skipped). Fixed: B3 to B7, B9 to B11, Z1, Z5, Z6, and L1 in the code. Partly fixed: B1,
+  B2, B8, Z2, Z3, Z4. New: N1 (high: the L1 guard refuses derived copies of pool tables), N6 and N7 (gates), and N16
+  (the critic's resume test). The integrator is fixing them; round 3 rechecks only those items.
+* Critic Addendum 3 on two pre-commit sentences of A42, the A42.10 familywise scope and the A42.6 filter warm-up:
+  REVISE, which becomes ACCEPT once its wording is applied verbatim. The wording is applied in the registration text,
+  which is not yet committed.
+  A42's commit also waits for every [COMPUTE] mark.
 
 ## 2026-12-08, afternoon (attempt-4 registration accepted; RQ1 training data built; engineering smoke)
 

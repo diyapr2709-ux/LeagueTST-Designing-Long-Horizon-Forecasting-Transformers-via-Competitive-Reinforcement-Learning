@@ -1662,3 +1662,17 @@ Asked because the attempt-4 critic marked them OWNER-ONLY (critic_registration_R
   * Tasks whose difference is not finite are counted per test, never dropped silently.
   * The power sentence uses the number of scored tasks.
   * The package versions (numpy, scipy, scikit-learn, optuna) are recorded in both output files.
+
+## Amendment A41, note 1, correction (9 Dec 2026, after the RQ2-LCB values; critic)
+
+Recorded in the overnight loop under the owner's authority for local commits; the critic named it the owner's commit,
+so the owner may reword or revert it. It changes no rule.
+
+* Note 1's "Four combinations can hold together" is incomplete. A plain drop with matched non-inferiority can also
+  hold with a matched rejection in which the search-like value is higher. This held for both methods. Rule 1
+  (a matched rejection first) covers it and selected the matched "higher" reading, unchanged. The rationale
+  "'Consistent with range restriction' would contradict a matched rejection on the same sets" holds for a matched
+  drop only.
+* Note 1's R3 bullet opens with "[narrower than | not narrower than]"; its own sub-bullets fix the three words
+  (narrower than | wider than | not shown to be narrower than), which the code applies.
+* Nothing in A41 or note 1 changes; the original lines are left as written.
