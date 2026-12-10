@@ -2,6 +2,31 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-09 (RQ3X and RQ2-LCB code verified; RQ2-LCB run and re-scored; XT and RQ3X submitted; overnight loop)
+
+* Owner decision, 8 Dec evening (503c8ec7): Nexus dropped. The 8B stages run on Zaratan GPUs of any available type
+  within the LeagueTST SU cap and the cut ladder; the smoke picks the card for each stage. The owner accepts that the
+  8B attempt may be recorded "not run for compute".
+* RQ2-LCB (A41): code verifier PASS WITH FIXES, then the fixes and the critic's D1/D2 confirmed PASS (93e52512). A41
+  note 1 was committed before any LCBench value (55704965). The alignment check, structure only (c51db232), gives
+  branch lw_epoch50 with aligned False. The run was made once at clean commit c51db232 (46176a89). The independent
+  verifier re-score PASSES (a6672e08): all 35 tasks and 700 searches re-run, max |diff| 2.1e-14, 0 mismatches. The
+  verifier notes that the combination that occurred is not among note 1's four listed combinations; the critic is
+  reviewing the report section. Its sentences stay withheld in the report until critic_accept exists.
+* RQ3X (A40): code verifier PASS WITH FIXES, and the critic's J1 confirmed (9f9ce7b1). A40 note 1, the Jena per-file
+  times, was committed before any RQ3X value (d2405696). The families file was drawn once (f726fecc): eight counted
+  families plus exchange_fx as a control. All 17 task folders were built (train and validation rows only) and synced
+  to Zaratan with hashes checked. Specs committed (2000a1ac).
+* Zaratan, from 23:21: the XT arrays (short as Slurm 24484772, plus long) and the six RQ3X arrays (PT42 long and short,
+  Y16 at seeds 2022 and 2023 by shape) are being submitted on MIG 1g.5gb at code 2000a1ac. Worst cases: XT 857.5 SU,
+  RQ3X about 461 SU, within the approvals. An earlier attempt failed with ssh exit 255 after a network drop; no SU was
+  spent.
+* Attempt 4: the independent code verifier FAILED the integrator's branch. Findings: B1 to B11 (smoke versus G-S spec,
+  cost totals, the untrained base in the league pool, k cut near the budget end, G4's entry point and the 3-policy
+  crash, gate seeds, power table, run contract, docs, core seed per policy, arena default k), L1 (the held-out
+  fingerprints leak validation ranks), and Z1 to Z6 on the Zaratan 8B path. The integrator is fixing them; A42/A43
+  stay uncommitted until the verifier passes.
+
 ## 2026-12-08, afternoon (attempt-4 registration accepted; RQ1 training data built; engineering smoke)
 
 * Owner decisions for attempt 4 committed (cfeac514): Nexus sponsor approval in ISSUES (no cap beyond 4 GPUs at
