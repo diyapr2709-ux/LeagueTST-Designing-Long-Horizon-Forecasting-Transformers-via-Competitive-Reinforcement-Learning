@@ -193,6 +193,14 @@ def run_contract_problems(cfg: Any, policy: Any, lora: Mapping[str, Any], preset
     return problems
 
 
+def bundle_problems(core: Any) -> list[str]:
+    """A registered run's core must guard with the training bundle's checked guard record (A42.7, A42.23 CG29)."""
+    if not getattr(getattr(core, "guard", None), "record_sha256", None):
+        return ["a registered run guards with the training bundle's guard record (make_core(bundle=...), "
+                "train.py --bundle; A42.23 CG29)"]
+    return []
+
+
 _MAIN = _preset_values(MAIN_V4)
 _LEAGUE = _preset_values(MAIN_V4_LEAGUE)
 
@@ -363,6 +371,7 @@ class GRPOTrainer:
         if not self.cfg.smoke:
             preset = getattr(self.core, "preset", None) or MAIN_V4
             problems += run_contract_problems(self.cfg, policy, self._lora_record(), preset)
+            problems += bundle_problems(self.core)
         if problems:
             raise ValueError("; ".join(problems))
         check = getattr(self.core, "check_config", None)

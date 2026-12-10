@@ -461,21 +461,28 @@ class Core:
 
 def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int = 0,
               space: str | Mapping[str, Sequence[Any]] = "patchtst", anonymise_share: float = 0.5,
-              manifest: str | None = None, prior: Mapping[str, Any] | None = None, bundle: str | None = None) -> Core:
-    """The core the launch scripts build (scripts/rl4_launch: --core leaguetst.rl4.core:make_core): Tier B
-    surrogates over the PatchTST feasible space (or the given field domains), ``validation`` meta-validation
-    surrogates at fixed seeds, and the training-side guard (guard.BundleGuard: names, provenance and metric, and the
-    training bundle's record of the Mac's full guard pass for any non-generator table; registered sources from the
-    external MANIFEST when given). A training process never opens the held-out fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool
-    tables join through TableSampler(pool=...) once they are built."""
-    from leaguetst.rl4.guard import BundleGuard, ProvenanceAllowlist
+              manifest: str | None = None, prior: Mapping[str, Any] | None = None, bundle: str | None = None,
+              bundle_manifest: str | None = None) -> Core:
+    """The core the launch scripts build (scripts/rl4_launch/train.py, smoke.py): Tier B surrogates over the PatchTST
+    feasible space (or the given field domains), ``validation`` meta-validation surrogates at fixed seeds, and the
+    training-side guard (guard.BundleGuard: names, provenance and metric, and the training bundle's record of the
+    Mac's full guard pass for any table built from a file). With ``bundle`` (the training bundle's folder) the guard
+    reads the bundle's guard record through BundleGuard.from_bundle, checked against ``bundle_manifest`` (default the
+    committed guard.BUNDLE_MANIFEST), and the registered sources and HPO-B's unstated-metric sources come from the
+    bundle's copy of the external MANIFEST when the committed manifest lists one (else ``manifest``). A registered run
+    is refused without a bundle (trainer.run_contract_problems). A training process never opens the held-out
+    fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool tables
+    join through TableSampler(pool=...) once they are built."""
+    from leaguetst.rl4.guard import EXTERNAL_MANIFEST, BundleGuard, ProvenanceAllowlist, bundle_file, bundle_lists
 
     if isinstance(preset, str):
         preset = getattr(objective, preset)
     grid = patchtst_space() if space == "patchtst" else Space.product(dict(space))
     surrogate_prior = SurrogatePrior(**{k: tuple(v) if isinstance(v, list) else v for k, v in dict(prior or {}).items()})
+    if bundle and manifest is None and bundle_lists(EXTERNAL_MANIFEST, bundle_manifest):
+        manifest = str(bundle_file(bundle, EXTERNAL_MANIFEST, bundle_manifest))
     allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
-    guard = BundleGuard.from_manifest(bundle, allowlist) if bundle else BundleGuard(allowlist)
+    guard = BundleGuard.from_bundle(bundle, allowlist, bundle_manifest) if bundle else BundleGuard(allowlist)
     if not 0 <= validation <= 1000:
         raise ValueError("at most 1000 meta-validation tables per core seed")
     held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)

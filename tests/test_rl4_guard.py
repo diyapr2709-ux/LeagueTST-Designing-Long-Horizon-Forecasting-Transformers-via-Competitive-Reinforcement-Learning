@@ -319,11 +319,11 @@ def test_a_training_process_never_opens_the_fingerprints(tmp_path):
 
 def test_bundle_guard_accepts_generators_and_recorded_tables_only(tmp_path):
     full = fixture_guard()
-    pool = [surrogate(41), relabel(surrogate(42), 3)]
+    pool = [fresh_copy(surrogate(41), table_id="hpob_41_1"), fresh_copy(surrogate(42), table_id="hpob_42_1")]
     record = G.write_bundle_manifest(pool, full, tmp_path / "bundle.json")
     assert {t["guard"] for t in record["tables"]} == {"passed"}
-    guard = G.BundleGuard.from_manifest(tmp_path / "bundle.json", fixture_allowlist())
-    guard.check(pool + [surrogate(43)])
+    guard = G.BundleGuard(fixture_allowlist(), [t["content_digest"] for t in record["tables"]])
+    guard.check(pool + [surrogate(43), relabel(surrogate(42), 3)])
     stranger = fresh_copy(surrogate(44), table_id="hpob_1_2")
     with pytest.raises(G.HeldOutTableError, match="bundle"):
         guard.check([stranger])
@@ -371,8 +371,8 @@ def test_bundle_guard_accepts_every_registered_copy_of_a_recorded_pool_table(tmp
     allow = fixture_allowlist(sources=frozenset({"a" * 64, "c" * 64}))
     pool = list(_pool_tables())
     full = G.HeldOutGuard([G.build_fingerprint("ETTh1_T336", heldout_like())], allow)
-    G.write_bundle_manifest(pool, full, tmp_path / "bundle.json")
-    guard = G.BundleGuard.from_manifest(tmp_path / "bundle.json", allow)
+    record = G.write_bundle_manifest(pool, full, tmp_path / "bundle.json")
+    guard = G.BundleGuard(allow, [t["content_digest"] for t in record["tables"]])
     sampler = TableSampler([pool[0].space], pool=pool, mixture={"pool": 0.25, "relabelled": 0.25, "shuffled": 0.25,
                                                                  "subsample": 0.25})
     core = Core(sampler, [surrogate(53)], guard, MAIN_V4)
@@ -386,3 +386,147 @@ def test_bundle_guard_accepts_every_registered_copy_of_a_recorded_pool_table(tmp
     stranger = relabel(fresh_copy(surrogate(54), table_id="hpob_y_2"), 4)
     with pytest.raises(G.HeldOutTableError, match="derives from"):
         guard.check([stranger])
+
+
+def test_bundle_guard_refuses_copies_and_generator_tables_it_did_not_make(tmp_path):
+    """Round-3 verifier's counter-case and its relatives: provenance alone never admits a table that arrives from the
+    bundle or a file (A42.7). Only copies this process derives from a recorded table, and surrogates it builds from
+    their seeds (with their copies), pass without their own digest in the record."""
+    import pickle
+    from dataclasses import replace
+
+    recorded = fresh_copy(surrogate(44), table_id="hpob_1_2")
+    other = fresh_copy(surrogate(55), table_id="hpob_9_9")
+    G.write_bundle_manifest([recorded], fixture_guard(), tmp_path / "bundle.json")
+    guard = G.BundleGuard(fixture_allowlist(), [recorded.content_digest()])
+    copy = relabel(recorded, 3)
+    assert guard.reason(copy) is None
+    assert guard.reason(T.antithetic_twin(copy, copy.space.fields[0])) is None
+    assert "derives from a table not in" in guard.reason(relabel(other, 3))
+    forged = T.Table(table_id="x", dataset="openml_9", space=other.space, obs=other.obs, full_run_epochs=30,
+                     provenance=replace(other.provenance, builder="generator.relabel",
+                                        root_digest=recorded.content_digest(), transforms=("generator.relabel",)))
+    assert "this process derived" in guard.reason(forged)
+    empty = T.Table(table_id="y", dataset="openml_9", space=other.space, obs=other.obs, full_run_epochs=30,
+                    provenance=replace(other.provenance, builder="generator.relabel",
+                                       root_digest=recorded.content_digest(), transforms=()))
+    assert guard.reason(empty)
+    assert "not in the training bundle" in G.BundleGuard(fixture_allowlist()).reason(recorded)
+    assert G.BundleGuard(fixture_allowlist()).reason(relabel(surrogate(3), 2)) is None
+    # a copy of the forged table counts the forged table as its root: its own digest, not the claimed one
+    assert "derives from a table not in" in guard.reason(relabel(forged, 2))
+    # a copy read back from a file, and a copy changed after it was derived, are refused
+    assert "this process derived" in guard.reason(pickle.loads(pickle.dumps(copy)))
+    changed = relabel(recorded, 4)
+    changed.obs = dict(other.obs)
+    assert "this process derived" in guard.reason(changed)
+    # a surrogate's provenance on a table this process did not build from the seed, and copies of it
+    fake = surrogate(56)
+    posing = T.Table(table_id="sur56", dataset="synthetic", space=other.space, obs=other.obs, full_run_epochs=30,
+                     provenance=fake.provenance, params=dict(fake.params), latent=fake.latent)
+    assert "built it from its seed" in guard.reason(posing)
+    assert "built it from its seed" in guard.reason(relabel(posing, 2))
+    assert "built it from its seed" in guard.reason(pickle.loads(pickle.dumps(fake)))
+    assert guard.reason(fake) is None and guard.reason(T.subsample(relabel(fake, 2), 1, 20)) is None
+
+
+def _v_tier_a():
+    """A V Tier A table: HPO-B meta-validation through the registered converter (gates only)."""
+    base = surrogate(57)
+    return make_table(base.space, {c: list(base.values(c)) for c in base.space.ids}, table_id="hpob_v_1",
+                      dataset="hpob_v", provenance=T.Provenance(tier="A", builder="converter.from_records",
+                                                                source="hpob_meta_validation.json",
+                                                                source_sha256="a" * 64, metric="validation error",
+                                                                metric_split="validation"))
+
+
+@pytest.fixture
+def committed_fingerprints(monkeypatch):
+    """The bundle builder's committed fingerprints, stood in for by a synthetic held-out table's (the builder still
+    goes through HeldOutGuard.default and records the committed file's sha256)."""
+    monkeypatch.setattr(G, "load_fingerprints", lambda *a, **k: [G.build_fingerprint("ETTh1_T336", heldout_like())])
+
+
+def _bundle(folder, tables, allow):
+    G.build_bundle_record(tables, folder / "bundle", allow)
+    G.write_bundle_files_manifest(folder / "bundle", folder / "training_bundle_manifest.json")
+    return folder / "bundle", folder / "training_bundle_manifest.json"
+
+
+def test_cg29_the_guard_record_must_match_the_committed_manifest_and_fingerprints(tmp_path, committed_fingerprints):
+    """A42.23 CG29: a record with one digest added, a record written under fixture fingerprints and a missing record
+    are each refused; a pool table and a V Tier A table are admitted only with their digests in the record."""
+    allow = fixture_allowlist(sources=frozenset({"a" * 64, "c" * 64}))
+    pool, v_table = _pool_tables()[0], _v_tier_a()
+    bundle, manifest = _bundle(tmp_path / "one", [pool, v_table], allow)
+    record = json.loads((bundle / G.GUARD_RECORD).read_text())
+    assert record["fingerprints_sha256"] == G.FINGERPRINT_SHA256
+    guard = G.BundleGuard.from_bundle(bundle, allow, manifest)
+    guard.check([pool, v_table])
+    assert guard.record_sha256 == hashlib.sha256((bundle / G.GUARD_RECORD).read_bytes()).hexdigest()
+    only_pool = G.BundleGuard.from_bundle(*_bundle(tmp_path / "two", [pool], allow)[:1], allow,
+                                          tmp_path / "two" / "training_bundle_manifest.json")
+    only_pool.check([pool])
+    with pytest.raises(G.HeldOutTableError, match="not in the training bundle's guard record"):
+        only_pool.check([v_table])
+    stranger = fresh_copy(surrogate(58), table_id="hpob_9_1")
+    added = dict(record, tables=record["tables"] + [{"table_id": "hpob_9_1", "content_digest": stranger.content_digest(),
+                                                     "guard": "passed"}])
+    (bundle / G.GUARD_RECORD).write_text(json.dumps(added, indent=1, sort_keys=True) + "\n")
+    with pytest.raises(G.HeldOutTableError, match="differs from its sha256"):
+        G.BundleGuard.from_bundle(bundle, allow, manifest)
+    fixture_folder = tmp_path / "fixture" / "bundle"
+    fixture_folder.mkdir(parents=True)
+    G.write_bundle_manifest([pool], G.HeldOutGuard([G.build_fingerprint("ETTh1_T336", heldout_like(seed=9))], allow),
+                            fixture_folder / G.GUARD_RECORD)
+    G.write_bundle_files_manifest(fixture_folder, tmp_path / "fixture" / "manifest.json")
+    with pytest.raises(G.HeldOutTableError, match="other fingerprints"):
+        G.BundleGuard.from_bundle(fixture_folder, allow, tmp_path / "fixture" / "manifest.json")
+    (bundle / G.GUARD_RECORD).unlink()
+    with pytest.raises(G.HeldOutTableError, match="has no guard_record.json"):
+        G.BundleGuard.from_bundle(bundle, allow, manifest)
+    with pytest.raises(G.HeldOutTableError, match="no committed training-bundle manifest"):
+        G.BundleGuard.from_bundle(bundle, allow, tmp_path / "missing.json")
+    with pytest.raises(G.HeldOutTableError, match="file tables only"):
+        G.build_bundle_record([surrogate(59)], tmp_path / "three", allow)
+    with pytest.raises(G.HeldOutTableError, match="file tables only"):
+        G.build_bundle_record([relabel(pool, 2)], tmp_path / "three", allow)
+
+
+def test_make_core_reads_the_bundle_and_passes_hpob_s_unstated_metric_flag_only(tmp_path, committed_fingerprints):
+    """CG15's note: HPO-B v3's unstated-metric allowance reaches the venue guard through the bundle's external
+    MANIFEST; another source with an unstated split is still refused, and no blanket flag is set."""
+    from leaguetst.rl4.core import make_core
+
+    external = {"datasets": [
+        {"name": "HPO-B v3", "folder": "hpob", "files": {"meta_train.json": {"sha256": "b" * 64}},
+         "split_file": {"name": "splits.json", "sha256": "d" * 64}},
+        {"name": "FCNet", "folder": "fcnet", "files": {"fcnet.h5": {"sha256": "e" * 64}}},
+        {"name": "HPOBench", "folder": "hpobench", "files": {"x.json": {"sha256": "f" * 64}}}]}
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / G.EXTERNAL_MANIFEST).write_text(json.dumps(external))
+    allow = G.ProvenanceAllowlist.from_manifest(bundle / G.EXTERNAL_MANIFEST)
+    assert allow.unstated_sources == {"b" * 64, "d" * 64} and {"e" * 64, "f" * 64} <= allow.sources
+
+    def unstated(sha, table_id, seed):
+        base = surrogate(seed)
+        return make_table(base.space, {c: list(base.values(c)) for c in base.space.ids}, table_id=table_id,
+                          dataset=table_id, provenance=T.Provenance(tier="A", builder="converter.from_records",
+                                                                    source=f"{table_id}.json", source_sha256=sha,
+                                                                    metric="accuracy", metric_split="unstated"))
+
+    hpob, fcnet = unstated("b" * 64, "hpob_5970_1", 60), unstated("e" * 64, "fcnet_naval", 61)
+    with pytest.raises(G.HeldOutTableError, match="unstated"):
+        G.build_bundle_record([hpob, fcnet], bundle, allow)
+    G.build_bundle_record([hpob], bundle, allow)
+    G.write_bundle_files_manifest(bundle, tmp_path / "manifest.json")
+    core = make_core("MAIN_V4", validation=1, space={"a": [0, 1, 2], "b": [0, 1]}, bundle=str(bundle),
+                     bundle_manifest=str(tmp_path / "manifest.json"))
+    assert core.guard.allowlist.unstated_sources == {"b" * 64, "d" * 64} and not core.guard.allow_unstated_metric
+    core.guard.check([hpob])
+    with pytest.raises(G.HeldOutTableError, match="unstated"):
+        core.guard.check([fcnet])
+    without = G.BundleGuard(G.ProvenanceAllowlist(sources=frozenset({"b" * 64})), [hpob.content_digest()])
+    with pytest.raises(G.HeldOutTableError, match="unstated"):
+        without.check([hpob])

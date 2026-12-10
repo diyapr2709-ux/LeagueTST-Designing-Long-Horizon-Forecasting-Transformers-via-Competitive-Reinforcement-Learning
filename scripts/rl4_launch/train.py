@@ -6,9 +6,9 @@ starts from student i, so the arms are paired by policy seed. Outputs go under -
 scratch that mirrors results/attempt4/ (never results/search/); the training
 checkout itself holds no results/ or data/ (preflight.py).
 
-    python scripts/rl4_launch/train.py sft --student 0 --model qwen3-8b --rows $TEACHER/rows.jsonl --root $ROOT
+    python scripts/rl4_launch/train.py sft --student 0 --seed 0 --model qwen3-8b --rows $TEACHER/rows.jsonl --root $ROOT
     python scripts/rl4_launch/train.py grpo --arm grpo_v3 --policy-index 0 --model qwen3-8b --backend vllm \
-        --root $ROOT
+        --root $ROOT --bundle $BUNDLE
     python scripts/rl4_launch/train.py grpo ... --rerun-tag rerun1     # same seed again (nondeterminism check)
     python scripts/rl4_launch/train.py compare --root $ROOT --arm grpo_v3 --policy-index 0 --tag rerun1
 
@@ -16,10 +16,12 @@ Each arm runs its registered preset (artifacts.ARM_PRESETS, from
 leaguetst.rl4.objective): the AlgoSpec, TrainConfig.from_preset (group size,
 proposals per step, step cap, learning rate, importance-weight cap, league
 sizes) and the decoder capped at the preset's max_new_tokens (the reasoning
-span, then the answer). The core is a module:factory called with
-preset=<the arm's Preset> and --core-kwargs (default leaguetst.rl4.core:
-make_core); the policy's feasibility test is the core's. The KL reference,
-if the preset's kl is above 0, is the SFT start or the base, as the preset
+span, then the answer). The core is leaguetst.rl4.core.make_core at its
+registered settings (the PatchTST space, 16 validation surrogates, seed =
+policy index) with the training bundle's checked guard record (--bundle;
+A42.7, A42.23 CG29); no other core, objective module or core setting is
+offered. The policy's feasibility test is the core's. The KL reference, if
+the preset's kl is above 0, is the SFT start or the base, as the preset
 says.
 """
 
@@ -62,10 +64,7 @@ def parse(argv=None):
     g.add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
     g.add_argument("--policy-index", type=int, required=True)
     g.add_argument("--backend", default="vllm", choices=("vllm", "hf"))
-    g.add_argument("--core", default="leaguetst.rl4.core:make_core",
-                   help="module:factory(preset=..., **core_kwargs) returning a trainer.RLCore")
-    g.add_argument("--core-kwargs", default="{}")
-    g.add_argument("--objective", default="leaguetst.rl4.objective")
+    g.add_argument("--bundle", default=None, help="the training bundle's folder on the venue (required)")
     g.add_argument("--updates", type=int, default=None, help="default: the preset's; fewer only by the cut ladder")
     g.add_argument("--micro-batch", type=int, default=4)
     g.add_argument("--eval-every", type=int, default=10)
@@ -95,6 +94,8 @@ def run_sft(args) -> dict:
     wrong = {k: getattr(args, k) for k, v in SFT_REGISTERED.items() if getattr(args, k) != v}
     if wrong:
         raise SystemExit(f"refused: SFT settings {wrong} are not A42.6's {SFT_REGISTERED}")
+    if args.seed != args.student:
+        raise SystemExit(f"refused: student s{args.student} trains at seed {args.student}, not {args.seed}")
     prompt = PromptSpec(reasoning_tokens=args.reasoning, encoding=args.encoding)
     tok, base = models.load_hf(args.model, device=args.device)
     model = attach_adapter(base, spec, "policy")
@@ -118,11 +119,15 @@ def preset_for(objective, arm: str):
 
 
 def run_grpo(args) -> dict:
-    from leaguetst.rl4.llm.stack import build, load_object
+    from leaguetst.rl4.core import make_core
+    from leaguetst.rl4.llm.stack import build
     from leaguetst.rl4.llm.trainer import GRPOTrainer, TrainConfig
 
+    if not args.bundle:
+        raise SystemExit("refused: a registered run guards with the training bundle's guard record (--bundle; "
+                         "A42.23 CG29)")
     spec = models.get(args.model)
-    objective = importlib.import_module(args.objective)
+    objective = importlib.import_module("leaguetst.rl4.objective")
     preset = preset_for(objective, args.arm)
     if args.updates is not None:
         preset = replace(preset, trainer=replace(preset.trainer, updates=args.updates))
@@ -139,8 +144,7 @@ def run_grpo(args) -> dict:
     decode = DecodeSpec.capped(preset.trainer.max_new_tokens, args.reasoning, preset.trainer.temperature)
     out_dir = artifacts.policy_dir(args.root, args.arm, args.policy_index, args.rerun_tag)
     out_dir.mkdir(parents=True, exist_ok=True)
-    core_kwargs = json.loads(args.core_kwargs)
-    core = load_object(args.core)(preset=preset, **{"seed": args.policy_index, **core_kwargs})
+    core = make_core(preset, seed=args.policy_index, bundle=args.bundle)
     tok, model, policy = build(args.model, args.backend, args.device, prompt, decode, init_adapter=init,
                                ref_adapter=ref, speed_log=out_dir / "speed.jsonl",
                                vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization},
@@ -150,7 +154,8 @@ def run_grpo(args) -> dict:
                                   patience=args.patience, seed=args.seed, rerun_tag=args.rerun_tag)
     trainer = GRPOTrainer(model, tok, policy, core, cfg, args.root, spec, algo=algo, objective=objective,
                           ref_adapter="ref" if ref is not None else None, device=args.device,
-                          extra_config={"core": args.core, "core_kwargs": core_kwargs,
+                          extra_config={"core": "leaguetst.rl4.core:make_core",
+                                        "bundle_record_sha256": core.guard.record_sha256,
                                         "preset": artifacts.plain_config(preset), "sft_student": str(student.relative_to(Path(args.root))),
                                         "sft_adapter_sha256": json.loads((student / "checkpoint.json").read_text())
                                         ["adapter_sha256"]})

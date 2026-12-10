@@ -12,6 +12,12 @@ Provenance: the builder that made it, its source file and that file's sha256, th
 validation, cross-validation or test metric of its own benchmark. ``metric_reason`` refuses tables scored on a test
 metric (or an unstated one) for training unless a flag allows it. Derived tables (relabelled, shuffled, subsampled,
 antithetic) keep the root's provenance and add their parent to the lineage.
+
+Every table this process builds from a seed (``surrogate_table``) or derives from another table (``Table.derived``,
+``Table.restricted``) is registered in-process with its content digest and provenance (``made_here``). A table that
+arrives in any other way (read from the training bundle or a file, unpickled, or constructed with copied provenance)
+is not registered, so guard.BundleGuard never admits it on provenance alone (A42.7). A copy's root digest and
+transforms are trusted only from a registered parent; any other parent counts as a root, by its own content digest.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ import hashlib
 import itertools
 import json
 import math
+import weakref
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -142,11 +149,13 @@ class Provenance:
             object.__setattr__(self, "root_builder", self.builder)
             object.__setattr__(self, "root_sha256", self.source_sha256)
 
-    def derive(self, parent_id: str, builder: str, parent_digest: str = "") -> "Provenance":
+    def derive(self, parent_id: str, builder: str, root_digest: str, transforms: tuple[str, ...] = ()) -> "Provenance":
+        """A copy's provenance: ``root_digest`` and the parent's ``transforms`` come from Table._chain, never from
+        this provenance's own fields, which a table read from a file could have set."""
         if builder not in DERIVED_BUILDERS:
             raise ValueError(f"unknown derived builder {builder!r}")
-        return replace(self, builder=builder, lineage=(parent_id, *self.lineage),
-                       root_digest=self.root_digest or parent_digest, transforms=(*self.transforms, builder))
+        return replace(self, builder=builder, lineage=(parent_id, *self.lineage), root_digest=root_digest,
+                       transforms=(*transforms, builder))
 
 
 def file_sha256(path) -> str:
@@ -283,36 +292,71 @@ class Table:
                 for cid in self.space.ids]
         return hashlib.sha256(json.dumps(rows, default=str, separators=(",", ":")).encode()).hexdigest()
 
-    def _root_digest(self) -> str:
-        """The root table's content digest: this table's own for a root, its recorded root's for a derived one."""
-        return self.provenance.root_digest or self.content_digest()
+    def _chain(self) -> tuple[str, tuple[str, ...], bool]:
+        """(root content digest, transforms so far, built from a seed here) for a copy of this table: inherited from
+        a copy this process derived, else this table counts as the root (its own content digest, no transforms)."""
+        entry = made_here(self)
+        if entry is not None and self.provenance.builder in DERIVED_BUILDERS:
+            return self.provenance.root_digest, self.provenance.transforms, entry.generator_root
+        return self.content_digest(), (), entry is not None and entry.generator_root
+
+    def _copy(self, table_id: str, builder: str, space: "Space", obs: dict, latent: dict | None,
+              params: Mapping[str, Any] | None) -> "Table":
+        root, transforms, generator_root = self._chain()
+        table = Table(table_id=table_id, dataset=self.dataset, space=space, obs=obs,
+                      provenance=self.provenance.derive(self.table_id, builder, root, transforms),
+                      full_run_epochs=self.full_run_epochs, has_curves=self.has_curves, latent=latent,
+                      noise_sd=self.noise_sd, description=self.description,
+                      params={**self.params, **(params or {})}, pre_transform=self.pre_transform)
+        return _register(table, generator_root)
 
     def derived(self, table_id: str, builder: str, mapping: Mapping[str, str], params: Mapping[str, Any] | None = None) -> "Table":
         """The table in which config c shows the observations and latent value of config mapping[c]."""
         if set(mapping) != set(self.space.ids) or set(mapping.values()) != set(self.space.ids):
             raise ValueError("a derived table needs a bijection of the space's configs")
-        return Table(
-            table_id=table_id, dataset=self.dataset, space=self.space,
-            obs={c: dict(self.obs[mapping[c]]) for c in self.space.ids},
-            provenance=self.provenance.derive(self.table_id, builder, self._root_digest()),
-            full_run_epochs=self.full_run_epochs,
-            has_curves=self.has_curves,
-            latent=None if self.latent is None else {c: self.latent[mapping[c]] for c in self.space.ids},
-            noise_sd=self.noise_sd, description=self.description, params={**self.params, **(params or {})},
-            pre_transform=self.pre_transform,
-        )
+        return self._copy(table_id, builder, self.space, {c: dict(self.obs[mapping[c]]) for c in self.space.ids},
+                          None if self.latent is None else {c: self.latent[mapping[c]] for c in self.space.ids}, params)
 
     def restricted(self, table_id: str, builder: str, ids: Iterable[str], params: Mapping[str, Any] | None = None) -> "Table":
         """The table on a subset of the configs."""
         space = self.space.subset(ids)
-        return Table(
-            table_id=table_id, dataset=self.dataset, space=space, obs={c: dict(self.obs[c]) for c in space.ids},
-            provenance=self.provenance.derive(self.table_id, builder, self._root_digest()),
-            full_run_epochs=self.full_run_epochs,
-            has_curves=self.has_curves, latent=None if self.latent is None else {c: self.latent[c] for c in space.ids},
-            noise_sd=self.noise_sd, description=self.description, params={**self.params, **(params or {})},
-            pre_transform=self.pre_transform,
-        )
+        return self._copy(table_id, builder, space, {c: dict(self.obs[c]) for c in space.ids},
+                          None if self.latent is None else {c: self.latent[c] for c in space.ids}, params)
+
+
+@dataclass(frozen=True)
+class MadeHere:
+    """A table this process built or derived: its content digest and provenance then, and whether its chain starts at
+    a surrogate this process built from its seed."""
+
+    ref: Any
+    digest: str
+    provenance: Provenance
+    generator_root: bool
+
+
+_MADE_HERE: dict[int, MadeHere] = {}
+
+
+def _register(table: Table, generator_root: bool) -> Table:
+    key = id(table)
+
+    def forget(ref: Any, key: int = key) -> None:
+        entry = _MADE_HERE.get(key)
+        if entry is not None and entry.ref is ref:
+            del _MADE_HERE[key]
+
+    _MADE_HERE[key] = MadeHere(weakref.ref(table, forget), table.content_digest(), table.provenance, generator_root)
+    return table
+
+
+def made_here(table: Table) -> MadeHere | None:
+    """The registry entry when this process built or derived ``table`` and its values and provenance are unchanged
+    since; None for a table from the bundle, a file or anywhere else."""
+    entry = _MADE_HERE.get(id(table))
+    if entry is None or entry.ref() is not table or entry.provenance != table.provenance:
+        return None
+    return entry if entry.digest == table.content_digest() else None
 
 
 def metric_reason(table: Table, allow_test_metric: bool = False, allow_unstated_metric: bool = False) -> str | None:
@@ -514,12 +558,12 @@ def surrogate_table(space: Space, seed: int, table_id: str, prior: SurrogatePrio
         obs[cid] = seed_observations(values[i], epochs[i], curves)
     prov = Provenance(tier="B", builder="generator.surrogate", source=f"seed:{int(seed)}", source_sha256="",
                       metric="synthetic validation loss", metric_split="synthetic")
-    return Table(table_id=table_id, dataset=dataset, space=space, obs=obs, provenance=prov,
-                 full_run_epochs=int(prior.epochs[1]), has_curves=prior.curves,
-                 latent={c: float(math.exp(latent_log[i])) for i, c in enumerate(space.ids)},
-                 noise_sd=float(np.exp(mean) * noise) if n_seeds == 1 else 0.0, description=description,
-                 params={**params, "log_mean": mean, "log_spread": spread, "noise_log_sd": noise, "seeds": n_seeds,
-                         "seed": int(seed)})
+    return _register(Table(table_id=table_id, dataset=dataset, space=space, obs=obs, provenance=prov,
+                           full_run_epochs=int(prior.epochs[1]), has_curves=prior.curves,
+                           latent={c: float(math.exp(latent_log[i])) for i, c in enumerate(space.ids)},
+                           noise_sd=float(np.exp(mean) * noise) if n_seeds == 1 else 0.0, description=description,
+                           params={**params, "log_mean": mean, "log_spread": spread, "noise_log_sd": noise,
+                                   "seeds": n_seeds, "seed": int(seed)}), True)
 
 
 @lru_cache(maxsize=1)

@@ -399,15 +399,43 @@ def test_train_entry_refuses_an_unregistered_update_count(tmp_path, monkeypatch)
 
     monkeypatch.setattr(stack, "build", build)
     monkeypatch.setattr(GRPOTrainer, "run", lambda self, resume=False: {"started": self.cfg.updates})
-    core_kwargs = json.dumps({"space": {"a": [0, 1, 2], "b": [0, 1]}, "validation": 1})
+    bundle = training_bundle(tmp_path, monkeypatch)
 
-    def argv(updates):
+    def argv(updates, *extra):
         return ["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", str(root), "--device", "cpu",
-                "--backend", "hf", "--core-kwargs", core_kwargs, "--updates", updates]
+                "--backend", "hf", "--updates", updates, *extra]
 
     with pytest.raises(ValueError, match="updates 37"):
-        train.run_grpo(train.parse(argv("37")))
-    assert train.run_grpo(train.parse(argv("100"))) == {"started": 100}
+        train.run_grpo(train.parse(argv("37", "--bundle", str(bundle))))
+    assert train.run_grpo(train.parse(argv("100", "--bundle", str(bundle)))) == {"started": 100}
+    with pytest.raises(SystemExit, match="--bundle"):
+        train.run_grpo(train.parse(argv("100")))
+    for flag in ("--core", "--core-kwargs", "--objective"):
+        with pytest.raises(SystemExit):
+            train.parse(argv("100", "--bundle", str(bundle), flag, "x"))
+    import leaguetst.rl4.core as core_module
+
+    real = core_module.make_core
+    monkeypatch.setattr(core_module, "make_core", lambda preset, **k: real(preset, **{**k, "bundle": None}))
+    with pytest.raises(ValueError, match="training bundle's guard record"):
+        train.run_grpo(train.parse(argv("100", "--bundle", str(bundle))))
+
+
+def training_bundle(tmp_path, monkeypatch):
+    """A training bundle with a guard record written by the bundle builder and its committed manifest (the
+    builder's fingerprints are a synthetic stand-in for the committed file's)."""
+    sys.path.insert(0, str(REPO / "tests"))
+    from rl4_fixtures import fixture_allowlist, heldout_like
+
+    from leaguetst.rl4 import guard as G
+
+    monkeypatch.setattr(G, "load_fingerprints", lambda *a, **k: [G.build_fingerprint("ETTh1_T336", heldout_like())])
+    bundle = tmp_path / "bundle"
+    G.build_bundle_record([], bundle, fixture_allowlist())
+    manifest = tmp_path / "training_bundle_manifest.json"
+    G.write_bundle_files_manifest(bundle, manifest)
+    monkeypatch.setattr(G, "BUNDLE_MANIFEST", manifest)
+    return bundle
 
 
 def test_registered_launches_refuse_unregistered_sft_and_reasoning_settings():
@@ -424,6 +452,8 @@ def test_registered_launches_refuse_unregistered_sft_and_reasoning_settings():
         args = train.parse(["sft", "--student", "0", "--rows", "r", "--root", "x", *extra])
         with pytest.raises(SystemExit, match="A42.6"):
             train.run_sft(args)
+    with pytest.raises(SystemExit, match="trains at seed 1"):
+        train.run_sft(train.parse(["sft", "--student", "1", "--seed", "0", "--rows", "r", "--root", "x"]))
     stack_doc = (REPO / "leaguetst" / "rl4" / "llm" / "stack.py").read_text()
     assert "float16 on a card" not in stack_doc and "bfloat16" in stack_doc
 

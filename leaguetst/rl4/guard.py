@@ -12,6 +12,8 @@ A table is refused when any rule fires:
    from a source file whose sha256 is in the allowlist (the external MANIFEST), or a seeded generator, and tables
    derived from those. Deployment targets are refused outright.
 3. Metric. A table scored on its benchmark's test metric (or an unstated one) is refused unless a flag allows it.
+   The only dated allowance is A42.5's: an unstated metric for tables whose source file belongs to HPO-B v3's
+   external MANIFEST entry (ProvenanceAllowlist.unstated_sources), never a blanket allow_unstated_metric.
 4. Raw series. A Tier C table must carry a passed content check of the series it was trained on (SeriesVerdict
    from a registered checker; WindowCorrelationCheck is the default: sliding-window correlation against the
    ETTh1 and ILI trainval channels, threshold 0.98, with native, every-2nd-step, hourly, daily and weekly views).
@@ -37,6 +39,13 @@ A table is refused when any rule fires:
 
 The fingerprint file holds the held-out tables' validation ranks under salted config hashes; only this module
 reads it.
+
+At the training venue (A42.7, A42.23 CG29) BundleGuard runs instead. On the Mac, build_bundle_record runs
+HeldOutGuard with the committed fingerprints over every table of the training bundle built from a file and writes
+guard_record.json into the bundle; write_bundle_files_manifest then lists every bundle file's sha256 in
+training_bundle_manifest.json beside this module, which is committed and so is in the sparse checkout. BundleGuard.
+from_bundle refuses a missing record or manifest, a record whose sha256 differs from the manifest's entry, and a record
+written under other fingerprints than the committed file's.
 """
 
 from __future__ import annotations
@@ -54,7 +63,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
-from leaguetst.rl4.tables import DERIVED_BUILDERS, Table, metric_reason
+from leaguetst.rl4.tables import DERIVED_BUILDERS, Table, made_here, metric_reason
 
 HELD_OUT = ("ETTh1_T336", "ILI_T24")
 FINGERPRINT_FILE = Path(__file__).with_name("heldout_fingerprints.json")
@@ -82,6 +91,13 @@ EFFECT_TOL = 0.01
 SHAPE_GRID = np.round(np.arange(0.02, 0.9801, 0.01), 4)
 TRAINING_BUILDERS = frozenset({"converter.from_records", "records.patchtst", "generator.surrogate", *DERIVED_BUILDERS})
 SOURCE_BUILDERS = frozenset({"converter.from_records", "records.patchtst"})
+UNSTATED_METRIC_ENTRY = re.compile(r"(?<![a-z0-9])hpo[-_ ]?b(?![a-z])", re.IGNORECASE)
+"""A42.5 (dated with A42's commit): the allow_unstated_metric flag holds for source HPO-B v3 only; the external
+MANIFEST entry whose name or folder matches this pattern gives the source files it covers."""
+GUARD_RECORD = "guard_record.json"
+EXTERNAL_MANIFEST = "external_MANIFEST.json"
+BUNDLE_MANIFEST = Path(__file__).with_name("training_bundle_manifest.json")
+"""The training bundle's committed manifest (A42.5): sha256 per bundle file, the guard record included."""
 
 
 class HeldOutTableError(ValueError):
@@ -657,24 +673,36 @@ class ProvenanceAllowlist:
     sources: frozenset[str] = frozenset()
     builders: frozenset[str] = TRAINING_BUILDERS
     checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name})
+    unstated_sources: frozenset[str] = frozenset()
+    """Source files whose tables may carry an unstated metric split: HPO-B v3's only (A42.5)."""
 
     @classmethod
     def from_manifest(cls, path: str | Path, **kwargs) -> "ProvenanceAllowlist":
-        """Every 64-hex sha256 value found in a MANIFEST.json, as registered sources."""
+        """Every 64-hex sha256 value found in a MANIFEST.json, as registered sources; those under the HPO-B v3 entry
+        (UNSTATED_METRIC_ENTRY on its name or folder) also as the unstated-metric sources."""
         found: set[str] = set()
+        unstated: set[str] = set()
 
-        def walk(x: Any) -> None:
+        def walk(x: Any, into: set[str]) -> None:
             if isinstance(x, Mapping):
+                hpob = any(UNSTATED_METRIC_ENTRY.search(str(x.get(k, ""))) for k in ("name", "folder"))
                 for k, v in x.items():
                     if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{64}", v) and "sha" in str(k).lower():
                         found.add(v)
-                    walk(v)
+                        if hpob or into is unstated:
+                            unstated.add(v)
+                    walk(v, unstated if hpob else into)
             elif isinstance(x, list):
                 for v in x:
-                    walk(v)
+                    walk(v, into)
 
-        walk(json.loads(Path(path).read_text()))
-        return cls(sources=frozenset(found), **kwargs)
+        walk(json.loads(Path(path).read_text()), found)
+        return cls(sources=frozenset(found), unstated_sources=frozenset(unstated), **kwargs)
+
+    def admits_unstated(self, table: Table) -> bool:
+        """A42.5's dated flag: a table built by a registered converter from an HPO-B v3 source file."""
+        prov = table.provenance
+        return prov.root_builder in SOURCE_BUILDERS and prov.root_sha256 in self.unstated_sources
 
     def reason(self, table: Table) -> str | None:
         from leaguetst.external.rq3x_guard import is_rq3x_path
@@ -707,6 +735,7 @@ class HeldOutGuard:
         if not fingerprints:
             raise HeldOutTableError("held-out fingerprints are mandatory; build them with write_heldout_fingerprints")
         self.fingerprints = list(fingerprints)
+        self.fingerprints_sha256 = hashlib.sha256(fingerprints_json(self.fingerprints).encode()).hexdigest()
         self.allowlist = allowlist
         self.series_check = series_check
         self.allow = {canonical(d) for d in allow_datasets}
@@ -715,7 +744,9 @@ class HeldOutGuard:
     @classmethod
     def default(cls, allowlist: ProvenanceAllowlist, **kwargs) -> "HeldOutGuard":
         """The guard with the committed, digest-checked fingerprints."""
-        return cls(load_fingerprints(), allowlist, **kwargs)
+        guard = cls(load_fingerprints(), allowlist, **kwargs)
+        guard.fingerprints_sha256 = FINGERPRINT_SHA256
+        return guard
 
     def name_reason(self, table: Table) -> str | None:
         for text in table_texts(table):
@@ -728,7 +759,8 @@ class HeldOutGuard:
     def reason(self, table: Table) -> str | None:
         """Why ``table`` may not be used for training, or None."""
         return (self.name_reason(table) or self.allowlist.reason(table)
-                or metric_reason(table, self.allow_test_metric, self.allow_unstated_metric)
+                or metric_reason(table, self.allow_test_metric,
+                                 self.allow_unstated_metric or self.allowlist.admits_unstated(table))
                 or value_reason(table, self.fingerprints))
 
     def check(self, tables: Iterable[Table]) -> list[str]:
@@ -763,27 +795,47 @@ class BundleGuard:
     heldout_fingerprints.json, which the training checkout does not hold."""
 
     def __init__(self, allowlist: ProvenanceAllowlist, passed: Iterable[str] = (), allow_datasets: Iterable[str] = (),
-                 allow_test_metric: bool = False, allow_unstated_metric: bool = False):
+                 allow_test_metric: bool = False, allow_unstated_metric: bool = False,
+                 record_sha256: str | None = None):
         self.allowlist, self.passed = allowlist, frozenset(passed)
         self.allow = {canonical(d) for d in allow_datasets}
         self.allow_test_metric, self.allow_unstated_metric = allow_test_metric, allow_unstated_metric
+        self.record_sha256 = record_sha256
 
     @classmethod
-    def from_manifest(cls, path: str | Path, allowlist: ProvenanceAllowlist, **kwargs) -> "BundleGuard":
-        body = json.loads(Path(path).read_text())
-        return cls(allowlist, (t["content_digest"] for t in body["tables"]), **kwargs)
+    def from_bundle(cls, bundle: str | Path, allowlist: ProvenanceAllowlist, manifest: str | Path | None = None,
+                    **kwargs) -> "BundleGuard":
+        """The venue's guard from the training bundle's guard record (A42.23 CG29): refused when the committed manifest
+        or the record is missing, when the record's sha256 differs from the manifest's entry, or when the record was
+        written under other fingerprints than the committed file's."""
+        path = bundle_file(bundle, GUARD_RECORD, manifest)
+        data = path.read_bytes()
+        body = json.loads(data)
+        if body.get("fingerprints_sha256") != FINGERPRINT_SHA256:
+            raise HeldOutTableError("the guard record was written under other fingerprints than the committed "
+                                    "heldout_fingerprints.json")
+        return cls(allowlist, (t["content_digest"] for t in body["tables"]),
+                   record_sha256=hashlib.sha256(data).hexdigest(), **kwargs)
 
     name_reason = HeldOutGuard.name_reason
 
     def reason(self, table: Table) -> str | None:
         found = (self.name_reason(table) or self.allowlist.reason(table)
-                 or metric_reason(table, self.allow_test_metric, self.allow_unstated_metric))
+                 or metric_reason(table, self.allow_test_metric,
+                                  self.allow_unstated_metric or self.allowlist.admits_unstated(table)))
         if found:
             return found
         prov = table.provenance
+        made = made_here(table)
         if prov.root_builder == "generator.surrogate":
-            return None
+            if made is not None and made.generator_root:
+                return None
+            return ("a generator table or a copy of one passes only when this process built it from its seed; one "
+                    "from the bundle or a file is refused (A42.7)")
         if prov.builder in DERIVED_BUILDERS:
+            if made is None:
+                return ("a registered copy passes only when this process derived it from a recorded table; one from "
+                        "the bundle or a file is refused (A42.7)")
             if prov.root_digest in self.passed and prov.transforms and set(prov.transforms) <= set(DERIVED_BUILDERS):
                 return None
             return "it derives from a table not in the training bundle's guard record"
@@ -798,8 +850,57 @@ def write_bundle_manifest(tables: Sequence[Table], guard: HeldOutGuard, path: st
     """On the Mac, when the training bundle is built: the full guard (fingerprints included) on every pool table, and
     each table's guard pass recorded by content digest for BundleGuard; returns the record."""
     guard.check(tables)
-    body = {"fingerprints_sha256": FINGERPRINT_SHA256, "salt": SALT,
+    body = {"fingerprints_sha256": guard.fingerprints_sha256, "salt": SALT,
             "tables": [{"table_id": t.table_id, "content_digest": t.content_digest(), "guard": "passed"}
                        for t in tables]}
     Path(path).write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
     return body
+
+
+def build_bundle_record(tables: Sequence[Table], bundle: str | Path, allowlist: ProvenanceAllowlist,
+                        **kwargs) -> dict[str, Any]:
+    """On the Mac, when the training bundle is built (A42.23 CG29): HeldOutGuard with the committed, digest-checked
+    fingerprints over every table of the bundle built from a file (the Tier A and Tier C pool tables and V's Tier A
+    tables), recorded in the bundle's guard_record.json. A generator table or a copy is refused here: Tier B ships as
+    seeds and copies are derived at the venue."""
+    made = [t.table_id for t in tables if t.provenance.root_builder == "generator.surrogate"
+            or t.provenance.builder in DERIVED_BUILDERS]
+    if made:
+        raise HeldOutTableError(f"the training bundle ships file tables only; {made[:5]} are generator tables or copies")
+    Path(bundle).mkdir(parents=True, exist_ok=True)
+    return write_bundle_manifest(tables, HeldOutGuard.default(allowlist, **kwargs), Path(bundle) / GUARD_RECORD)
+
+
+def write_bundle_files_manifest(bundle: str | Path, path: str | Path = BUNDLE_MANIFEST) -> dict[str, Any]:
+    """The training bundle's manifest: sha256 of every file under the bundle (the guard record included), written to
+    ``path`` for the commit before the bundle ships (A42.5)."""
+    bundle = Path(bundle)
+    files = {str(p.relative_to(bundle)): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(bundle.rglob("*")) if p.is_file()}
+    if GUARD_RECORD not in files:
+        raise HeldOutTableError(f"{bundle} has no {GUARD_RECORD}; run build_bundle_record first")
+    body = {"kind": "attempt4 training bundle", "files": files}
+    Path(path).write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
+    return body
+
+
+def bundle_file(bundle: str | Path, name: str, manifest: str | Path | None = None) -> Path:
+    """A training-bundle file after its sha256 matches its entry in the committed manifest; refused otherwise."""
+    manifest = Path(manifest) if manifest is not None else BUNDLE_MANIFEST
+    if not manifest.exists():
+        raise HeldOutTableError(f"no committed training-bundle manifest ({manifest.name}); a registered run needs it")
+    entry = json.loads(manifest.read_text()).get("files", {}).get(name)
+    if not entry:
+        raise HeldOutTableError(f"the committed training-bundle manifest lists no {name}")
+    path = Path(bundle) / name
+    if not path.is_file():
+        raise HeldOutTableError(f"the training bundle has no {name}")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != entry:
+        raise HeldOutTableError(f"the bundle's {name} differs from its sha256 in the committed manifest")
+    return path
+
+
+def bundle_lists(name: str, manifest: str | Path | None = None) -> bool:
+    """Whether the committed training-bundle manifest lists ``name``."""
+    manifest = Path(manifest) if manifest is not None else BUNDLE_MANIFEST
+    return manifest.exists() and name in json.loads(manifest.read_text()).get("files", {})

@@ -34,6 +34,8 @@ from leaguetst.rl4.llm import artifacts, models  # noqa: E402
 
 LEAGUETST = "/scratch/zt1/project/msai635/user/diyapr/leaguetst"
 RUN_ROOT = f"{LEAGUETST}/rl4/attempt4"
+TRAINING_BUNDLE = f"{LEAGUETST}/rl4/bundle/training"
+"""The training bundle on scratch (A42.5), checked against the committed training_bundle_manifest.json."""
 LAYOUT = "attempt4-sparse-checkout"
 MAX_JOBS = 4
 SMOKE_TIME = "01:30:00"
@@ -90,7 +92,7 @@ def stage_command(args) -> tuple[str, list[str]]:
         return f"attempt4-{args.arm}-p{args.policy_index}", [
             "scripts/rl4_launch/train.py", "grpo", "--arm", args.arm, "--policy-index", str(args.policy_index),
             "--model", model, "--backend", "vllm", "--root", RUN_ROOT, "--seed", str(args.policy_index), "--resume",
-            *extra]
+            "--bundle", TRAINING_BUNDLE, *extra]
     return f"attempt4-{args.gate}-{args.arm}", ["scripts/rl4_gates.py", args.gate, "--root", RUN_ROOT, "--model", model,
                                                "--tables", str(args.tables), "--arm", args.arm,
                                                "--out", f"{RUN_ROOT}/gates"]
