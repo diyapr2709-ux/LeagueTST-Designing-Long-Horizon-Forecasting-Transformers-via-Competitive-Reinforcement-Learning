@@ -10,7 +10,6 @@ set -euo pipefail
 MODEL_KEY=${MODEL_KEY:-qwen3-8b}
 LEAGUETST=${LEAGUETST:-/scratch/zt1/project/msai635/user/diyapr/leaguetst}
 RL4=$LEAGUETST/rl4
-: "${GROUP_FREE_GB:?set GROUP_FREE_GB, the msai635 group quota free at submission}"
 : "${WORST_WRITES_GB:?set WORST_WRITES_GB, the worst-case writes of the job}"
 PACK=$RL4/env/venv-vllm.tar
 if [ ! -f "$PACK" ]; then echo "no packed vLLM environment at $PACK (scripts/rl4_launch/zaratan_stage.sh env)" >&2; exit 4; fi
@@ -27,5 +26,5 @@ export LEAGUETST_ENV_PACK=$PACK
 export LEAGUETST_FIREWALL_LOG="$RL4/attempt4/firewall.log"
 export PYTHONPATH="$PWD/leaguetst/rl4/llm/firewall_site:$PWD${PYTHONPATH:+:$PYTHONPATH}"
 "$PY" -m leaguetst.rl4.llm.preflight job --kill-date "$KILL_DATE" --hf-cache "$HF_HUB_CACHE" --model "$MODEL_KEY" \
-    --group-free-gb "$GROUP_FREE_GB" --worst-writes-gb "$WORST_WRITES_GB" -- "$@"
+    --worst-writes-gb "$WORST_WRITES_GB" -- "$@"
 "$PY" "$@"

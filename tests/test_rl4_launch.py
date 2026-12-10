@@ -79,17 +79,17 @@ def booking(name, su=48.0):
 
 def test_8b_jobs_run_from_the_sparse_checkout_and_book_through_zrun():
     Z = launcher()
-    args = Z.parse(["smoke", "--card", "a100", "--commit", SHA, "--group-free-gb", "26"])
+    args = Z.parse(["smoke", "--card", "a100", "--commit", SHA])
     job = Z.plan(args, [], 0, 500.0, None)
     assert job["card"] == "a100" and job["worst_su"] == pytest.approx(72.0) and job["name"] == "attempt4-smoke-a100-l0"
     assert job["sbatch"][-1].endswith(f"rl4/code/{SHA}/scripts/rl4_launch/attempt4.sbatch")
     assert "--gres=gpu:a100:1" in job["sbatch"] and "--time=01:30:00" in job["sbatch"]
     assert job["book"][:2] == ["book", "--agent"] and "attempt4-sparse-checkout" in job["book"]
     export = next(x for x in job["sbatch"] if x.startswith("--export="))
-    assert "STAGE=scripts/rl4_launch/smoke.py" in export and "GROUP_FREE_GB=26.0" in export
+    assert "STAGE=scripts/rl4_launch/smoke.py" in export and "GROUP_FREE_GB" not in export
     for bad, why in ((["smoke", "--card", "v100"], "bfloat16"), (["smoke", "--card", "a100", "--time", "02:00:00"], "01:30:00")):
         with pytest.raises(SystemExit, match=why):
-            Z.plan(Z.parse(bad + ["--commit", SHA, "--group-free-gb", "26"]), [], 0, 500.0, None)
+            Z.plan(Z.parse(bad + ["--commit", SHA]), [], 0, 500.0, None)
     with pytest.raises(SystemExit, match="not positive"):
         Z.plan(args, [], 0, 0.0, None)
 
@@ -101,14 +101,16 @@ def test_8b_launcher_caps_jobs_at_c_train_four_at_once_in_w5_order_on_a42m_cards
     assert len(Z.start_order()) == 5 + 5 + 5 + 3 and len(Z.start_order(uniform=3, shuffled=0)) == 13
 
     def train(arm, i, card=None):
-        argv = ["train", "--arm", arm, "--policy-index", str(i), "--time", "24:00:00", "--commit", SHA,
-                "--group-free-gb", "26"] + (["--card", card] if card else [])
+        argv = ["train", "--arm", arm, "--policy-index", str(i), "--time", "24:00:00", "--commit", SHA] + (["--card", card] if card else [])
         return Z.parse(argv)
 
     with pytest.raises(SystemExit, match="A42-M"):
         Z.plan(train("grpo_v3", 0), [], 0, None, None)
     job = Z.plan(train("grpo_v3", 0), [], 0, None, A42M)
     assert job["card"] == "h100" and job["worst_su"] == pytest.approx(144 * 24)
+    writes = lambda j: next(x for x in j["sbatch"] if x.startswith("--export=")).split("WORST_WRITES_GB=")[1]
+    assert writes(job) == "3.0"
+    assert writes(Z.plan(train("grpo_v3", 0), [], 0, None, {**A42M, "worst_writes_gb": {"train": 7.5}})) == "7.5"
     with pytest.raises(SystemExit, match="A42-M fixed"):
         Z.plan(train("grpo_v3", 0, card="a100"), [], 0, None, A42M)
     with pytest.raises(SystemExit, match="start order"):
@@ -371,7 +373,7 @@ def test_bookings_count_smokes_once_and_finished_jobs_at_their_spend():
     Z = launcher()
 
     def smoke(card):
-        return Z.parse(["smoke", "--card", card, "--commit", SHA, "--group-free-gb", "26"])
+        return Z.parse(["smoke", "--card", card, "--commit", SHA])
 
     a100 = {"failed_b": True, "failed_c": False, "ladder": {"passed": False, "rows": []}}
     with pytest.raises(SystemExit, match="A100 smoke runs first"):
@@ -382,8 +384,7 @@ def test_bookings_count_smokes_once_and_finished_jobs_at_their_spend():
                                                               "ladder": {"passed": True, "rows": [{"su_gpu": 900.0}]}})
     job = Z.plan(smoke("h100"), events, 0, 250.0, None, a100=a100)
     assert job["worst_su"] == pytest.approx(216.0) and job["booked_su"] == 0.0
-    train = Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--time", "24:00:00", "--commit", SHA,
-                     "--group-free-gb", "26"])
+    train = Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--time", "24:00:00", "--commit", SHA])
     finished = events + [booking("attempt4-grpo_v3-p0-l0", 3456.0)]
     job = Z.plan(train, finished, 0, None, A42M, committed={"attempt4-grpo_v3-p0-l0": 1000.0})
     assert job["booked_su"] == pytest.approx(1000.0) and job["name"] == "attempt4-grpo_v3-p0-l1"
@@ -430,3 +431,34 @@ def test_fetch_copies_verifies_and_only_then_deletes(tmp_path):
     with pytest.raises(SystemExit, match="nothing deleted"):
         F.fetch("league_v3", 1, tmp_path / "mac2", ssh, copy, delete=True, remote_root=str(remote))
     assert bad.exists()
+
+
+def test_the_job_reads_the_group_quota_when_it_starts(tmp_path, monkeypatch):
+    from leaguetst.rl4.llm import preflight as PF
+
+    def fake(name, rows):
+        path = tmp_path / name
+        path.write_text("#!/bin/bash\n" + "".join(f"echo '{row}'\n" for row in rows))
+        path.chmod(0o755)
+        return str(path)
+
+    head = ["      user/group     ||           size          ||    chunk files    ",
+            "     name     |  id  ||    used    |    hard    ||  used   |  hard   ",
+            "--------------|------||------------|------------||---------|---------"]
+    report = fake("beegfs-ctl", head + ["    zt-msai635|  4321||   67.63 GiB|   93.13 GiB||   190000|  1200000"])
+    free_gb, free_files = PF.group_quota(f"{report} --getquota --gid zt-msai635")
+    assert free_gb == pytest.approx(25.5) and free_files == 1_010_000
+    monkeypatch.setenv("LEAGUETST_QUOTA_CMD", report)
+    assert PF.group_quota()[0] == pytest.approx(25.5)
+    near = fake("near", head + ["    zt-msai635|  4321||  512.00 MiB|    1.00 TiB||   1195000|  1200000",
+                                "zt-msai635-other|  1||    0 B|    1 GiB||  0|unlimited"])
+    assert PF.group_quota(near) == (pytest.approx(1023.5), 5000)
+    assert PF.group_quota(fake("open", head + ["zt-msai635|1||0 B|1 GiB||0|unlimited"]))[1] == float("inf")
+    for name, rows in (("empty", ["nothing"]), ("other", head + ["zt-msml612|1||1 GiB|2 GiB||0|1"])):
+        with pytest.raises(PF.PreflightError, match="no zt-msai635 line"):
+            PF.group_quota(fake(name, rows))
+    with pytest.raises(PF.PreflightError, match="failed"):
+        PF.group_quota(str(tmp_path / "missing-command"))
+    job = (LAUNCH / "zaratan_job.sh").read_text()
+    assert "GROUP_FREE_GB" not in job and "--group-free-gb" not in job
+    assert "--group-free-gb" not in (LAUNCH / "zaratan_8b.py").read_text()

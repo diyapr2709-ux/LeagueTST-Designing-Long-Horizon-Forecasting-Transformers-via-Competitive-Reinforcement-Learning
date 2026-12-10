@@ -9,7 +9,7 @@ fifth attempt-4 job at once, a training policy out of W5's start order, and any 
 (or a card without native bfloat16). A policy runs as a chain of jobs, each started with --resume after the last one
 ended. Prints the plan unless --submit.
 
-    python scripts/rl4_launch/zaratan_8b.py smoke --card a100 --commit <sha> --group-free-gb <GB>
+    python scripts/rl4_launch/zaratan_8b.py smoke --card a100 --commit <sha>
     python scripts/rl4_launch/zaratan_8b.py train --arm grpo_v3 --policy-index 1 --time 24:00:00 --a42m a42m.json ...
 """
 
@@ -46,7 +46,8 @@ SMOKE_SPEC: dict[str, dict[str, Any]] = {
 One G-S job per card type, 90 minutes (A42.13 row 2): A100 first, H100 only when rl4_cost.h100_smoke_needed says so."""
 STAGE_OF = {"sft": "sft", "train": "train", "gates": "gate"}
 WORST_WRITES_GB = {"smoke": 2.0, "sft": 1.0, "train": 3.0, "gates": 0.5}
-"""Worst-case writes per job for the quota pre-flight: adapters, checkpoints and full states at LoRA r32."""
+"""Worst-case writes per job for the quota pre-flight: adapters, checkpoints and full states at LoRA r32. After the
+smoke, A42-M's "worst_writes_gb" (from measure.json's storage) replaces these per stage."""
 
 
 def start_order(uniform: int = 5, shuffled: int = 3, policies: int = 5) -> list[tuple[str, int]]:
@@ -150,7 +151,8 @@ def plan(args, events: list[Mapping[str, Any]], active: int, c_train: float | No
     name = f"{stem}-l{sum(1 for e in mine if e['name'].rsplit('-l', 1)[0] == stem)}"
     env = {"COMMIT": args.commit, "STAGE": " ".join(command), "KILL_DATE": args.kill_date, "MODEL_KEY": args.model,
            "LEAGUETST_FIREWALL_TAG": stem,
-           "GROUP_FREE_GB": str(args.group_free_gb), "WORST_WRITES_GB": str(WORST_WRITES_GB[args.command])}
+           "WORST_WRITES_GB": str((a42m or {}).get("worst_writes_gb", {}).get(args.command,
+                                                                              WORST_WRITES_GB[args.command]))}
     exports = ",".join(["ALL"] + [f"{k}={v}" for k, v in env.items()])
     sbatch = ["sbatch", "--parsable", f"--job-name={name}", f"--gres={spec['gres']}", f"--time={time}",
               f"--cpus-per-task={spec['cpus']}", f"--mem={spec['mem']}G", f"--export={exports}",
@@ -192,7 +194,6 @@ def parse(argv=None):
         s.add_argument("--model", default=models.MAIN, choices=models.REGISTERED)
         s.add_argument("--commit", required=True, help="the 40-character sha of the sparse checkout")
         s.add_argument("--kill-date", default="2027-02-26")
-        s.add_argument("--group-free-gb", type=float, required=True, help="the msai635 group quota free now")
         s.add_argument("--a42m", default=None, help="A42-M's record: C_train, the card per stage, the ladder")
         s.add_argument("--grl", default=None, help="the G-RL gate's record (rl4_gates.py g-rl output)")
         s.add_argument("--a100-result", default=None, help="the A100 smoke's result for the H100 rule")

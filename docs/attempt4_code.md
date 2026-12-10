@@ -59,7 +59,8 @@ grpo_v3 (MAIN_V4, S_G), league_v3 (MAIN_V4_LEAGUE, S_L), uniform_v3 (MAIN_V4_UNI
 
 1. The published sha256 list of Qwen3-8B at the pinned revision must be committed as
    `leaguetst/rl4/llm/weights_sha256.json` (written by `zaratan_stage.sh weights`); the pre-flight refuses until then.
-2. `zaratan_8b.py --group-free-gb` takes the msai635 group quota's free space from the owner's quota command.
+2. Each job's pre-flight reads the zt-msai635 group quota when it starts (`beegfs-ctl --getquota --gid zt-msai635`,
+   `preflight.group_quota`) and refuses when worst-case writes plus 5 GiB, or 10,000 chunk files, do not fit.
 3. The streaming filter's 8-unit warm-up needs a clause in A42.6 (or removal).
 4. zrun gained a `book` subcommand (backup of the folder before the change: `~/leaguetst_zaratan_backup_20261209`).
 5. Before the training bundle and the freeze: critic C15 to C25.

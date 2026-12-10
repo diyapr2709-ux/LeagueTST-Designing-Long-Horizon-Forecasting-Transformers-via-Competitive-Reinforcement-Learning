@@ -212,6 +212,40 @@ def published_problems(cache: str | Path, model_key: str, published: str | Path 
             if staged.get(name) != digest]
 
 
+QUOTA_GROUP = "zt-msai635"
+QUOTA_COMMAND = f"beegfs-ctl --getquota --gid {QUOTA_GROUP}"
+"""The file group's quota report on Zaratan's scratch (BeeGFS); LEAGUETST_QUOTA_CMD replaces it in tests."""
+QUOTA_MARGIN_FILES = 10_000
+_UNITS = {"B": 1 / 2**30, "KiB": 1 / 2**20, "MiB": 1 / 2**10, "GiB": 1.0, "TiB": 2**10, "PiB": 2**20}
+
+
+def group_quota(command: str | None = None, group: str = QUOTA_GROUP) -> tuple[float, float]:
+    """(free GiB, free chunk files) of the file group, read now from the quota report: hard minus used on the
+    group's line, files unlimited when the report says so. Raises PreflightError when the report cannot be read,
+    so a job never starts on a figure typed earlier."""
+    import re
+    import shlex
+    import subprocess
+
+    command = command or os.environ.get("LEAGUETST_QUOTA_CMD", QUOTA_COMMAND)
+    try:
+        text = subprocess.run(shlex.split(command), capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise PreflightError(f"group quota: {command!r} failed ({error})") from error
+    for line in text.splitlines():
+        fields = [f.strip() for f in re.split(r"\|+", line)]
+        if not fields or fields[0] != group:
+            continue
+        sizes = re.findall(r"(\d+(?:\.\d+)?)\s*(B|KiB|MiB|GiB|TiB|PiB)\b", line)
+        if len(sizes) < 2:
+            break
+        used, hard = (float(v) * _UNITS[u] for v, u in sizes[:2])
+        files = fields[-2:]
+        free_files = float("inf") if files[1] == "unlimited" else float(files[1]) - float(files[0])
+        return hard - used, free_files
+    raise PreflightError(f"group quota: no {group} line with used and hard sizes from {command!r}")
+
+
 def job_problems(argv: list[str], env: dict[str, str], cache: str, model_key: str, group_free_gb: float,
                  worst_writes_gb: float, root: str | Path = ".") -> list[str]:
     """Every pre-flight check of an 8B job (A42.4, A42.7): checkout, clean tree, arguments and environment, symlinks,
@@ -251,7 +285,6 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--kill-date", required=True)
     j.add_argument("--hf-cache", required=True)
     j.add_argument("--model", required=True)
-    j.add_argument("--group-free-gb", type=float, required=True)
     j.add_argument("--worst-writes-gb", type=float, required=True)
     j.add_argument("job_argv", nargs="*")
     s = sub.add_parser("settle")
@@ -266,8 +299,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"preflight passed; committed {total:.2f} of {args.cap:.2f} {args.unit}")
         elif args.command == "job":
             check_kill_date(args.kill_date)
-            problems = job_problems(args.job_argv, dict(os.environ), args.hf_cache, args.model, args.group_free_gb,
+            free_gb, free_files = group_quota()
+            problems = job_problems(args.job_argv, dict(os.environ), args.hf_cache, args.model, free_gb,
                                     args.worst_writes_gb)
+            if free_files < QUOTA_MARGIN_FILES:
+                problems.append(f"group quota: {free_files:g} chunk files free, under {QUOTA_MARGIN_FILES}")
             if problems:
                 raise PreflightError("; ".join(problems[:12]))
             print(f"preflight passed: checkout, quota and {args.model} weights")
