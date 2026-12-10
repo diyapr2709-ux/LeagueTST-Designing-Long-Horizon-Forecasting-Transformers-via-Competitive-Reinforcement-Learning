@@ -97,6 +97,12 @@ MANIFEST entry whose name or folder matches this pattern gives the source files 
 HELD_OUT_FILE = re.compile(r"meta[-_ ]?test|\.(zip|tar|tgz|gz|bz2|xz|7z|rar)$", re.IGNORECASE)
 """Files of the HPO-B v3 entry never used as a table source at the training venue (A42.5): the meta-test split, which
 is RQ1-T's, and an archive, which holds it."""
+EXTERNAL_CONTENT_CHECK = "external_content_check_v1"
+"""The raw-series check leaguetst/external runs when it makes a task (fingerprint.content_check, threshold 0.98),
+whose maximum each Tier C task manifest carries (A42.5)."""
+TIER_C_SOURCES = "tier_c_sources.json"
+"""The training bundle's list of Tier C source digests (each table's XT records), registered beside the external
+MANIFEST's files."""
 GUARD_RECORD = "guard_record.json"
 EXTERNAL_MANIFEST = "external_MANIFEST.json"
 BUNDLE_MANIFEST = Path(__file__).with_name("training_bundle_manifest.json")
@@ -675,7 +681,7 @@ class ProvenanceAllowlist:
 
     sources: frozenset[str] = frozenset()
     builders: frozenset[str] = TRAINING_BUILDERS
-    checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name})
+    checkers: frozenset[str] = frozenset({WindowCorrelationCheck.name, EXTERNAL_CONTENT_CHECK})
     unstated_sources: frozenset[str] = frozenset()
     """Source files whose tables may carry an unstated metric split: HPO-B v3's only (A42.5)."""
     refused_sources: frozenset[str] = frozenset()

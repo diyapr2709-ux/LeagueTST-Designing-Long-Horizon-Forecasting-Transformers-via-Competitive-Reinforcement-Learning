@@ -1,448 +1,463 @@
-"""scripts/rl4_build_tables.py on synthetic benchmark files only (no real data, no network)."""
+"""scripts/rl4_build_tables.py and its libraries (A42.23 CG15 to CG19, the training bundle) on synthetic files only:
+no real benchmark file, no network, no Claude call."""
 
 from __future__ import annotations
 
-import csv
 import gzip
 import hashlib
 import importlib.util
 import json
 import math
+import subprocess
+import sys
+import types
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from leaguetst.rl4 import env as E
 from leaguetst.rl4 import guard as G
 from leaguetst.rl4 import tables as T
-from tests.rl4_fixtures import HELD_SPACE, fixture_guard, heldout_like
+from tests.rl4_fixtures import fixture_allowlist, heldout_like
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("rl4_build_tables", ROOT / "scripts" / "rl4_build_tables.py")
 BT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BT)
+LCB_NAMES = ["num_layers", "max_units", "batch_size", "learning_rate", "momentum", "weight_decay", "max_dropout"]
+LCB_TASKS = ["adult", "higgs"]
+TEST_CE = 9.25
 
 
-# Synthetic external folder in every benchmark's layout.
-
-def _hpob_space(rng, n, dims, onehot=0):
+def _xy(rng, n, dims, onehot=0):
     X = rng.random((n, dims))
     if onehot:
         X[:, :onehot] = (rng.random((n, onehot)) < 0.5).astype(float)
-    y = (0.6 + 0.3 * X[:, -1] - 0.2 * (X[:, -2] - 0.5) ** 2 + 0.01 * rng.normal(size=n)).reshape(-1, 1)
-    return {"X": X.tolist(), "y": y.tolist()}
+    y = 0.6 + 0.3 * X[:, -1] - 0.2 * (X[:, -2] - 0.5) ** 2 + 0.01 * rng.normal(size=n)
+    return {"X": X.tolist(), "y": y.reshape(-1, 1).tolist()}
 
 
-def write_external(root: Path, lcb_tasks=("alpha", "beta", "gamma", "covid-like", "flu_cases"),
-                   lcbench: bool = False) -> Path:
-    """Synthetic files in each benchmark's layout. Without ``lcbench`` the LCBench file is a tripwire that fails
-    any parse, so a build that opens it while its registration gate is closed cannot pass."""
+def write_external(root: Path) -> Path:
+    """Synthetic files in each benchmark's layout, and an external MANIFEST naming them (HPO-B's entry by name)."""
     rng = np.random.default_rng(0)
-    files = []
+    entries = {"HPO-B meta-dataset (v1/v2/v3)": [], "lcbench_lw": [], "PD1": []}
     hp = root / BT.HPOB_DIR
     hp.mkdir(parents=True)
-    train = {"5970": {"31": _hpob_space(rng, 500, 5, 1), "3": _hpob_space(rng, 450, 5), "257": _hpob_space(rng, 450, 5)},
-             "4796": {"31": _hpob_space(rng, 300, 2)}, "7607": {"9983": _hpob_space(rng, 450, 5)}}
-    val = {"5970": {"6": _hpob_space(rng, 500, 5)}}
-    test = {"5970": {"9983": _hpob_space(rng, 400, 5)}, "4796": {"10101": _hpob_space(rng, 300, 2)}}
-    for name, body in (("meta-train-dataset.json", train), ("meta-validation-dataset.json", val),
-                       ("meta-test-dataset.json", test)):
-        (hp / name).write_text(json.dumps(body))
-        files.append(hp / name)
+    bodies = {"pool": {"5970": {"31": _xy(rng, 500, 5, 1), "3": _xy(rng, 450, 5)}, "4796": {"31": _xy(rng, 300, 2)},
+                       "7607": {"9983": _xy(rng, 450, 5)}},
+              "v": {"5970": {"6": _xy(rng, 500, 5)}},
+              "test": {"5970": {"9983": _xy(rng, 400, 5)}, "4796": {"10101": _xy(rng, 300, 2)}}}
+    for side, rel in BT.HPOB_FILES.items():
+        (root / rel).write_text(json.dumps(bodies[side]))
+        entries["HPO-B meta-dataset (v1/v2/v3)"].append(rel)
     lcb = root / BT.LCBENCH_FILE
     lcb.parent.mkdir(parents=True)
     body = {}
-    for t, task in enumerate(lcb_tasks):
+    for task in LCB_TASKS:
         configs = {}
-        for c in range(320):
-            cfg = {"batch_size": int(rng.integers(16, 512)), "learning_rate": float(10 ** rng.uniform(-4, -1)),
-                   "momentum": float(rng.uniform(0.1, 0.99)), "num_layers": int(rng.integers(1, 5)),
-                   "max_units": int(rng.integers(64, 1024)), "optimizer": "sgd", "activation": "relu"}
+        for c in range(300):
+            cfg = {"num_layers": int(rng.integers(1, 5)), "max_units": int(rng.integers(64, 1024)),
+                   "batch_size": int(rng.integers(16, 512)), "learning_rate": float(10 ** rng.uniform(-4, -1)),
+                   "momentum": float(rng.uniform(0.1, 0.99)), "weight_decay": float(rng.uniform(1e-5, 0.1)),
+                   "max_dropout": float(rng.uniform(0, 1))}
             q = 0.2 + abs(math.log10(cfg["learning_rate"]) + 2.5) * 0.3 + rng.normal(0, 0.02)
-            curve = [q + 1.0 / (e + 1) for e in range(12)]
-            if c == 7:
-                curve[5:] = [float("nan")] * 7
-            configs[str(c)] = {"config": cfg,
-                               "log": {"epoch": list(range(12)), "Train/val_cross_entropy": curve,
-                                       "Train/test_cross_entropy": [9.0] * 12, "Train/val_accuracy": [50.0] * 12,
-                                       "time": list(range(12))},
-                               "results": {"final_val_cross_entropy": curve[-1], "final_test_accuracy": 1.0,
-                                           "OpenML_task_id": 1000 + t, "budget": 11, "seed": 1}}
+            val = [q + 1.0 / (e + 1) for e in range(52)]
+            configs[str(c)] = {"config": cfg, "log": {"epoch": list(range(52)), "Train/val_cross_entropy": val,
+                                                      "Train/train_cross_entropy": [v - 0.1 for v in val],
+                                                      "Train/test_cross_entropy": [TEST_CE] * 52},
+                               "results": {"model_parameters": 1000 + c, "test_cross_entropy": TEST_CE}}
         body[task] = configs
-    lcb.write_text(json.dumps(body) if lcbench else "TRIPWIRE: deferred family, never parse")
-    files.append(lcb)
+    lcb.write_text(json.dumps(body))
+    entries["lcbench_lw"].append(BT.LCBENCH_FILE)
     for rel in BT.PD1_FILES:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         with gzip.open(path, "wt") as f:
             for task in (("cifar10", "wide_resnet", 256), ("mnist", "simple_cnn", 2048)):
-                for i in range(400):
+                for i in range(110):
                     lr = float(10 ** rng.uniform(-5, 1))
-                    best = float("nan") if lr > 3 else 0.1 + 0.05 * abs(math.log10(lr) + 2) + 0.01 * rng.random()
+                    best = 0.1 + 0.05 * abs(math.log10(lr) + 2) + 0.01 * rng.random()
                     f.write(json.dumps({"dataset": task[0], "model": task[1], "hps.batch_size": task[2],
-                                        "trial_dir": f"{rel}/{task[0]}/{i}", "status": "done",
-                                        "hps.lr_hparams.initial_value": lr,
+                                        "trial_dir": f"{rel}/{task[0]}/{i}", "hps.lr_hparams.initial_value": lr,
                                         "hps.opt_hparams.momentum": float(rng.uniform(0, 1)),
                                         "hps.lr_hparams.power": float(rng.uniform(0.1, 2)),
                                         "hps.lr_hparams.decay_steps_factor": float(rng.uniform(0.01, 0.99)),
-                                        "best_valid/error_rate": best, "test/error_rate": [0.5]}) + "\n")
-        files.append(path)
-    csv_layout = {
-        "fcnet": (["hp_a", "hp_b", "hp_c"], "metric_error", lambda: [int(rng.integers(3)), int(rng.integers(3)), "relu"]),
-        "xgboost": (["hp_eta", "hp_subsample", "hp_depth"], "metric_error",
-                    lambda: [float(rng.random()), float(rng.random()), int(rng.integers(8))]),
-        "nb201": (["hp_x0", "hp_x1", "hp_x2"], "metric_error", lambda: [int(rng.integers(5)) for _ in range(3)]),
-        "deepar": (["hp_num_layers", "hp_lr", "hp_dropout"], "metric_CRPS",
-                   lambda: [int(rng.integers(1, 4)), float(rng.random()), float(rng.random())]),
-    }
-    for family, (cols, metric, draw) in csv_layout.items():
-        path = root / BT.CSV_FAMILIES[family]["file"]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        extra = ["arch_str"] if family == "nb201" else []
-        with open(path, "w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(cols + extra + [metric, "blackbox", "task"])
-            for task in ("north", "south"):
-                for _ in range(250):
-                    w.writerow(draw() + (["|op|"] if extra else []) + [float(rng.random()), family, task])
-        files.append(path)
-    manifest = {"lookup_benchmarks": [{"files": {str(p.relative_to(root)): {"sha256": BT.sha256_file(p)}}}
-                                      for p in files]}
+                                        "best_valid/error_rate": best, "valid/error_rate": [best + 0.2, best],
+                                        "test/error_rate": [0.5]}) + "\n")
+        entries["PD1"].append(rel)
+    manifest = {"lookup_benchmarks": [{"name": name, "folder": "raw/lookup/x",
+                                       "files": {rel: {"sha256": BT.sha256_file(root / rel)} for rel in rels}}
+                                      for name, rels in entries.items()]}
     (root / "MANIFEST.json").write_text(json.dumps(manifest))
     return root
 
 
-def open_gate(family):
-    return {**BT.GATES[family], "passed": True, "commit_time": "2026-12-08T12:58:24-05:00"}
+@pytest.fixture(autouse=True)
+def committed_fingerprints(monkeypatch):
+    """A synthetic stand-in for the committed fingerprints (the full guard still runs through HeldOutGuard.default)."""
+    monkeypatch.setattr(G, "load_fingerprints", lambda *a, **k: [G.build_fingerprint("ETTh1_T336", heldout_like())])
 
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    """The whole pipeline, run twice into two folders (determinism), on the synthetic external folder, with the
-    LCBench registration gate open."""
     base = tmp_path_factory.mktemp("rl4build")
-    ext = write_external(base / "external", lcbench=True)
-    outs = []
+    ext = write_external(base / "external")
+    out = base / "out"
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(BT, "gate_status", open_gate)
-        for name in ("out1", "out2"):
-            out = base / name
-            argv = ["--external", str(ext), "--out", str(out), "--workers", "1"]
-            BT.main(["tier-a", *argv, "--note", "synthetic fixture"])
-            BT.main(["tier-b", *argv, "--tier-b-scale", "0.004"])
-            BT.main(["teachers", *argv, "--teacher-groups", "6"])
-            BT.main(["verify", *argv])
-            outs.append(out)
-    return ext, outs
+        mp.setattr(G, "load_fingerprints", lambda *a, **k: [G.build_fingerprint("ETTh1_T336", heldout_like())])
+        body = BT.main(["tier-a", "--external", str(ext), "--out", str(out), "--lcbench-tasks", *LCB_TASKS,
+                        "--lcbench-names", *LCB_NAMES])
+    return ext, out, {r["id"]: r for r in body["tables"]}
 
 
-def rows_by_id(manifest):
-    return {r["id"]: r for r in manifest["tier_a"]}
+# CG15: Tier A converters.
 
-
-# Units.
-
-def test_prebinning_matches_from_records():
+def test_hpob_converter_follows_the_split_files():
+    lists = {"pool": {"5970": ["31", "3"], "7607": ["9983"]}, "v": {"5970": ["6"]}, "test": {"5970": ["9983"]}}
+    assert BT.hpob_refusal("5970", "31", "pool", lists) is None
+    assert "not listed" in BT.hpob_refusal("5970", "77", "pool", lists)
+    assert "not listed" in BT.hpob_refusal("5970", "31", "v", lists)
+    assert "meta-test pair" in BT.hpob_refusal("5970", "9983", "pool", {**lists, "pool": {"5970": ["9983"]}})
+    assert BT.hpob_refusal("7607", "9983", "pool", lists) is None
+    assert "another search space" in BT.hpob_refusal("7607", "9983", "pool", lists, rule="tasks")
+    assert "RQ1-T" in BT.hpob_refusal("5970", "9983", "test", lists)
     rng = np.random.default_rng(1)
-    records = [{"a": float(rng.random()), "b": int(rng.integers(3)), "c": float(rng.normal()), "value": float(rng.random())}
-               for _ in range(300)]
-    kw = dict(table_id="t", dataset="d", source="s", source_sha256="0" * 64, metric="m", metric_split="validation")
-    raw = T.from_records(records, ["a", "b", "c"], "value", **kw)
-    codes = BT.bin_columns({f: [r[f] for r in records] for f in "abc"}, "abc")
-    pre = [{**{f: codes[f][i] for f in "abc"}, "value": r["value"]} for i, r in enumerate(records)]
-    binned = T.from_records(pre, ["a", "b", "c"], "value", **kw)
-    assert binned.content_digest() == raw.content_digest()
-    assert binned.params["merged"] == raw.params["merged"]
+    xy = _xy(rng, 400, 4)
+    table = BT.hpob_table("5970", "31", xy["X"], xy["y"], "pool", lists, {"path": "hpob.json", "sha256": "a" * 64})
+    assert table.provenance.metric_split == "unstated" and table.params["pool_source"] == "hpob"
+    assert sum(len(table.obs[c]) for c in table.space.ids) == 400 and len(table.space) >= 100
+    assert all(len(table.space.domains[f]) <= 4 for f in table.space.fields)
+    with pytest.raises(G.HeldOutTableError, match="not listed"):
+        BT.hpob_table("5970", "77", xy["X"], xy["y"], "pool", lists, {"path": "hpob.json", "sha256": "a" * 64})
+    hpob = G.ProvenanceAllowlist(sources=frozenset({"a" * 64}), unstated_sources=frozenset({"a" * 64}))
+    assert G.BundleGuard(hpob, [table.content_digest()]).reason(table) is None
+    assert "unstated" in G.BundleGuard(G.ProvenanceAllowlist(sources=frozenset({"a" * 64})),
+                                       [table.content_digest()]).reason(table)
 
 
-def test_dedupe_keeps_first_row_per_cell_and_curves():
-    rng = np.random.default_rng(2)
-    cols = {"a": [float(x) for x in rng.random(600)], "b": [float(x) for x in rng.random(600)],
-            "c": [int(x) for x in rng.integers(0, 3, 600)]}
-    keep = BT.dedupe_cells(cols, ["a", "b", "c"], list(range(600)))
-    assert keep == sorted(keep) and keep[0] == 0
-    sub = {f: [cols[f][i] for i in keep] for f in cols}
-    codes = BT.bin_columns(sub, list(cols))
-    cells = {tuple(codes[f][j] for f in cols) for j in range(len(keep))}
-    assert len(cells) == len(keep)
-    records = [{**{f: codes[f][j] for f in cols}, "value": 1.0 + j, "cost": 5, "curve": [2.0 + j, 1.0 + j, 1.0 + j, 1.0 + j, 1.0 + j]}
-               for j in range(len(keep))]
-    t = T.from_records(records, list(cols), "value", table_id="t", dataset="d", source="s", source_sha256="0" * 64,
-                       metric="m", metric_split="validation", cost_key="cost", curve_key="curve")
-    assert t.params["merged"] == 0 and t.has_curves
+def test_hpob_split_lists_come_from_the_files_keys_only(tmp_path):
+    path = tmp_path / "meta.json"
+    path.write_text(json.dumps({"5970": {"31": {"X": [[0.1]], "y": [[0.5]]}, "3": {"X": [[0.2]], "y": [[0.4]]}},
+                                "4796": {"10101": {"X": [[0.3]], "y": [[0.1]]}}}))
+    assert BT.object_keys(path) == {"4796": ["10101"], "5970": ["3", "31"]}
 
 
-def test_table_file_round_trip_and_determinism(tmp_path):
-    space = T.Space.product({"p": [0, 1, 2], "q": ["u", "v"], "r": [0.5, 1.5, 2.5]})
-    sur = T.surrogate_table(space, 11, "tbp-t-0000", T.SurrogatePrior(seeds=(2, 2), diverge_rate=(0.2, 0.2)))
-    data = BT.table_bytes(sur)
-    assert data == BT.table_bytes(sur)
-    path = tmp_path / "t.npz"
-    path.write_bytes(data)
-    back = BT.load_table(path)
-    assert back.content_digest() == sur.content_digest()
-    assert back.latent == sur.latent and back.n_diverged == sur.n_diverged
-    cid = sur.space.ids[0]
-    assert back.obs[cid] == sur.obs[cid]
-    assert back.provenance == sur.provenance and back.has_curves == sur.has_curves
+def test_tier_a_stage_keeps_refuses_and_drops_by_a42_5(built):
+    ext, out, rows = built
+    for kept in ("hpob-5970-31", "hpob-5970-3", "hpob-7607-9983", "hpob-5970-6"):
+        assert rows[kept]["status"] == "kept", rows[kept]
+    assert rows["hpob-5970-6"]["side"] == "v" and rows["hpob-5970-31"]["side"] == "pool"
+    assert rows["hpob-4796-31"]["status"] == "dropped" and "under 100" in rows["hpob-4796-31"]["reason"]
+    assert not any("10101" in i for i in rows) and not any(r.get("side") == "test" for r in rows.values())
+    for family in BT.REFUSED_FAMILIES:
+        assert rows[f"{family}:*"]["status"] == "refused" and rows[f"{family}:*"]["opened"] is False
+    for task in LCB_TASKS:
+        row = rows[f"lcb-{task}"]
+        assert row["status"] == "kept" and row["has_curves"] and row["metric_split"] == "validation"
+        table = BT.load_table(out / row["file"])
+        assert table.content_digest() == row["content_digest"] and table.full_run_epochs == BT.LCBENCH_EPOCHS
+        draws = [o for c in table.space.ids for o in table.obs[c].values()]
+        assert len(draws) == 300 and all(len(o.val_curve) == 50 and o.best == o.val_curve[-1] for o in draws)
+        assert TEST_CE not in {round(v, 6) for o in draws for v in (*o.val_curve, o.best)}
+    pd1 = [r for r in rows.values() if r["family"] == "pd1"]
+    assert len(pd1) == 2 and all(r["status"] == "kept" and r["has_curves"] for r in pd1)
+    guard = BT.full_guard(ext / "MANIFEST.json")
+    for row in rows.values():
+        if row["status"] == "kept":
+            table = BT.load_table(out / row["file"])
+            assert hashlib.sha256((out / row["file"]).read_bytes()).hexdigest() == row["file_sha256"]
+            assert guard.reason(table) is None and len(table.space) >= BT.MIN_CELLS
 
 
-def test_hpob_test_ids_from_keys(tmp_path):
-    path = tmp_path / "test.json"
-    path.write_text('{"5970": {"9983": {"X": [[0.1, 0.2]], "y": [[0.5]]}, "31": {"X": [[1.0]], "y": [[0.7]]}},'
-                    ' "4796":{"10101":{"X":[[0.3]],"y":[[0.1]]}}}')
-    assert BT.hpob_test_ids(path) == {"4796": ["10101"], "5970": ["31", "9983"]}
+def test_lcbench_waits_for_a41_s_items(tmp_path, monkeypatch):
+    ext = write_external(tmp_path / "ext")
+    (ext / BT.LCBENCH_FILE).write_text("TRIPWIRE: never parsed while A41's items are not committed")
+    monkeypatch.setattr(BT, "lcbench_gate", lambda: {"passed": False})
+    body = BT.main(["tier-a", "--external", str(ext), "--out", str(tmp_path / "out"), "--families", "lcbench"])
+    assert [r["status"] for r in body["tables"]] == ["deferred"]
 
 
-@pytest.mark.parametrize("table_id,ok", [("hpob-5970-31", True), ("lcb-Fashion-MNIST", True), ("lcb-settle", False),
-                                         ("pd1-fluid", False), ("x-ILI", False), ("pd1-ettm2", False),
-                                         ("tbp-t-0001", True)])
-def test_id_words(table_id, ok):
-    assert (BT.id_reason(table_id) is None) is ok
+def test_the_a41_gate_reads_the_committed_items():
+    gate = BT.lcbench_gate()
+    assert gate["items"] == list(BT.A41_ITEMS) and gate["passed"] is (not gate["missing"] and not gate["changed"])
+    assert gate["missing"] == []
 
 
-def test_value_copy_of_a_held_out_table_is_refused():
-    """Positive control: a candidate whose records copy a held-out table (here the fixtures' stand-in) is refused
-    by the guard's value rules on the build path."""
-    held = heldout_like()
-    BT._WORKER.clear()
-    BT._WORKER.update({"guard": fixture_guard(), "held": BT.HeldOutTests({}, "f" * 64)})
-    cids = list(held.space.ids)
-    columns = {f: [held.space.choices[c][f] for c in cids] for f in held.space.fields}
-    spec = {"table_id": "pd1-copy-1", "family": "pd1", "benchmark": "PD1", "task": "copy", "dataset": "pd1-copy",
-            "sources": [], "provenance_source": {"path": "x", "sha256": "0" * 64}, "columns": columns,
-            "fields": list(held.space.fields), "values": [held.true_value(c) for c in cids], "costs": None,
-            "curves": None, "minimise": True, "metric": "m", "metric_split": "validation", "charge_unit": "lookup",
-            "dedupe": False, "side": None, "description": "copy", "extra": {}}
-    BT._WORKER["guard"] = G.HeldOutGuard(BT._WORKER["guard"].fingerprints,
-                                         G.ProvenanceAllowlist(sources=frozenset({"0" * 64})))
-    row = BT.check_candidate(spec)
-    assert row["status"] == "refused" and row["reason_class"].startswith("value_"), row["reason"]
+# CG16: pool weighting by source.
+
+def test_pool_draws_pick_a_source_uniformly_then_a_table_within_it():
+    from leaguetst.rl4.core import TableSampler
+
+    def tagged(seed, source):
+        table = T.surrogate_table(T.Space.product({"a": [0, 1, 2], "b": [0, 1]}), seed, f"{source}-{seed}")
+        table.params["pool_source"] = source
+        return table
+
+    pool = ([tagged(i, "hpob") for i in range(8)] + [tagged(10 + i, "lcbench") for i in range(2)]
+            + [tagged(20, "pd1")] + [tagged(30 + i, "tier_c") for i in range(3)])
+    sampler = TableSampler([pool[0].space], pool=pool, mixture={"pool": 1.0}, antithetic=False)
+    drawn = sampler(4000, 0, np.random.default_rng(5))
+    shares = {s: sum(t.params["pool_source"] == s for t in drawn) / len(drawn) for s in ("hpob", "lcbench", "pd1", "tier_c")}
+    assert all(abs(v - 0.25) < 0.03 for v in shares.values()), shares
+    hpob = [t.table_id for t in drawn if t.params["pool_source"] == "hpob"]
+    assert all(abs(hpob.count(f"hpob-{i}") / len(hpob) - 1 / 8) < 0.04 for i in range(8))
 
 
-def test_hpob_meta_test_refusal_rule():
-    held = BT.HeldOutTests({"5970": ["9983"]}, "a" * 64)
-    space = T.Space.product({"x0": [0, 1, 2], "x1": [0, 1]})
-    vals = {c: [1.0 + i] for i, c in enumerate(space.ids)}
-    obs = {c: T.seed_observations(v, [1]) for c, v in vals.items()}
-    prov = T.Provenance(tier="A", builder="converter.from_records", source="s", source_sha256="b" * 64, metric="m",
-                        metric_split="cv")
-    t = T.Table("hpob-5970-9983", "d", space, obs, prov, 1, params={"hpob_space": "5970", "hpob_task": "9983"})
-    assert "RQ1-T" in held.reason(t)
-    t2 = T.Table("x", "d", space, obs, replace_sha(prov, "a" * 64), 1)
-    assert "meta-test file" in held.reason(t2)
-    other = T.Table("hpob-7607-9983", "d", space, obs, prov, 1, params={"hpob_space": "7607", "hpob_task": "9983"})
-    assert "another search space" in held.reason(other)
-    assert BT.HeldOutTests({"5970": ["9983"]}, "a" * 64, rule="pairs").reason(other) is None
-    assert "RQ1-T" in BT.HeldOutTests({"5970": ["9983"]}, "a" * 64, rule="pairs").reason(t)
+# CG17: Tier C.
+
+def _xt_rows(task, rng, n=BT.TIER_C_CONFIGS, item="XT"):
+    space = T.patchtst_space()
+    s296 = [c for c in space.ids if space.choices[c]["n_heads"] == 4 and space.choices[c]["dropout"] in (0.0, 0.2)]
+    rows = []
+    for cid in s296[:n]:
+        v = float(0.3 + rng.random())
+        rows.append({"item": item, "seed": BT.TIER_C_SEED, "dataset": task, "config_id": cid,
+                     "model_config": dict(space.choices[cid]), "val_curve": [v + 0.1, v], "train_curve": [v + 0.2, v],
+                     "best_val_mse": v, "epochs_run": 2})
+    return rows
 
 
-def replace_sha(prov, sha):
-    from dataclasses import replace
-
-    return replace(prov, source_sha256=sha, root_sha256=sha)
+def _split():
+    return json.loads((ROOT / "configs" / "external_tasks.json").read_text())["split"]
 
 
-# The whole pipeline on the synthetic folder.
+def test_tier_c_is_checked_by_the_split_digest_side_and_r8():
+    split = _split()
+    groups = split["groups"]
+    train_task, held_task = groups[split["train"][0]][0], groups[split["held_out"][0]][0]
+    rng = np.random.default_rng(3)
+    manifest = {"content_check": {"threshold": 0.98, "worst": {"r": 0.61}}}
+    table = BT.tier_c_table(train_task, _xt_rows(train_task, rng), manifest, split, "/x/ledger.jsonl")
+    assert len(table.space) == 296 and table.provenance.tier == "C" and table.params["pool_source"] == "tier_c"
+    allow = G.ProvenanceAllowlist(sources=frozenset({table.provenance.source_sha256}))
+    assert G.BundleGuard(allow, [table.content_digest()]).reason(table) is None
+    with pytest.raises(G.HeldOutTableError, match="held_out side"):
+        BT.tier_c_table(held_task, _xt_rows(held_task, rng), manifest, split, "/x/ledger.jsonl")
+    with pytest.raises(G.HeldOutTableError, match="ablation side"):
+        BT.tier_c_table(split["ablation"][0], _xt_rows(split["ablation"][0], rng), manifest, split, "/x/ledger.jsonl")
+    with pytest.raises(G.HeldOutTableError, match="digest"):
+        BT.tier_c_table(train_task, _xt_rows(train_task, rng), manifest, {**split, "seed": 1}, "/x/ledger.jsonl")
+    with pytest.raises(G.HeldOutTableError, match="not s296"):
+        BT.tier_c_table(train_task, _xt_rows(train_task, rng, n=200), manifest, split, "/x/ledger.jsonl")
+    with pytest.raises(G.HeldOutTableError, match="below 0.98"):
+        BT.tier_c_table(train_task, _xt_rows(train_task, rng), {"content_check": {"worst": {"r": 0.985}}}, split,
+                        "/x/ledger.jsonl")
+    from leaguetst.external.rq3x_guard import RQ3XFirewall
 
-def test_tier_a_refusals_drops_and_kept(built):
-    _, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    rows = rows_by_id(m)
-    assert rows["hpob-5970-31"]["status"] == "kept" and rows["hpob-5970-31"]["metric_kind"] == "cv"
-    assert rows["hpob-5970-257"]["reason_class"] == "metric_unstated"
-    assert rows["hpob-4796-31"]["status"] == "dropped" and rows["hpob-4796-31"]["reason_class"].startswith("size_")
-    assert not any(r["id"] in ("hpob-5970-9983", "hpob-4796-10101") for r in m["tier_a"])
-    held = m["held_out"]["hpob_meta_test"]
-    assert held["tasks"] == ["9983", "10101"] and held["rule"] == "tasks"
-    shared = rows["hpob-7607-9983"]
-    assert shared["status"] == "refused" and shared["reason_class"] == "hpob_meta_test" and shared["shares_meta_test_task"]
-    assert "configs" not in shared  # refused before its values were converted
-    assert held["train_val_tables_on_test_task_ids"] == 1
-    for family, cls in (("nb201", "metric_test"), ("deepar", "metric_test"), ("fcnet", "metric_unstated"),
-                        ("xgboost", "metric_unstated")):
-        fam = [r for r in m["tier_a"] if r["family"] == family]
-        assert fam and all(r["status"] == "refused" and r["reason_class"] == cls for r in fam)
-    gate = m["gates"]["lcbench"]
-    assert gate["passed"] and gate["first_read_after_commit"] and gate["first_read"] and gate["commit"].startswith("78ebde3e")
-    assert m["notes"] == ["synthetic fixture"] and m["summary"]["deferred_families"] == []
-    assert rows["lcb-flu_cases"]["reason_class"] == "id_word"
-    assert rows["lcb-covid-like"]["reason_class"] == "name"
-    lcb = rows["lcb-alpha"]
-    assert lcb["status"] == "kept" and lcb["has_curves"] and lcb["charge_unit"] == "epoch"
-    assert lcb["full_run_epochs"] == 11 and lcb["merged"] == 0 and lcb["deduplicated"] >= 0
-    assert "optimizer" in lcb["constant_fields_dropped"]
-    table = BT.load_table(out / lcb["file"])
-    assert table.has_curves and all(len(o.val_curve) == 11 for v in table.obs.values() for o in v.values())
-    pd1 = rows["pd1-cifar10-wide_resnet-256"]
-    assert pd1["status"] == "kept" and pd1["configs"] >= 200 and pd1["n_diverged"] > 0
-    for r in m["tier_a"]:
-        if r["status"] == "kept":
-            assert r["configs"] >= BT.MIN_CONFIGS and len(r["fields"]) >= BT.MIN_FIELDS
-            assert BT.id_reason(r["id"]) is None
-    s = m["summary"]
-    assert s["refusals_by_reason"]["metric_test"] == 4 and s["candidates"] == len(m["tier_a"])
+    with pytest.raises(RQ3XFirewall):
+        BT.tier_c_table(train_task, _xt_rows(train_task, rng) + _xt_rows(train_task, rng, 1, "RQ3X_S296"), manifest,
+                        split, "/x/ledger.jsonl")
+    with pytest.raises(RQ3XFirewall):
+        BT.tier_c_table(train_task, _xt_rows(train_task, rng), manifest, split, str(ROOT / "results" / "rq3x" / "x.jsonl"))
 
 
-def test_tables_load_and_pass_the_guard(built):
-    ext, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    guard = BT.make_guard(ext / "MANIFEST.json", [m["held_out"]["hpob_meta_test"]["sha256"]])
-    for r in m["tier_a"]:
-        if r["status"] == "kept":
-            t = BT.load_table(out / r["file"])
-            assert t.content_digest() == r["content_digest"] and guard.reason(t) is None
-            assert t.provenance.metric_split in ("validation", "cv")
+def test_the_builder_and_its_libraries_never_load_the_later_module():
+    code = ("import sys, importlib.util; sys.path.insert(0, '.');"
+            "spec = importlib.util.spec_from_file_location('bt', 'scripts/rl4_build_tables.py');"
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m);"
+            "import leaguetst.rl4.teachers, leaguetst.rl4.freeze, leaguetst.rl4.tablefile, leaguetst.rl4.core;"
+            "assert 'leaguetst.external.later' not in sys.modules, 'later loaded'")
+    done = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[-2000:]
 
 
-def test_split_drawn_and_recorded(built):
-    _, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    rows = rows_by_id(m)
-    assert rows["hpob-5970-6"]["split"] == "meta_val" and rows["hpob-5970-31"]["split"] == "train"
-    assert m["split"]["draws"]["pd1"]["meta_val"]
-    kept = [r for r in m["tier_a"] if r["family"] == "lcbench" and r["status"] == "kept"]
-    assert sum(r["split"] == "meta_val" for r in kept) == 2
-    assert m["split"]["draws"]["lcbench"]["seed"] == BT.derive_seed("split:lcbench")
+# CG18: the teacher runner.
+
+def _teacher_core(pool=()):
+    from leaguetst.rl4 import objective
+    from leaguetst.rl4.core import Core, TableSampler
+
+    space = T.Space.product({"a": [0, 1, 2, 3], "b": [0, 1, 2], "c": ["x", "y"]})
+    return Core(TableSampler([space], pool=list(pool)), [], G.BundleGuard(fixture_allowlist()), objective.MAIN_V4,
+                anonymise_share=0.5, seed=0)
 
 
-def test_lcbench_stays_closed_without_its_registration_commit(tmp_path, monkeypatch, built):
-    """With the RQ2-LCB commit absent from the checkout, no LCBench file is opened (the file is a tripwire), the
-    family is one deferred row, its split draw waits with its seed recorded, and the other draws do not move."""
-    monkeypatch.setitem(BT.GATES, "lcbench", {**BT.GATES["lcbench"], "commit": "0" * 40})
-    ext = write_external(tmp_path / "ext", lcbench=False)
-    BT.main(["tier-a", "--external", str(ext), "--out", str(tmp_path / "out"), "--workers", "1",
-             "--families", "pd1", "lcbench"])
-    m = json.loads((tmp_path / "out" / "MANIFEST.json").read_text())
-    lcb = [r for r in m["tier_a"] if r["family"] == "lcbench"]
-    assert len(lcb) == 1 and lcb[0]["status"] == "deferred" and lcb[0]["files_opened"] == []
-    assert "not in this checkout" in lcb[0]["reason"] and not m["gates"]["lcbench"]["passed"]
-    assert m["summary"]["deferred_families"] == ["lcbench"]
-    draw = m["split"]["draws"]["lcbench"]
-    assert draw["status"] == "deferred" and draw["meta_val"] == [] and draw["seed"] == BT.derive_seed("split:lcbench")
-    full = json.loads((built[1][0] / "MANIFEST.json").read_text())
-    assert m["split"]["draws"]["pd1"] == full["split"]["draws"]["pd1"]
+def test_teacher_runner_runs_four_tpe_searches_at_k8_and_keeps_the_best_two(tmp_path, capsys):
+    from leaguetst.rl4 import teachers as TE
+
+    core = _teacher_core()
+    tables = TE.teacher_tables(core, n=3)
+    assert [t.table_id for t in tables] == [t.table_id for t in TE.teacher_tables(_teacher_core(), n=3)]
+    body = TE.run_teachers(core, tmp_path / "t", tables=tables)
+    assert capsys.readouterr().out == ""
+    assert body["episodes"] == 12 and body["selected_episodes"] == 6 and body["k"] == 8 and body["budget"] == 50
+    assert body["sampler_seed"] == 20261208 and body["search_seeds"] == [0, 1, 2, 3]
+    records = [json.loads(x) for x in (tmp_path / "t" / "episodes.jsonl").read_text().splitlines()]
+    rows = [json.loads(x) for x in (tmp_path / "t" / "sft_rows.jsonl").read_text().splitlines()]
+    assert len(rows) == body["R"] and all(r["k"] == 8 for r in rows)
+    for i in range(3):
+        mine = sorted((r for r in records if r["table_index"] == i), key=lambda r: (-r["terminal_return"], r["episode_id"]))
+        assert [r["selected"] for r in mine] == [True, True, False, False] and {r["teacher"] for r in mine} == {"tpe"}
+        assert sorted(r["search_seed"] for r in mine) == [0, 1, 2, 3]
+    assert all(r["rows"][0]["observation"]["fields"] for r in records)
+    with pytest.raises(ValueError, match="k = 8"):
+        TE.run_teachers(core, tmp_path / "u", tables=tables, k=4)
+    with pytest.raises(SystemExit, match="A42's commit"):
+        BT.main(["teachers", "--out", str(tmp_path / "x")])
 
 
-def test_gate_reads_only_the_commit():
-    status = BT.gate_status("lcbench")
-    assert status["passed"] or "not in this checkout" in status["reason"]
+class _Recorder:
+    """A ClaudePolicy that keeps the observation of its current step for the fake SDK."""
+
+    def __init__(self, policy):
+        self.policy, self.obs = policy, None
+        original = policy.step
+
+        def step(obs, k, rng_seed):
+            self.obs = obs
+            return original(obs, k, rng_seed)
+
+        policy.step = step
 
 
-def test_tier_b_recipe_regenerates(built):
-    _, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    entries = m["tier_b"]["entries"]
-    kinds = {(e["kind"], e["split"]) for e in entries}
-    assert kinds == {("patchtst", "train"), ("patchtst", "meta_val"), ("tier_a", "train"), ("tier_a", "meta_val")}
-    sides = {r["id"]: r["split"] for r in m["tier_a"] if r["status"] == "kept"}
-    BT._WORKER.clear()
-    BT._WORKER.update({"out": str(out), "cache": {}})
-    for e in entries:
-        if e["kind"] == "tier_a":
-            assert sides[e["space"]] == e["split"]
-        t = BT.tier_b_table(e)
-        assert t.provenance.builder == "generator.surrogate" and t.params["seed"] == e["seed"]
-    assert m["verify"]["passed"]
+def _fake_claude(tmp_path, stop_reason="end_turn"):
+    from leaguetst.rl4.claude import budget
+    from leaguetst.rl4.claude.client import ClaudeClient
+    from leaguetst.rl4.claude.teacher import ClaudePolicy
+    from leaguetst.rl4.llm.prompt import config_key, encode_answer
+
+    holder = {}
+
+    class SDK:
+        messages = None
+
+        def __init__(self):
+            self.messages = self
+            self.calls = 0
+
+        def __call__(self, key):
+            return self
+
+        def create(self, **body):
+            self.calls += 1
+            obs = holder["rec"].obs
+            names = list(obs.fields)
+            seen = {config_key(c, names) for c, _, _ in obs.history}
+            fresh = [c for c in obs.configs if config_key(c, names) not in seen][:8]
+            return types.SimpleNamespace(
+                content=[types.SimpleNamespace(type="text", text=encode_answer(fresh, obs.fields))],
+                stop_reason=stop_reason, model=body["model"], _request_id=f"r{self.calls}",
+                usage=types.SimpleNamespace(input_tokens=900, cache_creation_input_tokens=0, cache_read_input_tokens=0,
+                                            output_tokens=150))
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    key = tmp_path / "anthropic.env"
+    key.write_text("ANTHROPIC_API_KEY=sk-ant-test-0123456789abcdef\n")
+    spec = budget.PHASES["teacher"]
+    sdk = SDK()
+    client = ClaudeClient(budget.SONNET, spec.effort, spec.max_tokens, key_file=key, sdk_factory=sdk)
+    policy = ClaudePolicy(client, spec)
+    holder["rec"] = _Recorder(policy)
+    return policy, sdk
 
 
-def test_teacher_episodes(built):
-    ext, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    path = out / m["teachers"]["file"]
-    records = [json.loads(line) for line in path.read_text().splitlines()]
-    assert len(records) == 6 * len(BT.TEACHER_MEMBERS) == m["teachers"]["episodes"]
-    train = {r["id"] for r in m["tier_a"] if r["status"] == "kept" and r["split"] == "train"}
-    train |= {e["table_id"] for e in m["tier_b"]["entries"] if e["split"] == "train"}
-    for rec in records:
-        assert rec["table"] in train and rec["split"] == "train" and rec["table_id"].startswith("tab")
-        assert rec["budget"] in (25.0, 50.0) and rec["budget_total"] == pytest.approx(rec["budget"], abs=0.05)
-        assert rec["epochs_charged"] <= rec["budget"] * rec["full_run_epochs"] + 1e-9
-        assert 0.0 <= rec["terminal_reward"] <= 1.0
-        assert len(rec["steps"]) <= 64 and all(len(s["proposals"]) == 1 for s in rec["steps"])
-        assert [s["n_history"] for s in rec["steps"]] == sorted(s["n_history"] for s in rec["steps"])
-    trajs = BT.load_trajectories(path)
-    assert len(trajs) == len(records) and trajs[0].steps[-1][0].history
-    rows = BT.trajectory_steps(records[0])
-    assert rows[0]["observation"]["history"] == [] and rows[-1]["step"] == len(records[0]["steps"]) - 1
-    # The critic's ruling: tables x 4 TPE searches, distinct tables, one budget per table, best 2 kept per table.
-    assert all(rec["teacher"] == "tpe" and rec["git"] == m["teachers"]["git"] for rec in records)
-    by_table = {}
-    for rec in records:
-        by_table.setdefault(rec["table_id"], []).append(rec)
-    assert len(by_table) == 6 == m["teachers"]["tables"]
-    for recs in by_table.values():
-        assert len(recs) == 4 and len({r["budget"] for r in recs}) == 1
-        ranked = sorted(recs, key=lambda r: (-r["terminal_reward"], r["episode_id"]))
-        assert [r["selected"] for r in ranked] == [True, True, False, False]
-    selected = [json.loads(line) for line in (out / m["teachers"]["selected_file"]).read_text().splitlines()]
-    assert len(selected) == 12 == m["teachers"]["selected"] and all(r["selected"] for r in selected)
+def test_claude_replaces_tpe_table_by_table_while_four_whole_searches_fit(tmp_path):
+    from leaguetst.rl4 import teachers as TE
+    from leaguetst.rl4.claude.budget import BudgetGuard
+
+    core = _teacher_core()
+    tables = TE.teacher_tables(core, n=3)
+    policy, sdk = _fake_claude(tmp_path)
+    probe = TE.ClaudeTeacher(policy, BudgetGuard(tmp_path / "probe.jsonl"), tmp_path / "tx")
+    TE.anonymise(core, tables[0], 0)
+    amount = probe.amount(core, tables[0], 8)
+    # the cap buys table 0's four whole-search reservations and nothing more once table 0 has spent anything
+    guard = BudgetGuard(tmp_path / "spend.jsonl", cap=4 * amount + 1e-7)
+    claude = TE.ClaudeTeacher(policy, guard, tmp_path / "tx")
+    body = TE.run_teachers(core, tmp_path / "t", tables=tables, claude=claude)
+    records = [json.loads(x) for x in (tmp_path / "t" / "episodes.jsonl").read_text().splitlines()]
+    teachers = [{r["teacher"] for r in records if r["table_index"] == i} for i in range(3)]
+    assert teachers == [{policy.client.model}, {"tpe"}, {"tpe"}]
+    assert body["claude"]["tables_replaced"] == 1 and "table 1" in body["claude"]["stopped"]
+    assert all(r["transcript_sha256"] for r in records if r["table_index"] == 0)
+    assert 0 < guard.committed() <= 4 * amount
+    assert records[0]["rows"][0]["observation"]["anonymised"] is True
+    refusing, _ = _fake_claude(tmp_path / "r", stop_reason="refusal")
+    claude = TE.ClaudeTeacher(refusing, BudgetGuard(tmp_path / "r" / "spend.jsonl"), tmp_path / "r" / "tx")
+    TE.run_teachers(_teacher_core(), tmp_path / "r" / "t", tables=TE.teacher_tables(_teacher_core(), n=1), claude=claude)
+    records = [json.loads(x) for x in (tmp_path / "r" / "t" / "episodes.jsonl").read_text().splitlines()]
+    assert {r["teacher"] for r in records} == {"tpe"} and claude.results and claude.results[0]["status"] == "failed"
 
 
-def test_teacher_accounting_replays_through_the_oracle(built):
-    """Re-running a recorded episode's proposals through env.Episode (replay.Oracle) reproduces its history."""
-    ext, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    rec = json.loads((out / m["teachers"]["file"]).read_text().splitlines()[0])
-    lookup = {r["id"]: r for r in m["tier_a"] if r["status"] == "kept"}
-    entries = {e["table_id"]: e for e in m["tier_b"]["entries"]}
-    BT._WORKER.clear()
-    BT._WORKER.update({"out": str(out), "cache": {}})
-    table = BT.load_table(out / lookup[rec["table"]]["file"]) if rec["tier"] == "A" else BT.tier_b_table(entries[rec["table"]])
-    from leaguetst.rl4.anonymize import View
+# CG19: XT-derived outputs and the freeze record.
 
-    labels = rec["view"]["labels"]
-    names = rec["view"]["names"]
-    fields = table.space.fields
-    to_label = tuple({_restore(table, f, v): lab for v, lab in labels[f]} for f in fields)
-    view = View(fields, tuple(names[f] for f in fields), to_label,
-                tuple(tuple(rec["fields"][names[f]]) for f in fields), rec["view"]["anonymised"], rec["view"]["order"])
-    episode = E.Episode(table, rec["budget"], rec["teacher_seed"], view, idle_limit=8)
-    for s in rec["steps"]:
-        obs = episode.observation()
-        assert [[c, v, e] for c, v, e in obs.history] == rec["history"][:s["n_history"]]
-        episode.step(s["proposals"])
+def test_xt_derived_outputs_are_written_unseen_and_the_freeze_record_holds_hashes_only(tmp_path, capsys):
+    from leaguetst.rl4 import freeze as F
+
+    secret = ["p16s16l1h4d16f2r2n0i", "p24s12l2h4d64f4r0n1i"]
+    files = {name: tmp_path / f"{name}.json" for name in F.XT_DERIVED}
+    digests = {name: F.write_hidden(path, {"configs": secret, "returns": [0.123456, 0.654321]})
+               for name, path in files.items()}
+    assert capsys.readouterr().out == ""
+    record = F.write_freeze_record(tmp_path / "freeze.json", {k: v for k, v in files.items()}, {"grpo_v3/p0": "b" * 64})
+    text = (tmp_path / "freeze.json").read_text()
+    assert record["xt_derived_sha256"] == digests and list(F.hashes_only(json.loads(text))) == []
+    assert not any(s in text for s in secret) and "0.123456" not in text
+    with pytest.raises(ValueError, match="hashes only"):
+        F.write_freeze_record(tmp_path / "f2.json", {k: digests[k] for k in F.XT_DERIVED}, {"p": "not a digest"})
+    with pytest.raises(ValueError, match="hashes only"):
+        F.write_freeze_record(tmp_path / "f3.json", {**{k: digests[k] for k in F.XT_DERIVED},
+                                                     "tpe_warm": json.dumps(secret)}, {})
+    with pytest.raises(ValueError, match="missing"):
+        F.write_freeze_record(tmp_path / "f4.json", {"tpe_warm": digests["tpe_warm"]}, {})
 
 
-def _restore(table, field, value):
-    for v in table.space.domains[field]:
-        if v == value and type(v) is type(value) or (isinstance(v, float) and isinstance(value, (int, float)) and v == value):
-            return v
-    raise KeyError(value)
+# The training bundle.
+
+def test_the_bundle_chains_the_tables_teachers_record_and_manifest(built, tmp_path):
+    from leaguetst.rl4 import teachers as TE
+    from leaguetst.rl4.core import make_core
+    from leaguetst.rl4.tablefile import bundle_pool
+
+    ext, out, rows = built
+    teachers = tmp_path / "teachers"
+    TE.run_teachers(_teacher_core(), teachers, tables=TE.teacher_tables(_teacher_core(), n=1))
+    bundle, manifest = tmp_path / "bundle", tmp_path / "training_bundle_manifest.json"
+    body = BT.build_bundle(out, bundle, ext, manifest, teachers)
+    kept = [r for r in rows.values() if r["status"] == "kept"]
+    assert body["pool"] == sum(r["side"] == "pool" for r in kept) and body["v"] == sum(r["side"] == "v" for r in kept)
+    assert body["recorded"] == len(kept)
+    files = json.loads(manifest.read_text())["files"]
+    assert {"guard_record.json", "pool.json", "v.json", "tier_b.json", "sft_rows.jsonl", G.EXTERNAL_MANIFEST,
+            G.TIER_C_SOURCES} <= set(files)
+    pool, v = bundle_pool(bundle, manifest)
+    assert {t.params["pool_source"] for t in pool} == {"hpob", "lcbench", "pd1"} and len(v) == 1
+    core = make_core("MAIN_V4", validation=1, space={"a": [0, 1, 2], "b": [0, 1]}, bundle=str(bundle),
+                     bundle_manifest=str(manifest))
+    assert core.guard.record_sha256 and len(core.sampler.pool) == len(pool)
+    core.guard.check(pool)
+    drawn = core.training_tables(60, 0, np.random.default_rng(1))
+    roots = {t.provenance.root_digest or t.content_digest() for t in drawn if t.provenance.tier == "A"}
+    assert roots and roots <= {t.content_digest() for t in pool}
+    assert {t.params.get("pool_source") for t in drawn if t.provenance.tier == "A"} <= {"hpob", "lcbench", "pd1"}
+    with pytest.raises(SystemExit, match="not empty"):
+        BT.build_bundle(out, bundle, ext, tmp_path / "again.json")
 
 
-def test_teacher_refuses_non_training_tables(built):
-    ext, (out, _) = built
-    m = json.loads((out / "MANIFEST.json").read_text())
-    val = next(r for r in m["tier_a"] if r["status"] == "kept" and r["split"] == "meta_val")
-    BT._WORKER.clear()
-    BT._WORKER.update({"out": str(out), "cache": {}, "lookup": {val["id"]: {**val}},
-                       "held": BT.HeldOutTests({}, "f" * 64)})
-    with pytest.raises(RuntimeError, match="not a training-side table"):
-        BT._load_training_table({"table_id": val["id"], "tier": "A"})
-    plan = BT.teacher_plan(m, 10)
-    assert len({g["table_id"] for g in plan}) == 10
-    with pytest.raises(SystemExit, match="training side holds"):
-        BT.teacher_plan(m, 10_000)
-    train = {r["id"] for r in m["tier_a"] if r["status"] == "kept" and r["split"] == "train"}
-    train |= {e["table_id"] for e in m["tier_b"]["entries"] if e["split"] == "train"}
-    assert all(g["table_id"] in train for g in plan)
-
-
-def test_pipeline_is_deterministic(built):
-    _, (a, b) = built
-    ma, mb = (json.loads((d / "MANIFEST.json").read_text()) for d in (a, b))
-    for key in ("tier_a", "tier_b", "held_out", "rules"):
-        assert ma[key] == mb[key]
-    assert ma["split"]["draws"] == mb["split"]["draws"]
-    assert ma["teachers"]["sha256"] == mb["teachers"]["sha256"]
-    for r in ma["tier_a"]:
-        if r["status"] == "kept":
-            assert hashlib.sha256((a / r["file"]).read_bytes()).hexdigest() == \
-                   hashlib.sha256((b / r["file"]).read_bytes()).hexdigest()
-
-
-def test_output_inside_repo_is_refused(tmp_path):
+def test_outputs_inside_the_repository_are_refused(tmp_path):
     with pytest.raises(SystemExit, match="inside the repository"):
-        BT.main(["verify", "--out", str(ROOT / "results" / "rl4_tables")])
+        BT.main(["tier-a", "--out", str(ROOT / "results" / "x")])
+
+
+def test_a_sparse_tier_a_space_is_relabelled_only_on_the_fields_it_allows():
+    """A Tier A space holds only the cells its records reached, so a block relabelling over every field may not
+    exist; the sampler relabels the fields that allow it and draws the table as it is when none does."""
+    from leaguetst.rl4.anonymize import relabel_fields
+    from leaguetst.rl4.core import TableSampler
+
+    full = T.Space.product({"a": [0, 1], "b": [0, 1, 2]})
+    assert relabel_fields(full) == ("a", "b")
+    holes = T.Space(("a", "b"), {f"{a}{b}": {"a": a, "b": b} for a in (0, 1) for b in (0, 1, 2) if (a, b) != (1, 2)})
+    assert relabel_fields(holes) == ()
+    rows = T.Space(("a", "b"), {f"{a}{b}": {"a": a, "b": b} for a in (0, 1) for b in (0, 1)})
+    assert relabel_fields(rows) == ("a", "b")
+    rng = np.random.default_rng(2)
+    records = [{"a": a, "b": b, "v": float(rng.random())} for a in (0, 1) for b in (0, 1, 2) if (a, b) != (1, 2)]
+    sparse = T.from_records(records, ("a", "b"), "v", table_id="tierA", dataset="d", source="s",
+                            source_sha256="a" * 64, metric="m", metric_split="validation")
+    sparse.params["pool_source"] = "pd1"
+    sampler = TableSampler([full], pool=[sparse], mixture={"relabelled": 0.5, "shuffled": 0.25, "subsample": 0.25},
+                           antithetic=False)
+    drawn = sampler(40, 0, np.random.default_rng(3))
+    assert len(drawn) == 40
+    assert {t.provenance.root_digest or t.content_digest() for t in drawn} == {sparse.content_digest()}

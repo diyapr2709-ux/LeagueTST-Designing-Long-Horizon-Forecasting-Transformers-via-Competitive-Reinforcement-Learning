@@ -397,15 +397,16 @@ def from_records(records: Iterable[Mapping[str, Any]], fields: Sequence[str], va
                  dataset: str, source: str, source_sha256: str, metric: str, metric_split: str, minimise: bool = True,
                  bins: int = 4, cost_key: str | None = None, seed_key: str | None = None, curve_key: str | None = None,
                  full_run_epochs: int | None = None, description: str = "") -> Table:
-    """A Tier A table from benchmark records.
+    """A Tier A table from benchmark records, by A42.5's converter rule.
 
-    A numeric field with more than ``bins`` distinct values is binned at its quantiles (codes 0 to bins - 1, low
-    to high); other fields keep their values. A score to maximise becomes one to minimise (the largest score minus
-    the score, plus a small offset). Records in the same binned config become its seeds when they carry distinct
-    seed values and are otherwise averaged (counted in params["merged"]); curves are kept only when nothing was
-    merged. A record without a cost is charged 1, so the budget counts lookups. The converter's input, before
-    binning and the flip, is kept as ``pre_transform`` for the guard's fingerprints. RQ3X rows and sources are
-    refused (A40 R8).
+    A numeric field with more than ``bins`` distinct values is binned at its quartiles (codes 0 to bins - 1, low
+    to high), computed from the configuration values only, never the responses; other fields keep their values. A
+    score to maximise becomes one to minimise (the largest score minus the score, plus a small offset). The records
+    that fall into one cell are kept as that cell's draws, as seeds are (in seed order, then record order), so a
+    lookup returns one record's value drawn by (search seed, cell) and training truth is the mean of the cell's
+    other records; each draw keeps its own curve. A record without a cost is charged 1, so the budget counts
+    lookups. The converter's input, before binning and the flip, is kept as ``pre_transform`` for the guard's
+    fingerprints. RQ3X rows and sources are refused (A40 R8).
     """
     refuse_rq3x_path(source, "RL table builder")
     records = refuse_rq3x_rows(records, "RL table builder")
@@ -431,30 +432,25 @@ def from_records(records: Iterable[Mapping[str, Any]], fields: Sequence[str], va
         cells: dict[str, dict] = {}
         for i, r in enumerate(records):
             choice = {f: columns[f][i] for f in fields}
-            cell = cells.setdefault(config_key(choice, fields), {"choice": choice, "by_seed": {}})
-            seed = r[seed_key] if seed_key else 0
-            entry = cell["by_seed"].setdefault(seed, {"values": [], "costs": [], "curves": []})
-            entry["values"].append(vals[i] if math.isfinite(vals[i]) else math.inf)
-            entry["costs"].append(max(1, int(round(float(r[cost_key])))) if cost_key else 1)
-            if curve_key:
+            cell = cells.setdefault(config_key(choice, fields), {"choice": choice, "draws": []})
+            curve = None
+            if curve_key and r.get(curve_key) is not None:
                 curve = np.asarray(r[curve_key], dtype=float)
-                entry["curves"].append(_flip(curve, top) if flip else curve)
-        merged, obs = 0, {}
-        for cid, cell in cells.items():
-            seeds = sorted(cell["by_seed"], key=repr)
-            merged += sum(len(cell["by_seed"][s]["values"]) - 1 for s in seeds)
-            obs[cid] = {j: (float(np.mean(cell["by_seed"][s]["values"])), int(round(np.mean(cell["by_seed"][s]["costs"]))),
-                            cell["by_seed"][s]["curves"]) for j, s in enumerate(seeds)}
-        curves_ok = bool(curve_key) and merged == 0
+                curve = _flip(curve, top) if flip else curve
+            cell["draws"].append((repr(r[seed_key]) if seed_key else "", i,
+                                  vals[i] if math.isfinite(vals[i]) else math.inf,
+                                  max(1, int(round(float(r[cost_key])))) if cost_key else 1, curve))
         out = {}
-        for cid, seeds in obs.items():
-            out[cid] = {j: Observation(tuple(map(float, c[0])) if curves_ok else (v,), (), v, e)
-                        for j, (v, e, c) in seeds.items()}
+        for cid, cell in cells.items():
+            out[cid] = {j: Observation(tuple(map(float, c)) if c is not None and len(c) else (v,), (), v, e)
+                        for j, (_, _, v, e, c) in enumerate(sorted(cell["draws"], key=lambda d: (d[0], d[1])))}
+        has_curves = bool(curve_key) and all(r.get(curve_key) is not None for r in records)
         space = Space(fields, {cid: cells[cid]["choice"] for cid in cells})
         epochs = max(o.epochs_run for seeds in out.values() for o in seeds.values())
         return Table(table_id=table_id, dataset=dataset, space=space, obs=out, provenance=base,
-                     full_run_epochs=full_run_epochs or epochs, has_curves=curves_ok, description=description,
-                     params={"merged": merged, "records": len(records), "bins": bins, "minimise": minimise})
+                     full_run_epochs=full_run_epochs or epochs, has_curves=has_curves, description=description,
+                     params={"draws_max": max(len(c["draws"]) for c in cells.values()), "records": len(records),
+                             "cells": len(cells), "bins": bins, "minimise": minimise})
 
     table = build(coded, values, not minimise)
     table.pre_transform = _raw_records_table(records, value_key, {cost_key, seed_key, curve_key}, raw, base, table_id,

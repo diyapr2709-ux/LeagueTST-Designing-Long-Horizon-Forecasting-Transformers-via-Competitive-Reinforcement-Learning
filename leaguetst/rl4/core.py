@@ -30,7 +30,9 @@ rival_names), record_league(row), check_config(cfg, algo) and update_stats().
   update_stats() hands the trainer one update's step-credit ratios, anchor hit rates and filter counts.
 
 TableSampler draws an update's training tables: Tier B surrogates over the given spaces and pool tables (Tier A
-or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs.
+or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs. A pool draw
+first picks a source uniformly among the pool's sources (params["pool_source"]: HPO-B v3 meta-train, LCBench, PD1,
+Tier C), then a table uniformly within it (A42.5, CG16).
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
-from leaguetst.rl4.anonymize import View, anonymised_view, identity_view, relabel
+from leaguetst.rl4.anonymize import View, anonymised_view, identity_view, relabel, relabel_fields
 from leaguetst.rl4.env import Episode, TableObservation, run_search, step_seed
 from leaguetst.rl4.guard import HeldOutGuard, name_hit
 from leaguetst.rl4.interfaces import Observation, SearchPolicy, StepOutput, Trajectory
@@ -182,15 +184,25 @@ class TableSampler:
     shuffle_fraction: float = 0.25
     subsample_share: float = 0.5
 
+    def sources(self) -> dict[str, list[Table]]:
+        """The pool by source, sources in sorted order and tables in pool order."""
+        out: dict[str, list[Table]] = {}
+        for table in self.pool:
+            out.setdefault(str(table.params.get("pool_source") or table.provenance.tier), []).append(table)
+        return dict(sorted(out.items()))
+
     def _base(self, kind: str, update: int, index: int, rng: np.random.Generator) -> Table:
         seed = int(rng.integers(TRAIN_SEED_LIMIT))
         if kind == "surrogate" or not self.pool:
             space = self.spaces[int(rng.integers(len(self.spaces)))]
             return surrogate_table(space, seed, f"sur-u{update}-{index}-{seed}", self.prior)
-        parent = self.pool[int(rng.integers(len(self.pool)))]
+        by_source = list(self.sources().values())
+        tables = by_source[int(rng.integers(len(by_source)))]
+        parent = tables[int(rng.integers(len(tables)))]
         if kind == "pool":
             return parent
-        moved = relabel(parent, seed)
+        free = relabel_fields(parent.space)
+        moved = relabel(parent, seed, free) if free else parent
         if kind == "shuffled":
             return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
         if kind == "subsample":
@@ -471,9 +483,13 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     committed guard.BUNDLE_MANIFEST), and the registered sources and HPO-B's unstated-metric sources come from the
     bundle's copy of the external MANIFEST when the committed manifest lists one (else ``manifest``). A registered run
     is refused without a bundle (trainer.run_contract_problems). A training process never opens the held-out
-    fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. Tier A and C pool tables
-    join through TableSampler(pool=...) once they are built."""
-    from leaguetst.rl4.guard import EXTERNAL_MANIFEST, BundleGuard, ProvenanceAllowlist, bundle_file, bundle_lists
+    fingerprints (L1). ``preset`` is a Preset or the name of one in leaguetst.rl4.objective. With a bundle, the pool
+    is the bundle's Tier A and Tier C tables (tablefile.bundle_pool), drawn by source (CG16), and Tier B surrogates are
+    drawn over the PatchTST space and over each distinct Tier A space, one space uniformly (surrogate_spaces)."""
+    import json
+
+    from leaguetst.rl4.guard import (EXTERNAL_MANIFEST, TIER_C_SOURCES, BundleGuard, ProvenanceAllowlist, bundle_file,
+                                     bundle_lists)
 
     if isinstance(preset, str):
         preset = getattr(objective, preset)
@@ -482,10 +498,31 @@ def make_core(preset: Preset | str = "MAIN_V4", validation: int = 16, seed: int 
     if bundle and manifest is None and bundle_lists(EXTERNAL_MANIFEST, bundle_manifest):
         manifest = str(bundle_file(bundle, EXTERNAL_MANIFEST, bundle_manifest))
     allowlist = ProvenanceAllowlist.from_manifest(manifest) if manifest else ProvenanceAllowlist()
+    if bundle and bundle_lists(TIER_C_SOURCES, bundle_manifest):
+        extra = json.loads(bundle_file(bundle, TIER_C_SOURCES, bundle_manifest).read_text())["sha256"]
+        allowlist = replace(allowlist, sources=allowlist.sources | frozenset(extra))
     guard = BundleGuard.from_bundle(bundle, allowlist, bundle_manifest) if bundle else BundleGuard(allowlist)
     if not 0 <= validation <= 1000:
         raise ValueError("at most 1000 meta-validation tables per core seed")
     held = [surrogate_table(grid, M_SEED_BASE + seed * 1_000 + i, f"val-{seed}-{i}", surrogate_prior)
             for i in range(validation)]
-    return Core(TableSampler([grid], prior=surrogate_prior), held, guard, preset, anonymise_share=anonymise_share,
-                seed=seed)
+    pool: list[Table] = []
+    if bundle:
+        from leaguetst.rl4.tablefile import bundle_pool
+
+        pool, _ = bundle_pool(bundle, bundle_manifest)
+    sampler = TableSampler(surrogate_spaces(grid, pool), pool=pool, prior=surrogate_prior)
+    return Core(sampler, held, guard, preset, anonymise_share=anonymise_share, seed=seed)
+
+
+def surrogate_spaces(grid: Space, pool: Sequence[Table]) -> list[Space]:
+    """A42.5's Tier B spaces: the PatchTST feasible space and each distinct admitted Tier A space (pool order)."""
+    out, seen = [grid], set()
+    for table in pool:
+        if table.provenance.tier != "A":
+            continue
+        key = (table.space.fields, table.space.ids)
+        if key not in seen:
+            seen.add(key)
+            out.append(table.space)
+    return out
