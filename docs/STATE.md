@@ -24,6 +24,18 @@ Updated by every loop iteration. Newest first.
   - Then the TPE teacher episodes run on CPU between the two commits (they give R).
   - The G-S smoke needs the owner's Zaratan steps first: weights_sha256.json, the vLLM environment, group quota, the
     beegfs-ctl check, and a push before prepare_checkout.sh.
+* Critic Addendum 6 note committed verbatim (0a984122), before any table built from real files. It fixes three
+  readings of A42.5:
+  - HPO-B held out by (search space, task) pair under v3's own split, with the cross-space task overlap counted and
+    disclosed;
+  - the sparse pool tables' relabelled and antithetic draws;
+  - Tier B surrogate spaces drawn by source.
+* CG15 to CG19 (converters, pool weighting, the Tier C split check, the teacher runner, freeze hashes) and a bundle
+  stage were built on the integrator's branch. The verifier said FAIL, narrowly: F1 and F2 are settled by the note,
+  F3 to F5 are code fixes. The integrator has since fixed C1, C2, the note's item 2 and F3 to F5, and wired V into the
+  gates (1725d330: 1,389 passed, 8 skipped, 0 failed). A copy-not-mutate fix to antithetic_twin is in progress, then
+  the verifier confirms. No table has been built from real files and no teacher episode has run; the teacher run also
+  needs XT's Tier C tables.
 * RQ3X Y16 2022 short recorded (e850d710). XT short: tasks 12 and 13 timed out and were relaunched once under A40
   Refusals item 3 (Slurm 24485605). A log-tail exposure of a few XT values was disclosed in ISSUES (3c43002a).
 
