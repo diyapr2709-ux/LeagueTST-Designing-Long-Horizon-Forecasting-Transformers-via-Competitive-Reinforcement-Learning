@@ -30,7 +30,9 @@ rival_names), record_league(row), check_config(cfg, algo) and update_stats().
   update_stats() hands the trainer one update's step-credit ratios, anchor hit rates and filter counts.
 
 TableSampler draws an update's training tables: Tier B surrogates over the given spaces and pool tables (Tier A
-or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs. A pool draw
+or C) as they are, relabelled, partially shuffled or subsampled, with antithetic twins kept in pairs. A pool table
+drawn as it is comes back as a per-draw copy (Table.tagged), and a pair id is set on per-draw copies only
+(tables.antithetic_pair), so a shared pool table is never written to and two draws of it are two units. A pool draw
 first picks a source uniformly among the pool's sources (params["pool_source"]: HPO-B v3 meta-train, LCBench, PD1,
 Tier C), then a table uniformly within it (A42.5, CG16). A surrogate's space follows the same two-step rule (the
 critic's note to A42 and A43, item 3): a family drawn uniformly among the PatchTST feasible space and each admitted
@@ -60,7 +62,7 @@ from leaguetst.rl4 import objective
 from leaguetst.rl4.objective import IDLE_STEPS, AlgoSpec, Preset, is_flat
 from leaguetst.rl4.rewards import (Group, RewardSpec, Scorer, batch_advantages, score_search, search_advantages,
                                    shuffle_rewards)
-from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_twin, partial_shuffle, patchtst_space,
+from leaguetst.rl4.tables import (Space, SurrogatePrior, Table, antithetic_pair, partial_shuffle, patchtst_space,
                                   reversible_fields, subsample, surrogate_table)
 
 IDLE_LIMIT = IDLE_STEPS
@@ -220,9 +222,9 @@ class TableSampler:
         tables = by_source[int(rng.integers(len(by_source)))]
         parent = tables[int(rng.integers(len(tables)))]
         if kind == "pool":
-            return parent
+            return parent.tagged()
         free = relabel_fields(parent.space)
-        moved = relabel(parent, seed, free) if free else parent
+        moved = relabel(parent, seed, free) if free else parent.tagged()
         if kind == "shuffled":
             return partial_shuffle(moved, seed + 1, self.shuffle_fraction)
         if kind == "subsample":
@@ -235,11 +237,12 @@ class TableSampler:
         out: list[Table] = []
         while len(out) < n:
             table = self._base(kinds[int(rng.choice(len(kinds), p=weights / weights.sum()))], update, len(out), rng)
-            out.append(table)
-            fields = reversible_fields(table.space) if self.antithetic and len(out) < n else []
+            fields = reversible_fields(table.space) if self.antithetic and len(out) + 1 < n else []
             if fields:
                 shares = _main_effect_shares(table)
-                out.append(antithetic_twin(table, max(fields, key=lambda f: shares[f])))
+                out += antithetic_pair(table, max(fields, key=lambda f: shares[f]), f"u{update}-{len(out)}")
+            else:
+                out.append(table)
         return out[:n]
 
 

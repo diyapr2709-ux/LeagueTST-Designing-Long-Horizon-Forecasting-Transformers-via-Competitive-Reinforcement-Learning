@@ -292,6 +292,16 @@ class Table:
                 for cid in self.space.ids]
         return hashlib.sha256(json.dumps(rows, default=str, separators=(",", ":")).encode()).hexdigest()
 
+    def tagged(self, **params: Any) -> "Table":
+        """A per-draw copy that shares the observations and adds ``params``; the table itself is never changed. It
+        counts as made here exactly when this table does (tables.made_here), with the same generator root."""
+        import copy
+
+        out = copy.copy(self)
+        out.params = {**self.params, **params}
+        entry = made_here(self)
+        return _register(out, entry.generator_root) if entry is not None else out
+
     def _chain(self) -> tuple[str, tuple[str, ...], bool]:
         """(root content digest, transforms so far, built from a seed here) for a copy of this table: inherited from
         a copy this process derived, else this table counts as the root (its own content digest, no transforms)."""
@@ -659,12 +669,19 @@ def reversible_fields(space: Space) -> list[str]:
 def antithetic_twin(table: Table, name: str) -> Table:
     """The table whose ``name`` values are reversed; with its parent it cancels any fixed preference on it.
 
-    Parent and twin carry the same params["pair"] (the parent's id, set on the parent if missing), so variance
-    filtering keeps or drops them together (rewards.Group.pair).
+    The twin carries params["pair"]: the parent's own pair id, or the parent's table id. The parent is never
+    changed; antithetic_pair gives a per-draw parent carrying the same id, so variance filtering keeps or drops the
+    two together (rewards.Group.pair).
     """
-    table.params.setdefault("pair", table.table_id)
     return table.derived(f"{table.table_id}~anti-{name}", "generator.antithetic", reverse_field(table.space, name),
-                         {"antithetic_field": name})
+                         {"antithetic_field": name, "pair": table.params.get("pair") or table.table_id})
+
+
+def antithetic_pair(table: Table, name: str, pair: str) -> tuple[Table, Table]:
+    """(a per-draw copy of ``table`` tagged with the pair id ``pair``, its antithetic twin with the same id); the
+    table itself, which may be a shared pool table, is never written to."""
+    parent = table.tagged(pair=pair)
+    return parent, antithetic_twin(parent, name)
 
 
 def partial_shuffle(table: Table, seed: int, fraction: float) -> Table:

@@ -371,3 +371,30 @@ def test_a_table_without_a_reversible_field_is_a_unit_of_one_and_counts_once_tow
     kept = [a is not None for a in core.batch_advantages([_fake_group(core, 0.4) for _ in range(4)], objective.MAIN)]
     assert kept == [True, True, True, False]
     assert len(core.filter.recent) == min(64, before + 4) and list(core.filter.recent)[-4:] == pytest.approx([0.4] * 4)
+
+
+def test_a_pool_table_drawn_twice_as_it_is_gives_two_units_and_is_never_written_to(guard):
+    """A pool table is shared by every draw: drawn twice as it is in one draw, each draw is its own per-draw copy
+    with its own pair id (and view), the shared table keeps its params, and the two pairs are filtered as two units."""
+    base = surrogate(977)
+    shared = make_table(base.space, {c: list(base.values(c)) for c in base.space.ids}, table_id="pool_tab")
+    before = dict(shared.params)
+    drawn = TableSampler([SPACE4], pool=[shared], mixture={"pool": 1.0})(4, 7, np.random.default_rng(1))
+    assert shared.params == before and "pair" not in shared.params
+    assert [t.provenance.builder for t in drawn] == ["fixture", "generator.antithetic"] * 2
+    assert all(t is not shared for t in drawn) and drawn[0] is not drawn[2]
+    pairs = [t.params["pair"] for t in drawn]
+    assert pairs[0] == pairs[1] and pairs[2] == pairs[3] and pairs[0] != pairs[2]
+    core = _core(guard, preset=replace(PRESET, trainer=replace(PRESET.trainer, tables_per_update=2)))
+    core.filter.recent.extend(np.linspace(0.1, 0.2, 64))
+    kept = [a is not None for a in core.batch_advantages([_fake_group(core, 0.4, pair) for pair in pairs],
+                                                        objective.MAIN)]
+    # two units of two: the first fills the cap of 2 and the second is dropped whole; one shared id would have made
+    # a unit of four, dropped whole
+    assert kept == [True, True, False, False]
+    sparse_records = [{"a": a, "b": b, "v": float(v)} for (a, b), v in zip(
+        [(a, b) for a in (0, 1) for b in (0, 1, 2) if (a, b) != (1, 2)], np.linspace(0.1, 0.5, 5))]
+    sparse = T.from_records(sparse_records, ("a", "b"), "v", table_id="sparse", dataset="d", source="s",
+                            source_sha256="a" * 64, metric="m", metric_split="validation")
+    twice = TableSampler([SPACE4], pool=[sparse], mixture={"pool": 1.0})(2, 0, np.random.default_rng(2))
+    assert twice[0] is not twice[1] and all("pair" not in t.params for t in twice) and "pair" not in sparse.params
