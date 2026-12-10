@@ -139,11 +139,25 @@ def test_gates_read_one_search_set_per_policy_and_take_only_finished_policies(tm
             return super().step(obs, k, rng_seed)
 
     policies = {"sft_v3/0": Counting("sft"), "base_v3/0": Counting("base")}
-    first = G.search_store(policies, tables, SEEDS, tmp_path / "s", PRESET)
+    keys = {"sft_v3/0": "a" * 64, "base_v3/0": "base:tiny"}
+    first = G.search_store(policies, tables, SEEDS, tmp_path / "s", PRESET, keys)
     n = len(calls)
-    second = G.search_store(policies, tables, SEEDS, tmp_path / "s", PRESET)
+    second = G.search_store(policies, tables, SEEDS, tmp_path / "s", PRESET, keys)
     assert len(calls) == n and first["sft_v3/0"]["real"] == second["sft_v3/0"]["real"]
     assert set(first["base_v3/0"]) == {"real", "permuted", "lookups"}
+    # another adapter (or other seeds) is another set, never the stored one
+    G.search_store({"sft_v3/0": Counting("sft")}, tables, SEEDS, tmp_path / "s", PRESET, {"sft_v3/0": "b" * 64})
+    assert len(calls) > n
+    stored = sorted((tmp_path / "s").glob("sft_v3_0-*.json"))
+    assert len(stored) == 2 and not list((tmp_path / "s").glob(".*.tmp"))
+    # the first writer wins: a second job's set does not replace the stored one
+    assert G.publish(tmp_path / "s" / "x.json", "first") == "first"
+    assert G.publish(tmp_path / "s" / "x.json", "second") == "first"
+    key = G.store_key("sft_v3/0", "a" * 64, tables, SEEDS, PRESET)
+    mine = tmp_path / "s" / f"sft_v3_0-{key[:16]}.json"
+    mine.write_text(json.dumps({**json.loads(mine.read_text()), "key": "0" * 64}))
+    with pytest.raises(ValueError, match="another policy"):
+        G.search_store({"sft_v3/0": Counting("sft")}, tables, SEEDS, tmp_path / "s", PRESET, keys)
     root = tmp_path / "attempt4"
     for i, state in enumerate(("done", "failed", "running")):
         folder = artifacts.policy_dir(root, "grpo_v3", i)
@@ -163,3 +177,7 @@ def test_gates_read_one_search_set_per_policy_and_take_only_finished_policies(tm
     assert paths[0].parent.name == "update_0020"
     paths, status = G.adapter_paths(root, "grpo_v3", update=10)
     assert set(paths) == {0, 2} and status[1] == "failed"
+    # a firewall breach in the policy's last link (after which DONE.json was still written) keeps it out of the gates
+    (root / "firewall.log").write_text("attempt4-grpo_v3-p0\topen\t/x/data/rows.csv\tpid 1\tjob 2\n")
+    paths, status = G.adapter_paths(root, "grpo_v3")
+    assert status[0] == "firewall breach" and 0 not in paths

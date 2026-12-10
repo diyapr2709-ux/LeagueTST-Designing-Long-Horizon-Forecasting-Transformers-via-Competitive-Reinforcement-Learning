@@ -114,6 +114,8 @@ def test_su_cut_order_and_the_pick_count_by_arm_target_and_budget(tmp_path):
     assert "ili" in out["rows"][-1]["cut"] and "core" not in out["rows"][-1]["cut"]
     with pytest.raises(ValueError, match="4001"):
         K.count_picks(rows, families, [("c3", "ILI_T24", 4003)])
+    twice = K.count_picks(rows, families, [("c3", "ILI_T24", 4001), ("c3", "ILI_T24", 4001), ("c3", "ILI_T24", 4002)])
+    assert twice["ili"]["ILI_T24"] == cell(2, 2)
     assert C.su_cut_order(counts, c_pick, 1.0)["outcome"] == "primary not run for budget"
     with pytest.raises(ValueError):
         K.count_picks(rows[:1], {"grpo_v3": "pick"})

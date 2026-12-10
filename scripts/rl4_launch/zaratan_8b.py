@@ -211,6 +211,31 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
+def committed_unchanged(path: str | Path) -> bool:
+    """Whether git tracks ``path`` in this repository and it matches HEAD."""
+    path = Path(path).resolve()
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--error-unmatch", str(path)], capture_output=True)
+    same = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", str(path)], capture_output=True)
+    return tracked.returncode == 0 and same.returncode == 0
+
+
+def grl_record(path: str | Path) -> dict[str, Any]:
+    """G-RL's record as scripts/rl4_gates.py g-rl writes it (A42.13 row 5), committed in this repository unchanged;
+    any other file is refused, whatever its "passed" says."""
+    import re
+
+    body = json.loads(Path(path).read_text())
+    parts = (body.get("p0_minus_s0"), body.get("real_minus_permuted"))
+    if body.get("gate") != "G-RL" or not all(isinstance(p, Mapping) for p in parts) \
+            or not re.fullmatch(r"[0-9a-f]{40}", str(body.get("git_hash", ""))):
+        raise SystemExit("refused: --grl is not a scripts/rl4_gates.py g-rl record")
+    if body.get("passed") is not (parts[0].get("passed") is True and parts[1].get("passed") is True):
+        raise SystemExit("refused: the G-RL record's passed disagrees with its two intervals")
+    if not committed_unchanged(path):
+        raise SystemExit("refused: the G-RL record must be committed, unchanged, before another policy starts")
+    return body
+
+
 def main(argv=None) -> dict[str, Any]:
     args = parse(argv)
     zrun, zrun_path = load_zrun()
@@ -219,7 +244,8 @@ def main(argv=None) -> dict[str, Any]:
     def load(path):
         return json.loads(Path(path).read_text()) if path else None
 
-    job = plan(args, events, active, c_train, load(args.a42m), committed, load(args.grl), load(args.a100_result))
+    grl = grl_record(args.grl) if args.grl else None
+    job = plan(args, events, active, c_train, load(args.a42m), committed, grl, load(args.a100_result))
     print(json.dumps({k: job[k] for k in ("card", "name", "worst_su", "booked_su", "cap")}))
     print(" ".join(shlex.quote(x) for x in job["sbatch"]))
     if not args.submit:

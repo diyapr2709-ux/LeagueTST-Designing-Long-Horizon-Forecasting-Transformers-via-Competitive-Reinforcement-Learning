@@ -496,6 +496,24 @@ def test_bookings_count_smokes_once_and_finished_jobs_at_their_spend():
     assert "LEAGUETST_FIREWALL_TAG=attempt4-grpo_v3-p0" in export
 
 
+def test_the_grl_record_must_be_rl4_gates_output_committed_unchanged(tmp_path, monkeypatch):
+    Z = launcher()
+    good = {"gate": "G-RL", "p0_minus_s0": {"passed": True}, "real_minus_permuted": {"passed": True}, "passed": True,
+            "git_hash": "a" * 40, "venue": "zaratan:a100", "tables": 16, "search_seeds": [900, 901, 902, 903]}
+    path = tmp_path / "g-rl_grpo_v3.json"
+    for bad, why in (({"passed": True}, "not a scripts/rl4_gates.py g-rl record"),
+                     ({**good, "git_hash": "dirty"}, "not a scripts/rl4_gates.py g-rl record"),
+                     ({**good, "real_minus_permuted": {"passed": False}}, "disagrees")):
+        path.write_text(json.dumps(bad))
+        with pytest.raises(SystemExit, match=why):
+            Z.grl_record(path)
+    path.write_text(json.dumps(good))
+    with pytest.raises(SystemExit, match="committed"):
+        Z.grl_record(path)
+    monkeypatch.setattr(Z, "committed_unchanged", lambda p: True)
+    assert Z.grl_record(path)["passed"] is True
+
+
 def test_fetch_copies_verifies_and_only_then_deletes(tmp_path):
     import shutil
 

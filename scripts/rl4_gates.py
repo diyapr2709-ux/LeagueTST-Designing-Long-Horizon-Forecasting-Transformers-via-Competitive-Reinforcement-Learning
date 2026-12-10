@@ -26,7 +26,9 @@ base model is loaded per job and every adapter is switched in by name (load_poli
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -163,16 +165,24 @@ GATE_ARMS = ("grpo_v3", "league_v3", "uniform_v3", "shuffled_v3", "sft_v3", "bas
 """Every LLM arm G-FP and G-DIV read (A42.13 rows 7 and 8); base_v3 is the untrained base, one policy."""
 
 
-def adapter_paths(root: Path, arm: str, update: int | None = None) -> tuple[dict[int, Path], dict[int, str]]:
+def adapter_paths(root: Path, arm: str, update: int | None = None,
+                  log: Path | None = None) -> tuple[dict[int, Path], dict[int, str]]:
     """(verified adapter folders, status per policy index) of an arm. A trained policy is gated on its final checkpoint
-    only once DONE.json exists (the update count from its summary); a FAILED.json policy, or one not finished, is
-    left out and its status recorded, for the registered rule to treat. ``update`` (G-RL) takes that checkpoint of a
-    policy that has not failed."""
+    only once DONE.json exists (the update count from its summary); a FAILED.json policy, one not finished, or one
+    whose job chain has a line in the firewall log (``log``, default root/firewall.log, the jobs' LEAGUETST_FIREWALL_LOG;
+    a breach in its last link may not have failed it) is left out and its status recorded, for the registered rule to
+    treat. ``update`` (G-RL) takes that checkpoint of a policy that has not failed."""
     from leaguetst.rl4.llm import artifacts
+    from leaguetst.rl4.llm.firewall import breaches_of
 
+    log = Path(log) if log is not None else Path(root) / "firewall.log"
     paths, status = {}, {}
     for i in range(artifacts.N_POLICIES):
         folder = artifacts.policy_dir(root, arm, i)
+        tag = f"attempt4-sft-s{i}" if arm == artifacts.SFT_ARM else f"attempt4-{arm}-p{i}"
+        if breaches_of(log, tag):
+            status[i] = "firewall breach"
+            continue
         if arm == artifacts.SFT_ARM:
             chosen = folder
             if not (folder / "checkpoint.json").exists():
@@ -202,26 +212,58 @@ def adapter_paths(root: Path, arm: str, update: int | None = None) -> tuple[dict
     return paths, status
 
 
+def store_key(name: str, adapter: str, tables: Sequence[Table], seeds: Sequence[int], preset: Preset) -> str:
+    """What a stored search set is a function of: the policy, its adapter's sha256 (or the base model), the V tables'
+    content digests, the search seeds and the preset."""
+    body = {"policy": name, "adapter": adapter, "tables": [t.content_digest() for t in tables],
+            "seeds": [int(s) for s in seeds], "preset": repr(preset)}
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+
+
+def publish(path: Path, text: str) -> str:
+    """Write ``text`` to ``path`` atomically and only if no other job has (a hard link of a finished temporary file;
+    the first writer wins); returns what ``path`` holds."""
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text)
+    try:
+        os.link(tmp, path)
+    except FileExistsError:
+        pass
+    finally:
+        tmp.unlink()
+    return path.read_text()
+
+
 def search_store(policies: Mapping[str, SearchPolicy], tables: Sequence[Table], seeds: Sequence[int], folder: Path,
-                 preset: Preset = MAIN_V4) -> dict[str, dict[str, Any]]:
-    """Each policy's real and permuted-feedback searches, run once per (policy, table, seed) and saved under
-    ``folder``; G-RL, G-ID, G-FP and G-DIV all read these same searches (A42.14)."""
+                 preset: Preset = MAIN_V4, adapters: Mapping[str, str] | None = None) -> dict[str, dict[str, Any]]:
+    """Each policy's real and permuted-feedback searches, run once per (policy, adapter, tables, seeds, preset) and
+    saved under ``folder`` by store_key; G-RL, G-ID, G-FP and G-DIV all read these same searches (A42.14). A set is
+    published atomically with the first writer winning, so two gate jobs never leave two different sets."""
     folder.mkdir(parents=True, exist_ok=True)
     out = {}
     for name, policy in policies.items():
-        path = folder / (name.replace("/", "_") + ".json")
+        key = store_key(name, (adapters or {}).get(name, name), tables, seeds, preset)
+        path = folder / f"{name.replace('/', '_')}-{key[:16]}.json"
         if not path.exists():
             looked: list = []
             real = search_returns(policy, tables, seeds, preset, lookups=looked)
             permuted = search_returns(policy, tables, seeds, preset, feedback=True)
-            path.write_text(json.dumps({"real": {f"{t}|{k}": v for (t, k), v in real.items()},
-                                        "permuted": {f"{t}|{k}": v for (t, k), v in permuted.items()},
-                                        "lookups": [[t.table_id, list(c)] for t, c in looked]}))
+            publish(path, json.dumps({"key": key, "real": {f"{t}|{k}": v for (t, k), v in real.items()},
+                                      "permuted": {f"{t}|{k}": v for (t, k), v in permuted.items()},
+                                      "lookups": [[t.table_id, list(c)] for t, c in looked]}))
         body = json.loads(path.read_text())
+        if body.get("key") != key:
+            raise ValueError(f"{path}: the stored searches were run for another policy, adapter, tables or seeds")
         out[name] = {kind: {(k.split("|")[0], int(k.split("|")[1])): v for k, v in body[kind].items()}
                      for kind in ("real", "permuted")}
         out[name]["lookups"] = body["lookups"]
     return out
+
+
+def adapter_keys(adapters: Mapping[str, Path | None], model_key: str) -> dict[str, str]:
+    """Each policy's adapter sha256 from its checkpoint record, or the base model's key."""
+    return {name: (json.loads((Path(path).parent / "checkpoint.json").read_text())["adapter_sha256"]
+                   if path is not None else f"base:{model_key}") for name, path in adapters.items()}
 
 
 def load_policies(model_key: str, adapters: Mapping[str, Path | None], backend: str = "vllm", device: str = "cuda",
@@ -272,7 +314,8 @@ def main(argv=None) -> dict[str, Any]:
         if 0 not in p0 or 0 not in s0:
             raise SystemExit(f"G-RL fails: grpo_v3 p0 at update 40 or s0 is not available ({status.get(0)})")
         pol = load_policies(args.model, {"grpo_v3/p0@40": p0[0], "sft_v3/s0": s0[0]}, args.backend, args.device)
-        store = search_store(pol, tables, seeds, out / "searches")
+        store = search_store(pol, tables, seeds, out / "searches",
+                             adapters=adapter_keys({"grpo_v3/p0@40": p0[0], "sft_v3/s0": s0[0]}, args.model))
         result = gate_rl(store["grpo_v3/p0@40"]["real"], store["grpo_v3/p0@40"]["permuted"], store["sft_v3/s0"]["real"])
     else:
         if args.arm == "base_v3":
@@ -283,7 +326,8 @@ def main(argv=None) -> dict[str, Any]:
         sft, _ = adapter_paths(root, artifacts.SFT_ARM)
         extra = {f"sft_v3/{i}": q for i, q in sft.items()} if args.arm not in ("sft_v3", "base_v3") else {}
         pol = load_policies(args.model, {**names, **extra, "base_v3/0": None}, args.backend, args.device)
-        store = search_store(pol, tables, seeds, out / "searches")
+        store = search_store(pol, tables, seeds, out / "searches",
+                             adapters=adapter_keys({**names, **extra, "base_v3/0": None}, args.model))
         index = {int(n.split("/")[1]): n for n in names}
         real = {i: store[n]["real"] for i, n in index.items()}
         permuted = {i: store[n]["permuted"] for i, n in index.items()}

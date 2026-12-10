@@ -43,7 +43,7 @@ REUSABLE_SEEDS = (4001, 4002)
 def count_picks(records: Iterable[Mapping[str, Any]], arm_family: Mapping[str, str],
                 reused: Iterable[tuple[str, str, int]] = ()) -> dict[str, dict[str, dict[str, int]]]:
     """Per category and target: distinct (config, target) picks and the PICK_E4B rows reused among them."""
-    reused = [(str(c), str(t), int(s)) for c, t, s in reused]
+    reused = sorted({(str(c), str(t), int(s)) for c, t, s in reused})
     bad = [r for r in reused if r[2] not in REUSABLE_SEEDS]
     if bad:
         raise ValueError(f"only PICK_E4B rows at seeds {REUSABLE_SEEDS} are reused (A42.8), not {bad[:3]}")
