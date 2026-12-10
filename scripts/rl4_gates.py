@@ -14,10 +14,13 @@ real job); the tests pass stub policies of known effect.
 
     python scripts/rl4_gates.py g-rl --root $ROOT --model qwen3-8b --tables <|V|> --out $ROOT/gates
     python scripts/rl4_gates.py g-id --root $ROOT --model qwen3-8b --tables <|V|> --arm grpo_v3 --out $ROOT/gates
-    python scripts/rl4_gates.py g-fp --root $ROOT --model qwen3-8b --tables <|V|> --arm sft_v3 --out $ROOT/gates
+    python scripts/rl4_gates.py g-id --root $ROOT --model qwen3-8b --tables <|V|> --arm sft_v3 --out $ROOT/gates
 
-V's search seeds are 900 to 903; G-FP and G-DIV run for every LLM arm (GATE_ARMS: the four trained arms, sft_v3 and
-base_v3). One base model is loaded per job and every adapter is switched in by name (load_policies).
+V's search seeds are 900 to 903. Each policy's real and permuted searches run once (search_store) and every gate reads
+them: G-RL (p0 at update 40, its permuted run, s0), and per LLM arm G-FP and G-DIV, plus G-ID for the trained arms
+against the same sft_v3 and base_v3 searches; that is A42.14's 3 + 2 x 24 search sets per V table and seed. A policy
+is gated only on its final checkpoint after DONE.json; failed or unfinished policies are recorded, not gated. One
+base model is loaded per job and every adapter is switched in by name (load_policies).
 """
 
 from __future__ import annotations
@@ -160,23 +163,64 @@ GATE_ARMS = ("grpo_v3", "league_v3", "uniform_v3", "shuffled_v3", "sft_v3", "bas
 """Every LLM arm G-FP and G-DIV read (A42.13 rows 7 and 8); base_v3 is the untrained base, one policy."""
 
 
-def adapter_paths(root: Path, arm: str, update: int | None = None) -> dict[int, Path]:
-    """Verified adapter folders of an arm (artifacts layout): the final checkpoint, or the one at ``update``."""
+def adapter_paths(root: Path, arm: str, update: int | None = None) -> tuple[dict[int, Path], dict[int, str]]:
+    """(verified adapter folders, status per policy index) of an arm. A trained policy is gated on its final checkpoint
+    only once DONE.json exists (the update count from its summary); a FAILED.json policy, or one not finished, is
+    left out and its status recorded, for the registered rule to treat. ``update`` (G-RL) takes that checkpoint of a
+    policy that has not failed."""
     from leaguetst.rl4.llm import artifacts
 
-    out = {}
+    paths, status = {}, {}
     for i in range(artifacts.N_POLICIES):
         folder = artifacts.policy_dir(root, arm, i)
         if arm == artifacts.SFT_ARM:
             chosen = folder
-        else:
-            checkpoints = sorted((folder / "checkpoints").glob("update_*"))
-            if not checkpoints:
+            if not (folder / "checkpoint.json").exists():
+                status[i] = "missing"
                 continue
-            chosen = folder / "checkpoints" / f"update_{update:04d}" if update is not None else checkpoints[-1]
+        else:
+            if not folder.exists():
+                status[i] = "missing"
+                continue
+            if (folder / "FAILED.json").exists():
+                status[i] = "failed"
+                continue
+            if update is None:
+                if not (folder / "DONE.json").exists():
+                    status[i] = "not finished"
+                    continue
+                final = json.loads((folder / "summary.json").read_text())["updates"]
+                chosen = folder / "checkpoints" / f"update_{final:04d}"
+            else:
+                chosen = folder / "checkpoints" / f"update_{update:04d}"
+            if not (chosen / "checkpoint.json").exists():
+                status[i] = "missing checkpoint"
+                continue
         if not artifacts.verify_checkpoint(chosen):
             raise ValueError(f"{chosen}: adapter sha256 differs from its checkpoint record")
-        out[i] = chosen / "adapter"
+        paths[i], status[i] = chosen / "adapter", "gated"
+    return paths, status
+
+
+def search_store(policies: Mapping[str, SearchPolicy], tables: Sequence[Table], seeds: Sequence[int], folder: Path,
+                 preset: Preset = MAIN_V4) -> dict[str, dict[str, Any]]:
+    """Each policy's real and permuted-feedback searches, run once per (policy, table, seed) and saved under
+    ``folder``; G-RL, G-ID, G-FP and G-DIV all read these same searches (A42.14)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    out = {}
+    for name, policy in policies.items():
+        path = folder / (name.replace("/", "_") + ".json")
+        if not path.exists():
+            looked: list = []
+            real = search_returns(policy, tables, seeds, preset, lookups=looked)
+            permuted = search_returns(policy, tables, seeds, preset, feedback=True)
+            path.write_text(json.dumps({"real": {f"{t}|{k}": v for (t, k), v in real.items()},
+                                        "permuted": {f"{t}|{k}": v for (t, k), v in permuted.items()},
+                                        "lookups": [[t.table_id, list(c)] for t, c in looked]}))
+        body = json.loads(path.read_text())
+        out[name] = {kind: {(k.split("|")[0], int(k.split("|")[1])): v for k, v in body[kind].items()}
+                     for kind in ("real", "permuted")}
+        out[name]["lookups"] = body["lookups"]
     return out
 
 
@@ -211,7 +255,7 @@ def main(argv=None) -> dict[str, Any]:
     from leaguetst.rl4.llm import artifacts
 
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("gate", choices=("g-rl", "g-id", "g-fp"))
+    p.add_argument("gate", choices=("g-rl", "g-id"))
     p.add_argument("--root", required=True)
     p.add_argument("--model", required=True)
     p.add_argument("--tables", type=int, required=True, help="|V|")
@@ -220,32 +264,36 @@ def main(argv=None) -> dict[str, Any]:
     p.add_argument("--device", default="cuda")
     p.add_argument("--out", required=True)
     args = p.parse_args(argv)
-    root, seeds, tables = Path(args.root), list(V_SEARCH_SEEDS), v_tables(args.tables)
+    root, seeds, tables, out = Path(args.root), list(V_SEARCH_SEEDS), v_tables(args.tables), Path(args.out)
+    by_id = {t.table_id: t for t in tables}
     if args.gate == "g-rl":
-        paths = {"p0": adapter_paths(root, "grpo_v3", update=40)[0], "s0": adapter_paths(root, artifacts.SFT_ARM)[0]}
-        pol = load_policies(args.model, paths, args.backend, args.device)
-        result = gate_rl(search_returns(pol["p0"], tables, seeds), search_returns(pol["p0"], tables, seeds, feedback=True),
-                         search_returns(pol["s0"], tables, seeds))
-    elif args.gate == "g-id":
-        arm, sft = adapter_paths(root, args.arm), adapter_paths(root, artifacts.SFT_ARM)
-        paths = {**{f"{args.arm}/{i}": q for i, q in arm.items()}, **{f"sft/{i}": q for i, q in sft.items()},
-                 "base": None}
-        pol = load_policies(args.model, paths, args.backend, args.device)
-        result = {"g_id": gate_id({i: search_returns(pol[f"{args.arm}/{i}"], tables, seeds) for i in arm},
-                                  {i: search_returns(pol[f"sft/{i}"], tables, seeds) for i in arm},
-                                  search_returns(pol["base"], tables, seeds), args.arm)}
+        p0, status = adapter_paths(root, "grpo_v3", update=40)
+        s0, _ = adapter_paths(root, artifacts.SFT_ARM)
+        if 0 not in p0 or 0 not in s0:
+            raise SystemExit(f"G-RL fails: grpo_v3 p0 at update 40 or s0 is not available ({status.get(0)})")
+        pol = load_policies(args.model, {"grpo_v3/p0@40": p0[0], "sft_v3/s0": s0[0]}, args.backend, args.device)
+        store = search_store(pol, tables, seeds, out / "searches")
+        result = gate_rl(store["grpo_v3/p0@40"]["real"], store["grpo_v3/p0@40"]["permuted"], store["sft_v3/s0"]["real"])
     else:
-        paths = ({"base/0": None} if args.arm == "base_v3"
-                 else {f"{args.arm}/{i}": q for i, q in adapter_paths(root, args.arm).items()})
-        pol = load_policies(args.model, paths, args.backend, args.device)
-        real, perm, looked = {}, {}, []
-        for i, name in enumerate(paths):
-            real[i] = search_returns(pol[name], tables, seeds, lookups=looked)
-            perm[i] = search_returns(pol[name], tables, seeds, feedback=True)
-        result = {"g_fp": gate_fp(real, perm, args.arm), "g_div": gate_div(looked, args.arm)}
+        if args.arm == "base_v3":
+            names, status = {"base_v3/0": None}, {0: "gated"}
+        else:
+            found, status = adapter_paths(root, args.arm)
+            names = {f"{args.arm}/{i}": q for i, q in found.items()}
+        sft, _ = adapter_paths(root, artifacts.SFT_ARM)
+        extra = {f"sft_v3/{i}": q for i, q in sft.items()} if args.arm not in ("sft_v3", "base_v3") else {}
+        pol = load_policies(args.model, {**names, **extra, "base_v3/0": None}, args.backend, args.device)
+        store = search_store(pol, tables, seeds, out / "searches")
+        index = {int(n.split("/")[1]): n for n in names}
+        real = {i: store[n]["real"] for i, n in index.items()}
+        permuted = {i: store[n]["permuted"] for i, n in index.items()}
+        looked = [(by_id[t], c) for n in names for t, c in store[n]["lookups"]]
+        result = {"policies": status, "g_fp": gate_fp(real, permuted, args.arm), "g_div": gate_div(looked, args.arm)}
+        if args.arm not in ("sft_v3", "base_v3"):
+            result["g_id"] = gate_id(real, {i: store[f"sft_v3/{i}"]["real"] for i in index},
+                                     store["base_v3/0"]["real"], args.arm)
     result.update({"git_hash": artifacts.git_hash(), "venue": artifacts.venue(), "tables": args.tables,
                    "search_seeds": seeds})
-    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{args.gate}_{args.arm}.json").write_text(json.dumps(result, indent=1, default=str))
     return result

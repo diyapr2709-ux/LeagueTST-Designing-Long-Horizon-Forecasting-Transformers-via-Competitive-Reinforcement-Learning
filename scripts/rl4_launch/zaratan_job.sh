@@ -21,7 +21,9 @@ PY=$ENVDIR/venv-vllm/bin/python
 export HF_HUB_CACHE=$LEAGUETST/hf HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 export LEAGUETST_VENUE="zaratan:${ZRUN_DEVICE_LABEL:-unknown}" PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 # W6: every Python process of the job, vLLM workers included, runs under the audit hook (firewall_site/sitecustomize).
-export LEAGUETST_FIREWALL_ROOTS="$LEAGUETST/data:$LEAGUETST/runs:$PWD/results${LEAGUETST_LATER_ROOTS:+:$LEAGUETST_LATER_ROOTS}"
+# zrun's shipped code copies ($LEAGUETST/code/<branch>-<sha>/) hold results/ledger.jsonl: a forbidden root too (N2).
+export LEAGUETST_FIREWALL_ROOTS="$LEAGUETST/data:$LEAGUETST/runs:$LEAGUETST/code:$PWD/results${LEAGUETST_LATER_ROOTS:+:$LEAGUETST_LATER_ROOTS}"
+export LEAGUETST_ENV_PACK=$PACK
 export LEAGUETST_FIREWALL_LOG="$RL4/attempt4/firewall.log"
 export PYTHONPATH="$PWD/leaguetst/rl4/llm/firewall_site:$PWD${PYTHONPATH:+:$PYTHONPATH}"
 "$PY" -m leaguetst.rl4.llm.preflight job --kill-date "$KILL_DATE" --hf-cache "$HF_HUB_CACHE" --model "$MODEL_KEY" \

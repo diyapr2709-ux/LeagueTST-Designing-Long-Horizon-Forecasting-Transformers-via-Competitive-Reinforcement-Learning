@@ -213,3 +213,15 @@ def test_teacher_episodes_become_sft_examples_without_drops(share):
         assert all(list(r["observation"]["fields"]) == ["x1", "x2", "x3", "x4"] for r in loaded)
     examples, dropped = sft.build_examples(loaded, tok, PromptSpec(reasoning_tokens=6), {"enable_thinking": False})
     assert dropped == {"no_proposals": 0, "rejected_by_parser": 0} and len(examples) == len(loaded)
+
+
+def test_a_policy_with_a_logged_firewall_breach_is_failed_by_its_next_link(tmp_path, monkeypatch):
+    from leaguetst.rl4.llm.trainer import PolicyFailed
+
+    log = tmp_path / "firewall.log"
+    log.write_text("attempt4-grpo_v3-p0\topen\t/x/data/rows.csv\tpid 1\tjob 7\n")
+    monkeypatch.setenv("LEAGUETST_FIREWALL_LOG", str(log))
+    trainer, _, _ = make_trainer(tmp_path / "run", "grpo_v3", updates=1)
+    with pytest.raises(PolicyFailed, match="data/rows.csv"):
+        trainer.run(resume=True)
+    assert "firewall" in json.loads((trainer.out / "FAILED.json").read_text())["reason"]

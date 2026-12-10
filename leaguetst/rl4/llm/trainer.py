@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import importlib
 import json
+import os
 import math
 import shutil
 import time
@@ -158,9 +159,13 @@ def run_contract_problems(cfg: Any, policy: Any, lora: Mapping[str, Any], preset
     """What a registered (non-smoke) run may not change (A42.4, A42.6): early stopping, the 96-token reasoning span and
     192 answer tokens, the values encoding, the preset's temperature and LoRA, and the update count (150, or 100 after
     ladder step 5)."""
+    from leaguetst.rl4 import objective as registered
+    from leaguetst.rl4.llm.models import LORA_TARGETS
+
     t = preset.trainer
     spec, decode = policy.prompt_spec, policy.generator.spec
     problems = []
+    arm_preset = getattr(registered, artifacts.ARM_PRESETS[cfg.arm])
     if cfg.patience is not None:
         problems.append("early stopping (patience) is not registered")
     if spec.reasoning_tokens != REGISTERED_REASONING or decode.reasoning_tokens != REGISTERED_REASONING:
@@ -174,8 +179,12 @@ def run_contract_problems(cfg: Any, policy: Any, lora: Mapping[str, Any], preset
     want = {"r": t.lora_rank, "lora_alpha": t.lora_alpha, "lora_dropout": t.lora_dropout}
     if any(lora.get(k) != v for k, v in want.items()):
         problems.append(f"LoRA {({k: lora.get(k) for k in want})} is not the preset's {want}")
-    if cfg.updates not in (t.updates, LADDER_UPDATES):
-        problems.append(f"updates {cfg.updates} is neither the preset's {t.updates} nor the ladder's {LADDER_UPDATES}")
+    if set(lora.get("target_modules") or ()) != set(LORA_TARGETS):
+        problems.append(f"LoRA targets {sorted(lora.get('target_modules') or ())} are not {sorted(LORA_TARGETS)}")
+    registered_updates = arm_preset.trainer.updates
+    if cfg.updates not in (registered_updates, LADDER_UPDATES) or t.updates not in (registered_updates, LADDER_UPDATES):
+        problems.append(f"updates {cfg.updates} is neither the registered {registered_updates} nor the ladder's "
+                        f"{LADDER_UPDATES}")
     return problems
 
 
@@ -770,6 +779,12 @@ class GRPOTrainer:
         cfg = self.cfg
         if (self.out / "FAILED.json").exists():
             raise PolicyFailed((self.out / "FAILED.json").read_text())
+        from leaguetst.rl4.llm.firewall import ENV_LOG, breaches_of
+
+        breaches = breaches_of(os.environ.get(ENV_LOG), f"attempt4-{cfg.arm}-p{cfg.policy_index}")
+        if breaches:
+            self._mark_failed(-1, f"firewall breach in an earlier job of this policy: {breaches[0]}")
+            raise PolicyFailed(breaches[0])
         if resume and (self.out / "DONE.json").exists():
             return json.loads((self.out / "summary.json").read_text())
         first, checkpoints, last_saved = 0, {}, None

@@ -83,11 +83,18 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
+SFT_REGISTERED = {"epochs": 2, "lr": 1e-4, "keep_fraction": 0.5, "reasoning": 96, "encoding": "values"}
+"""A42.6's SFT values: 2 epochs, learning rate 1e-4, the best half of each table's episodes, the registered prompt."""
+
+
 def run_sft(args) -> dict:
     from leaguetst.rl4.llm import sft
     from leaguetst.rl4.llm.policy import attach_adapter
 
     spec = models.get(args.model)
+    wrong = {k: getattr(args, k) for k, v in SFT_REGISTERED.items() if getattr(args, k) != v}
+    if wrong:
+        raise SystemExit(f"refused: SFT settings {wrong} are not A42.6's {SFT_REGISTERED}")
     prompt = PromptSpec(reasoning_tokens=args.reasoning, encoding=args.encoding)
     tok, base = models.load_hf(args.model, device=args.device)
     model = attach_adapter(base, spec, "policy")

@@ -58,9 +58,11 @@ def apply(plan: Plan, step: str) -> Plan:
 
 def update_seconds(card: Mapping[str, float], kind: str, plan: Plan) -> float:
     """t_G or t_L under a plan: the 2-table rollout x (tables drawn / 2) and the per-group update x groups kept, the
-    update scaled by searches per group, train_fraction and inner epochs."""
+    update scaled by searches per group, train_fraction and inner epochs; a league rollout's 3 LLM rivals per table do
+    not shrink with the searches."""
     drawn = 40 if plan.tables == 32 else 20
-    rollout = card[f"t_{kind}_rollout2"] * drawn / 2 * plan.searches / 16
+    searches = plan.searches / 16 if kind == "G" else (plan.searches + 3) / (16 + 3)
+    rollout = card[f"t_{kind}_rollout2"] * drawn / 2 * searches
     update = card[f"t_{kind}_group"] * plan.tables * plan.searches / 16 * plan.train_fraction * plan.inner_epochs / 2
     return rollout + update
 
@@ -151,14 +153,14 @@ def c_train(registry: Iterable[Mapping[str, Any]], balance: float, xt_committed_
 
 
 def su_cut_order(counts: Mapping[str, Mapping[str, int]], c_pick: Mapping[str, float], cap: float) -> dict[str, Any]:
-    """Pick SU from counts only: n_pick distinct (config, target) picks per category and target x fresh seeds x
-    c_pick(target); categories cut in SU_ORDER while over the cap (the last step halves the fresh seeds for every
-    arm); "core" is never cut."""
+    """Pick SU from counts only: per category and target, (distinct picks x fresh seeds - reused PICK_E4B rows, which
+    are seeds 4001 and 4002 only) x c_pick(target); categories cut in SU_ORDER while over the cap (the last step drops
+    seeds 4003 and 4004 for every arm); "core" is never cut."""
     seeds, cut = 4, []
 
     def total() -> float:
-        return sum(n * seeds * c_pick[t] for cat, by_target in counts.items() if cat not in cut
-                   for t, n in by_target.items())
+        return sum((cell["configs"] * seeds - cell["reused_rows"]) * c_pick[t] for cat, by_target in counts.items()
+                   if cat not in cut for t, cell in by_target.items())
 
     rows = [{"cut": [], "seeds": seeds, "su": total()}]
     for step in SU_ORDER:

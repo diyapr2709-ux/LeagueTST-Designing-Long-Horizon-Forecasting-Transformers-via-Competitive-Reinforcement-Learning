@@ -175,7 +175,8 @@ def forbidden_mentions(argv: Iterable[str], env: dict[str, str], later_roots: It
     patterns = [re.compile(p) for p in FORBIDDEN_IN_JOB] + [re.compile(re.escape(r)) for r in later_roots if r]
     hits = [f"argument {a!r}" for a in argv if any(p.search(str(a)) for p in patterns)]
     hits += [f"environment {k}" for k, v in env.items()
-             if not k.startswith("LEAGUETST_FIREWALL") and any(p.search(str(v)) for p in patterns)]
+             if not k.startswith("LEAGUETST_FIREWALL") and k != "LEAGUETST_LATER_ROOTS"
+             and any(p.search(str(v)) for p in patterns)]
     return hits
 
 

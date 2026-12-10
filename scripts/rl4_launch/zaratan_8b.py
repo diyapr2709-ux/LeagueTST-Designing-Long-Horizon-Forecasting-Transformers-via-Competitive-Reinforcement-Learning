@@ -96,13 +96,27 @@ def stage_command(args) -> tuple[str, list[str]]:
 
 
 def plan(args, events: list[Mapping[str, Any]], active: int, c_train: float | None,
-         a42m: Mapping[str, Any] | None) -> dict[str, Any]:
-    """The job's card, name, booking and sbatch line, or SystemExit with the reason it may not start."""
+         a42m: Mapping[str, Any] | None, committed: Mapping[str, float] | None = None,
+         grl: Mapping[str, Any] | None = None, a100: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The job's card, name, booking and sbatch line, or SystemExit with the reason it may not start.
+
+    Before A42-M (the smoke) the job's worst case is checked against C_train computed now, which already holds every
+    booking's spend and outstanding worst case. After A42-M, against A42-M's C_train, the bookings made after A42-M
+    count at spent plus outstanding worst case (``committed``, zrun's per-job figure), the smokes not again. The H100
+    smoke needs the A100 smoke's result and rl4_cost.h100_smoke_needed; any policy but grpo_v3 p0 needs G-RL passed."""
+    import rl4_cost
+
+    committed = dict(committed or {})
     if args.command == "smoke":
         card, time = args.card, SMOKE_TIME
         if args.time not in (None, SMOKE_TIME):
             raise SystemExit(f"refused: the smoke's time limit is {SMOKE_TIME} (A42.13 row 2)")
         cap = c_train
+        if card == "h100":
+            if a100 is None or not any(e["name"].startswith("attempt4-smoke-a100") for e in bookings(events)):
+                raise SystemExit("refused: the A100 smoke runs first; the H100 smoke needs its result (--a100-result)")
+            if not rl4_cost.h100_smoke_needed(a100, c_train or 0.0):
+                raise SystemExit("refused: the A100 result could not be changed by an H100 smoke (A42.13 row 2)")
     else:
         if a42m is None:
             raise SystemExit("refused: stages after the smoke read their card and C_train from A42-M (--a42m)")
@@ -124,14 +138,18 @@ def plan(args, events: list[Mapping[str, Any]], active: int, c_train: float | No
                    None)
         if stem not in started and stem != due:
             raise SystemExit(f"refused: W5's start order wants {due} before {stem}")
+        if stem != "attempt4-grpo_v3-p0" and not (grl and grl.get("passed") is True):
+            raise SystemExit("refused: no policy but grpo_v3 p0 starts before G-RL passes (A42.13 row 5; --grl)")
     if active >= MAX_JOBS:
         raise SystemExit(f"refused: {active} attempt-4 jobs are queued or running; at most {MAX_JOBS} at once")
     worst = spec["rate"] * hours(time)
-    booked = sum(float(e["worst_su"]) for e in mine)
+    after = [e for e in mine if not e["name"].startswith("attempt4-smoke")] if args.command != "smoke" else []
+    booked = sum(float(committed.get(e["name"], e["worst_su"])) for e in after)
     if booked + worst > cap:
         raise SystemExit(f"refused: bookings {booked:.1f} + {worst:.1f} SU would pass C_train {cap:.1f}")
     name = f"{stem}-l{sum(1 for e in mine if e['name'].rsplit('-l', 1)[0] == stem)}"
     env = {"COMMIT": args.commit, "STAGE": " ".join(command), "KILL_DATE": args.kill_date, "MODEL_KEY": args.model,
+           "LEAGUETST_FIREWALL_TAG": stem,
            "GROUP_FREE_GB": str(args.group_free_gb), "WORST_WRITES_GB": str(WORST_WRITES_GB[args.command])}
     exports = ",".join(["ALL"] + [f"{k}={v}" for k, v in env.items()])
     sbatch = ["sbatch", "--parsable", f"--job-name={name}", f"--gres={spec['gres']}", f"--time={time}",
@@ -151,15 +169,17 @@ def load_zrun():
     return module, path
 
 
-def live_state(zrun) -> tuple[list, int, float | None]:
-    """zrun's registry, the attempt-4 jobs not finished, and the msai635-class balance."""
+def live_state(zrun) -> tuple[list, int, float | None, dict[str, float]]:
+    """zrun's registry, the attempt-4 jobs not finished, C_train now, and each job's spent plus outstanding SU."""
     import rl4_cost
 
     events = zrun.registry_events()
     _, per_job, _ = zrun.usage_by_agent()
     active = sum(1 for e in bookings(events) if not per_job.get(e["name"], {}).get("done", False))
     balance = zrun.sbalance_unused()
-    return events, active, rl4_cost.c_train(events, balance if balance is not None else float("inf"))["C_train"]
+    committed = {name: float(u["committed"]) for name, u in per_job.items()}
+    return (events, active, rl4_cost.c_train(events, balance if balance is not None else float("inf"))["C_train"],
+            committed)
 
 
 def parse(argv=None):
@@ -174,13 +194,15 @@ def parse(argv=None):
         s.add_argument("--kill-date", default="2027-02-26")
         s.add_argument("--group-free-gb", type=float, required=True, help="the msai635 group quota free now")
         s.add_argument("--a42m", default=None, help="A42-M's record: C_train, the card per stage, the ladder")
+        s.add_argument("--grl", default=None, help="the G-RL gate's record (rl4_gates.py g-rl output)")
+        s.add_argument("--a100-result", default=None, help="the A100 smoke's result for the H100 rule")
         s.add_argument("--submit", action="store_true")
     parsers["sft"].add_argument("--student", type=int, required=True)
     parsers["sft"].add_argument("--rows", required=True)
     parsers["train"].add_argument("--arm", required=True, choices=artifacts.TRAINED_ARMS)
     parsers["train"].add_argument("--policy-index", type=int, required=True)
     parsers["train"].add_argument("--updates", type=int, default=None, help="fewer only by the cut ladder")
-    parsers["gates"].add_argument("--gate", required=True, choices=("g-rl", "g-id", "g-fp"))
+    parsers["gates"].add_argument("--gate", required=True, choices=("g-rl", "g-id"))
     parsers["gates"].add_argument("--arm", default="grpo_v3", choices=artifacts.TRAINED_ARMS + ("sft_v3", "base_v3"))
     parsers["gates"].add_argument("--tables", type=int, required=True, help="|V|")
     return p.parse_args(argv)
@@ -189,9 +211,12 @@ def parse(argv=None):
 def main(argv=None) -> dict[str, Any]:
     args = parse(argv)
     zrun, zrun_path = load_zrun()
-    events, active, c_train = live_state(zrun)
-    a42m = json.loads(Path(args.a42m).read_text()) if args.a42m else None
-    job = plan(args, events, active, c_train, a42m)
+    events, active, c_train, committed = live_state(zrun)
+
+    def load(path):
+        return json.loads(Path(path).read_text()) if path else None
+
+    job = plan(args, events, active, c_train, load(args.a42m), committed, load(args.grl), load(args.a100_result))
     print(json.dumps({k: job[k] for k in ("card", "name", "worst_su", "booked_su", "cap")}))
     print(" ".join(shlex.quote(x) for x in job["sbatch"]))
     if not args.submit:
@@ -199,8 +224,10 @@ def main(argv=None) -> dict[str, Any]:
     subprocess.run([str(zrun_path), *job["book"]], check=True)
     out = zrun.ssh(" ".join(shlex.quote(x) for x in job["sbatch"]))
     slurm_id = out.strip().split(";")[0]
-    subprocess.run([str(zrun_path), *job["book"], "--slurm-id", slurm_id, "--note", " ".join(job["command"])],
-                   check=True)
+    booked = subprocess.run([str(zrun_path), *job["book"], "--slurm-id", slurm_id, "--note", " ".join(job["command"])])
+    if booked.returncode != 0:
+        zrun.ssh(f"scancel {shlex.quote(slurm_id)}", check=False)
+        raise SystemExit(f"cancelled {slurm_id}: its booking was refused after sbatch (a concurrent booking)")
     job["slurm_id"] = slurm_id
     return job
 

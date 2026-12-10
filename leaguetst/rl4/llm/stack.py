@@ -31,8 +31,8 @@ def build(model_key: str, backend: str, device: str, prompt_spec: PromptSpec, de
           speed_log: str | Path | None = None, gradient_checkpointing: bool = True,
           vllm_kwargs: dict[str, Any] | None = None, feasible=None, dtype: str = "bfloat16"):
     """(tokenizer, PEFT model with a trainable "policy" adapter and an optional frozen "ref", policy).
-    ``feasible`` is the core's feasibility test (leaguetst.rl4.core.Core.feasible); ``dtype`` is bfloat16, or float16
-    on a card without bf16 (V100), for the trainer's model and the sampler alike."""
+    ``feasible`` is the core's feasibility test (leaguetst.rl4.core.Core.feasible); ``dtype`` is bfloat16 for every
+    registered 8B job (A42.4, W3: a card without native bfloat16 is not eligible), for the trainer and the sampler."""
     spec = models.get(model_key)
     tok, base = models.load_hf(model_key, device=device, dtype=dtype)
     if gradient_checkpointing and model_key != "tiny":

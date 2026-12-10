@@ -79,3 +79,53 @@ def test_a_tree_holding_a_symlink_into_a_forbidden_root_is_refused(tmp_path, mon
     problems = preflight.job_problems([], {"LEAGUETST_FIREWALL_ROOTS": str(data)}, str(tmp_path), "qwen3-8b", 100.0,
                                       1.0, root=tmp_path)
     assert "symlink link into a forbidden root" in problems
+
+
+def test_shell_strings_sh_c_cwd_relative_spawn_and_zrun_code_copies_are_refused(tmp_path):
+    data = fixture(tmp_path)
+    code_copy = tmp_path / "leaguetst" / "code" / "branch-abc" / "results"
+    code_copy.mkdir(parents=True)
+    (code_copy / "ledger.jsonl").write_text("{}")
+    target = data / "rows.csv"
+    code = f"""
+import os, subprocess
+out = []
+def attempt(name, fn):
+    try:
+        fn(); out.append(name + ':RAN')
+    except PermissionError:
+        out.append(name + ':REFUSED')
+attempt('shell', lambda: subprocess.run('cat ' + {str(target)!r}, shell=True, capture_output=True))
+attempt('sh_c', lambda: subprocess.run(['sh', '-c', 'cat ' + {str(target)!r}], capture_output=True))
+attempt('cwd_forbidden', lambda: subprocess.run(['cat', 'rows.csv'], cwd={str(data)!r}, capture_output=True))
+attempt('cwd_relative', lambda: subprocess.run(['cat', 'data/rows.csv'], cwd={str(tmp_path / 'leaguetst')!r},
+                                               capture_output=True))
+def spawn():
+    # os.spawnv forks: the hook refuses the exec in the child, which then exits non-zero without running cat.
+    if os.spawnv(os.P_WAIT, '/bin/cat', ['cat', {str(target)!r}]) != 0:
+        raise PermissionError
+attempt('spawn', spawn)
+attempt('ledger', lambda: open({str(code_copy / 'ledger.jsonl')!r}).read())
+attempt('fine', lambda: subprocess.run(['cat', {str(tmp_path / 'ok.txt')!r}], capture_output=True))
+print(' '.join(out))
+"""
+    out = run(code, tmp_path, [data, tmp_path / "leaguetst" / "code"])
+    assert out.stdout.split() == ["shell:REFUSED", "sh_c:REFUSED", "cwd_forbidden:REFUSED", "cwd_relative:REFUSED",
+                                  "spawn:REFUSED", "ledger:REFUSED", "fine:RAN"], out.stderr[-2000:]
+    job = (REPO / "scripts" / "rl4_launch" / "zaratan_job.sh").read_text()
+    assert "$LEAGUETST/code:" in job
+
+
+def test_breach_lines_carry_the_policy_tag_and_later_roots_are_not_self_refused(tmp_path):
+    from leaguetst.rl4.llm import preflight
+    from leaguetst.rl4.llm.firewall import breaches_of
+
+    data = fixture(tmp_path)
+    env_extra = {"LEAGUETST_FIREWALL_TAG": "attempt4-grpo_v3-p1"}
+    import os as _os
+    env = {**_os.environ, "PYTHONPATH": f"{SITE}{_os.pathsep}{REPO}", "LEAGUETST_FIREWALL_ROOTS": str(data),
+           "LEAGUETST_FIREWALL_LOG": str(tmp_path / "log"), **env_extra}
+    subprocess.run([sys.executable, "-c", f"open({str(data / 'rows.csv')!r})"], env=env, capture_output=True)
+    assert len(breaches_of(tmp_path / "log", "attempt4-grpo_v3-p1")) == 1
+    assert breaches_of(tmp_path / "log", "attempt4-grpo_v3-p0") == []
+    assert preflight.forbidden_mentions([], {"LEAGUETST_LATER_ROOTS": "/s/later"}, ["/s/later"]) == []

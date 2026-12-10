@@ -70,8 +70,9 @@ def parse(argv=None):
     p.add_argument("--h-searches", type=int, default=2)
     p.add_argument("--h-lookups", type=int, default=105)
     args = p.parse_args(argv)
-    defaults = {"sft_rows": 1000, "deploy_searches": 8, "v_searches": 8, "h_searches": 2, "h_lookups": 105}
-    shrunk = [k for k in SHRINK if getattr(args, k) not in (None, defaults.get(k))]
+    defaults = {"sft_rows": 1000, "deploy_searches": 8, "v_searches": 8, "h_searches": 2, "h_lookups": 105,
+                "reasoning": 96}
+    shrunk = [k for k in SHRINK + ("reasoning",) if getattr(args, k) not in (None, defaults.get(k))]
     if shrunk and args.model != "tiny":
         p.error(f"{shrunk} shrink the smoke for the tiny CPU check only")
     return args
@@ -144,11 +145,27 @@ def seed_pool(trainer: GRPOTrainer, spec) -> list[str]:
 
 
 def storage(paths: dict[str, str | None]) -> dict[str, int | None]:
+    """Bytes of each A42.4 storage item: the weights, the packed environment, one adapter and one resume state."""
     def size(p):
         if not p or not Path(p).exists():
             return None
+        if Path(p).is_file():
+            return Path(p).stat().st_size
         return sum(f.stat().st_size for f in Path(p).rglob("*") if f.is_file())
     return {k: size(v) for k, v in paths.items()}
+
+
+def criteria(rows: dict[str, dict], parts: dict[str, float], memory: dict[str, Any]) -> dict[str, bool]:
+    """A42.13 row 2: (a) every part completed, each arm with an update pass (a kept group, a measured gap) and every
+    timing above 0; (b) the measured mean sampler/trainer gap at most 0.05 in every update; (c) peak memory below 0.95
+    of the card (None on the CPU)."""
+    updated = all(not r.get("no_update") and r.get("groups_kept", 0) >= 1 and "mismatch" in r for r in rows.values())
+    timings = all(parts.get(k, 0) > 0 for k in ("t_G_rollout2", "t_G_group", "t_L_rollout2", "t_L_group", "t_D", "t_V",
+                                                "t_H", "t_F"))
+    gaps = [r["mismatch"]["mean"] for r in rows.values() if "mismatch" in r]
+    return {"a_every_part": bool(rows) and updated and timings,
+            "b_gap": len(gaps) == len(rows) and all(g <= 0.05 for g in gaps),
+            "c_memory": memory.get("peak_within_card") is not False}
 
 
 def main(argv=None) -> dict:
@@ -216,8 +233,11 @@ def main(argv=None) -> dict:
     parts["t_D"] = seconds / (per_table * len(tables))
     memory.sample()
     space = core_kwargs.get("space")
-    v = rl4_gates.v_tables(2, None if space in (None, "patchtst") else __import__(
-        "leaguetst.rl4.tables", fromlist=["Space"]).Space.product(dict(space)))
+    from leaguetst.rl4.tables import Space, SurrogatePrior, patchtst_space, surrogate_table
+
+    grid = patchtst_space() if space in (None, "patchtst") else Space.product(dict(space))
+    prior = SurrogatePrior(**{k: tuple(x) if isinstance(x, list) else x for k, x in core_kwargs.get("prior", {}).items()})
+    v = [surrogate_table(grid, 900_000_000 + j, f"vtype-{j}", prior) for j in range(2)]
     seeds = list(rl4_gates.V_SEARCH_SEEDS)[:max(1, args.v_searches // len(v))]
     _, seconds = timed(rl4_gates.search_returns, policy, v, seeds, preset)
     parts["t_V"] = seconds / (len(v) * len(seeds))
@@ -239,15 +259,17 @@ def main(argv=None) -> dict:
                        device=args.device)
     parts["t_F"] = seconds * 1000 / max(len(examples), 1)
     memory.sample()
-    gaps = [r.get("mismatch", {}).get("mean", 0.0) for r in rows.values()]
     mem = memory.check()
     steps = sum(r["steps"] for r in rows.values())
-    passed = {"a_every_part": True, "b_gap": all(g <= 0.05 for g in gaps),
-              "c_memory": mem["peak_within_card"] is not False}
+    passed = criteria(rows, parts, mem)
+    adapter = out / "league_v3" / "p0" / "league" / "snapshot_0000"
+    trainer.save_state(1, {}, None)
+    state = trainer.out / "state" / "state.pt"
     report.update({
         **parts, "r": billed_rate(), "decode_tokens_per_s": policy.generator.totals.tokens_per_second,
         "memory": mem, "passed_parts": passed, "passed": all(passed.values()), "stopped_at_limit": False,
-        "storage": storage({"weights": os.environ.get("HF_HUB_CACHE"), "env": os.environ.get("VIRTUAL_ENV")}),
+        "storage": storage({"weights": os.environ.get("HF_HUB_CACHE"), "env_pack": os.environ.get("LEAGUETST_ENV_PACK"),
+                            "adapter": str(adapter), "resume_state": str(state)}),
         "descriptive": {"parse_failure_rate": sum(r["answer_errors"] for r in rows.values()) / max(steps, 1),
                         "forced_close_rate": sum(r["forced_close"] for r in rows.values()) / max(steps, 1),
                         "return_sd": {a: r.get("return_sd") for a, r in rows.items()},

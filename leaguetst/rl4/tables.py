@@ -128,6 +128,10 @@ class Provenance:
     root_sha256: str = ""
     series_check: Mapping[str, Any] | None = None
     """Tier C: the raw-series content check of the dataset the table was trained on (guard.SeriesVerdict.record())."""
+    root_digest: str = ""
+    """For a derived table: the content digest of the root table it derives from (BundleGuard reads it)."""
+    transforms: tuple[str, ...] = ()
+    """For a derived table: the derived builders applied, root first."""
 
     def __post_init__(self) -> None:
         if self.tier not in TIERS:
@@ -138,10 +142,11 @@ class Provenance:
             object.__setattr__(self, "root_builder", self.builder)
             object.__setattr__(self, "root_sha256", self.source_sha256)
 
-    def derive(self, parent_id: str, builder: str) -> "Provenance":
+    def derive(self, parent_id: str, builder: str, parent_digest: str = "") -> "Provenance":
         if builder not in DERIVED_BUILDERS:
             raise ValueError(f"unknown derived builder {builder!r}")
-        return replace(self, builder=builder, lineage=(parent_id, *self.lineage))
+        return replace(self, builder=builder, lineage=(parent_id, *self.lineage),
+                       root_digest=self.root_digest or parent_digest, transforms=(*self.transforms, builder))
 
 
 def file_sha256(path) -> str:
@@ -278,6 +283,10 @@ class Table:
                 for cid in self.space.ids]
         return hashlib.sha256(json.dumps(rows, default=str, separators=(",", ":")).encode()).hexdigest()
 
+    def _root_digest(self) -> str:
+        """The root table's content digest: this table's own for a root, its recorded root's for a derived one."""
+        return self.provenance.root_digest or self.content_digest()
+
     def derived(self, table_id: str, builder: str, mapping: Mapping[str, str], params: Mapping[str, Any] | None = None) -> "Table":
         """The table in which config c shows the observations and latent value of config mapping[c]."""
         if set(mapping) != set(self.space.ids) or set(mapping.values()) != set(self.space.ids):
@@ -285,7 +294,8 @@ class Table:
         return Table(
             table_id=table_id, dataset=self.dataset, space=self.space,
             obs={c: dict(self.obs[mapping[c]]) for c in self.space.ids},
-            provenance=self.provenance.derive(self.table_id, builder), full_run_epochs=self.full_run_epochs,
+            provenance=self.provenance.derive(self.table_id, builder, self._root_digest()),
+            full_run_epochs=self.full_run_epochs,
             has_curves=self.has_curves,
             latent=None if self.latent is None else {c: self.latent[mapping[c]] for c in self.space.ids},
             noise_sd=self.noise_sd, description=self.description, params={**self.params, **(params or {})},
@@ -297,7 +307,8 @@ class Table:
         space = self.space.subset(ids)
         return Table(
             table_id=table_id, dataset=self.dataset, space=space, obs={c: dict(self.obs[c]) for c in space.ids},
-            provenance=self.provenance.derive(self.table_id, builder), full_run_epochs=self.full_run_epochs,
+            provenance=self.provenance.derive(self.table_id, builder, self._root_digest()),
+            full_run_epochs=self.full_run_epochs,
             has_curves=self.has_curves, latent=None if self.latent is None else {c: self.latent[c] for c in space.ids},
             noise_sd=self.noise_sd, description=self.description, params={**self.params, **(params or {})},
             pre_transform=self.pre_transform,

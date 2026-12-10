@@ -346,3 +346,43 @@ def test_rq3x_rows_and_paths_never_become_rl_tables(tmp_path):
     moved = T.Table(table_id="t", dataset="synthetic", space=table.space, obs=table.obs,
                     provenance=fixture_provenance(source="results/rq3x/x.json"), full_run_epochs=30)
     assert "A40 R8" in fixture_allowlist().reason(moved)
+
+
+def _pool_tables():
+    """A Tier A table (a registered converter's source) and a Tier C table (PatchTST records, a passed series check)."""
+    base = surrogate(51)
+    tier_a = make_table(base.space, {c: list(base.values(c)) for c in base.space.ids}, table_id="hpob_x_1",
+                        dataset="hpob_x", provenance=T.Provenance(tier="A", builder="converter.from_records",
+                                                                  source="hpob.json", source_sha256="a" * 64,
+                                                                  metric="validation error", metric_split="validation"))
+    other = surrogate(52)
+    tier_c = make_table(other.space, {c: list(other.values(c)) for c in other.space.ids}, table_id="xt_tab_1",
+                        dataset="pems08", provenance=T.Provenance(
+                            tier="C", builder="records.patchtst", source="xt.jsonl", source_sha256="c" * 64,
+                            metric="best_val_mse", metric_split="validation",
+                            series_check={"passed": True, "checker": G.WindowCorrelationCheck.name, "threshold": 0.98}))
+    return tier_a, tier_c
+
+
+def test_bundle_guard_accepts_every_registered_copy_of_a_recorded_pool_table(tmp_path):
+    from leaguetst.rl4.core import Core, TableSampler
+    from leaguetst.rl4.objective import MAIN_V4
+
+    allow = fixture_allowlist(sources=frozenset({"a" * 64, "c" * 64}))
+    pool = list(_pool_tables())
+    full = G.HeldOutGuard([G.build_fingerprint("ETTh1_T336", heldout_like())], allow)
+    G.write_bundle_manifest(pool, full, tmp_path / "bundle.json")
+    guard = G.BundleGuard.from_manifest(tmp_path / "bundle.json", allow)
+    sampler = TableSampler([pool[0].space], pool=pool, mixture={"pool": 0.25, "relabelled": 0.25, "shuffled": 0.25,
+                                                                 "subsample": 0.25})
+    core = Core(sampler, [surrogate(53)], guard, MAIN_V4)
+    tables = core.training_tables(48, 0, np.random.default_rng(0))
+    builders = {t.provenance.builder for t in tables}
+    assert {"generator.relabel", "generator.partial_shuffle", "generator.subsample", "generator.antithetic"} <= builders
+    assert all(t.provenance.root_digest in {p.content_digest() for p in pool} for t in tables
+               if t.provenance.builder != t.provenance.root_builder)
+    draws = core.update_stats()["draws"]
+    assert len(draws) == 48 and all(d["root_digest"] for d in draws if d["transforms"])
+    stranger = relabel(fresh_copy(surrogate(54), table_id="hpob_y_2"), 4)
+    with pytest.raises(G.HeldOutTableError, match="derives from"):
+        guard.check([stranger])

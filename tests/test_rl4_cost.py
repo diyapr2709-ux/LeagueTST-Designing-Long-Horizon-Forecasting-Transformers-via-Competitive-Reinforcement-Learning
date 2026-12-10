@@ -93,20 +93,33 @@ def test_su_cut_order_and_the_pick_count_by_arm_target_and_budget(tmp_path):
     families = {"grpo_v3": "core", "random_2x": "random_2x_pg_portfolio", "claude_anon": "claude_fable"}
     (tmp_path / "runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (tmp_path / "arms.json").write_text(json.dumps(families))
-    (tmp_path / "reused.json").write_text(json.dumps([["c3", "ILI_T24"]]))
+    (tmp_path / "reused.json").write_text(json.dumps([["c3", "ILI_T24", 4001], ["c3", "ILI_T24", 4002]]))
     counts = K.main(["--records", str(tmp_path / "runs.jsonl"), "--arms", str(tmp_path / "arms.json"),
                      "--reused", str(tmp_path / "reused.json"), "--out", str(tmp_path / "counts.json")])
-    assert counts == {"core": {"ETTh1_T336": 2}, "budget_10": {"ETTh1_T336": 1}, "ili": {"ILI_T24": 1},
-                      "random_2x_pg_portfolio": {"ETTh1_T336": 1}, "claude_fable": {"ETTh1_T336": 1}}
+    def cell(n, r=0):
+        return {"configs": n, "reused_rows": r}
+
+    assert counts == {"core": {"ETTh1_T336": cell(2)}, "budget_10": {"ETTh1_T336": cell(1)},
+                      "ili": {"ILI_T24": cell(2, 2)}, "random_2x_pg_portfolio": {"ETTh1_T336": cell(1)},
+                      "claude_fable": {"ETTh1_T336": cell(1)}}
     assert "0.4" not in (tmp_path / "counts.json").read_text()
     c_pick = {"ETTh1_T336": 1.0, "ILI_T24": 0.5}
-    full = 4 * (2 + 1 + 1 + 1) + 4 * 0.5
+    full = 4 * (2 + 1 + 1 + 1) + (4 * 2 - 2) * 0.5
+    assert C.su_cut_order(counts, c_pick, full)["rows"][0]["su"] == pytest.approx(full)
     out = C.su_cut_order(counts, c_pick, full - 4)
     assert out["passed"] and out["rows"][-1]["cut"] == ["random_2x_pg_portfolio"]
-    out = C.su_cut_order(counts, c_pick, 4 * 2 + 2)
+    out = C.su_cut_order(counts, c_pick, 4 * 2 + 3)
     assert out["rows"][-1]["cut"] == ["random_2x_pg_portfolio", "budget_10", "claude_fable"] and out["passed"]
     out = C.su_cut_order(counts, c_pick, 4 * 2)
     assert "ili" in out["rows"][-1]["cut"] and "core" not in out["rows"][-1]["cut"]
+    with pytest.raises(ValueError, match="4001"):
+        K.count_picks(rows, families, [("c3", "ILI_T24", 4003)])
     assert C.su_cut_order(counts, c_pick, 1.0)["outcome"] == "primary not run for budget"
     with pytest.raises(ValueError):
         K.count_picks(rows[:1], {"grpo_v3": "pick"})
+
+
+def test_league_rivals_do_not_shrink_with_the_searches():
+    plan = C.apply(C.Plan(), "searches_8")
+    assert C.update_seconds(A100, "G", plan) == pytest.approx(60 * 20 * 0.5 + 10 * 32 * 0.5)
+    assert C.update_seconds(A100, "L", plan) == pytest.approx(80 * 20 * (8 + 3) / 19 + 10 * 32 * 0.5)

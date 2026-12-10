@@ -113,14 +113,17 @@ def test_8b_launcher_caps_jobs_at_c_train_four_at_once_in_w5_order_on_a42m_cards
         Z.plan(train("grpo_v3", 0, card="a100"), [], 0, None, A42M)
     with pytest.raises(SystemExit, match="start order"):
         Z.plan(train("league_v3", 0), [booking("attempt4-grpo_v3-p0-l0")], 0, None, A42M)
-    order_ok = Z.plan(train("grpo_v3", 1), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6})
+    with pytest.raises(SystemExit, match="G-RL"):
+        Z.plan(train("grpo_v3", 1), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6})
+    order_ok = Z.plan(train("grpo_v3", 1), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6},
+                      grl={"passed": True})
     assert order_ok["name"] == "attempt4-grpo_v3-p1-l0"
     resumed = Z.plan(train("grpo_v3", 0), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6})
     assert resumed["name"] == "attempt4-grpo_v3-p0-l1"
     with pytest.raises(SystemExit, match="at most 4"):
         Z.plan(train("grpo_v3", 0), [], 4, None, A42M)
     with pytest.raises(SystemExit, match="C_train"):
-        Z.plan(train("grpo_v3", 0), [booking("attempt4-smoke-a100-l0", 72.0)], 0, None, {**A42M, "C_train": 3500.0})
+        Z.plan(train("grpo_v3", 0), [booking("attempt4-grpo_v3-p0-l0", 3456.0)], 0, None, {**A42M, "C_train": 5000.0})
 
 
 def test_the_8b_job_pre_flight(tmp_path, monkeypatch):
@@ -164,28 +167,6 @@ def test_the_8b_job_pre_flight(tmp_path, monkeypatch):
     problems = PF.job_problems(["x.py"], env, str(tmp_path), "qwen3-8b", group_free_gb=6.0, worst_writes_gb=2.0,
                                root=repo)
     assert any("group quota" in p for p in problems) and any("published" in p for p in problems)
-
-
-def test_checkpoints_are_copied_with_sha256_then_deleted(tmp_path):
-    from leaguetst.rl4.llm import artifacts
-
-    src = tmp_path / "attempt4" / "ckpt"
-    (src / "adapter").mkdir(parents=True)
-    (src / "adapter" / "adapter_config.json").write_text("{}")
-    files, combined = artifacts.tree_digests(src / "adapter")
-    (src / "checkpoint.json").write_text(json.dumps({"files": files, "adapter_sha256": combined}))
-    record = artifacts.move_checkpoint(src, tmp_path / "copy")
-    assert record["adapter_sha256"] == combined and not src.exists() and (tmp_path / "copy" / "checkpoint.json").exists()
-    src2 = tmp_path / "attempt4" / "ckpt2"
-    (src2 / "adapter").mkdir(parents=True)
-    (src2 / "adapter" / "adapter_config.json").write_text("{}")
-    (src2 / "checkpoint.json").write_text(json.dumps({"files": {"adapter_config.json": "0" * 64},
-                                                      "adapter_sha256": "0" * 64}))
-    with pytest.raises(ValueError, match="kept"):
-        artifacts.move_checkpoint(src2, tmp_path / "copy2")
-    assert src2.exists() and not (tmp_path / "copy2").exists()
-    stage = (LAUNCH / "zaratan_stage.sh").read_text()
-    assert "files_metadata=True" in stage and "venv-vllm.tar" in stage and 'rm -rf "$RL4/env/venv-vllm"' in stage
 
 
 def test_requirements_pin_the_gpu_and_claude_stacks():
@@ -308,3 +289,144 @@ def test_rerun_comparison_reports_the_spread(tmp_path):
     assert report["evals_compared"] == 2 and report["validation_gap_max"] == pytest.approx(0.02)
     assert report["identical_adapters"] == {"update_0010": True}
     assert (root / "grpo_v3" / "p1" / "compare_rerun1.json").exists()
+
+
+def test_train_entry_refuses_an_unregistered_update_count(tmp_path, monkeypatch):
+    """B8 through train.py's own path: --updates rewrites the preset before the core is built, and the contract still
+    compares with the arm's registered preset (150, or the ladder's 100)."""
+    pytest.importorskip("peft")
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import train
+    finally:
+        sys.path.remove(str(LAUNCH))
+    from leaguetst.rl4.llm import artifacts, models
+    from leaguetst.rl4.llm.policy import attach_adapter
+
+    root = tmp_path / "attempt4"
+    student = artifacts.sft_dir(root, 0)
+    student.mkdir(parents=True)
+    (student / "checkpoint.json").write_text(json.dumps({"adapter_sha256": "0" * 64}))
+    monkeypatch.setattr(artifacts, "verify_checkpoint", lambda folder: True)
+
+    def build(model_key, backend, device, prompt, decode, **kw):
+        from leaguetst.rl4.llm.generate import Generator, HFBackend
+        from leaguetst.rl4.llm.policy import LLMPolicy
+
+        tok, base = models.tiny()
+        model = attach_adapter(base, models.get("qwen3-8b"), "policy", r=32, alpha=64)
+        policy = LLMPolicy("p", Generator(HFBackend(tok, model), decode), prompt, {}, "policy", kw.get("feasible"))
+        return tok, model, policy
+
+    import leaguetst.rl4.llm.stack as stack
+    from leaguetst.rl4.llm.trainer import GRPOTrainer
+
+    monkeypatch.setattr(stack, "build", build)
+    monkeypatch.setattr(GRPOTrainer, "run", lambda self, resume=False: {"started": self.cfg.updates})
+    core_kwargs = json.dumps({"space": {"a": [0, 1, 2], "b": [0, 1]}, "validation": 1})
+
+    def argv(updates):
+        return ["grpo", "--arm", "grpo_v3", "--policy-index", "0", "--root", str(root), "--device", "cpu",
+                "--backend", "hf", "--core-kwargs", core_kwargs, "--updates", updates]
+
+    with pytest.raises(ValueError, match="updates 37"):
+        train.run_grpo(train.parse(argv("37")))
+    assert train.run_grpo(train.parse(argv("100"))) == {"started": 100}
+
+
+def test_registered_launches_refuse_unregistered_sft_and_reasoning_settings():
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import smoke
+        import train
+    finally:
+        sys.path.remove(str(LAUNCH))
+    with pytest.raises(SystemExit):
+        smoke.parse(["--model", "qwen3-8b", "--reasoning", "64", "--out", "x"])
+    for extra in (["--lr", "2e-4"], ["--epochs", "3"], ["--keep-fraction", "0.7"], ["--reasoning", "64"],
+                  ["--encoding", "index"]):
+        args = train.parse(["sft", "--student", "0", "--rows", "r", "--root", "x", *extra])
+        with pytest.raises(SystemExit, match="A42.6"):
+            train.run_sft(args)
+    stack_doc = (REPO / "leaguetst" / "rl4" / "llm" / "stack.py").read_text()
+    assert "float16 on a card" not in stack_doc and "bfloat16" in stack_doc
+
+
+def test_smoke_fails_without_an_update_pass_or_a_measured_gap():
+    smoke = smoke_module()
+    parts = {k: 1.0 for k in ("t_G_rollout2", "t_G_group", "t_L_rollout2", "t_L_group", "t_D", "t_V", "t_H", "t_F")}
+    good = {"groups_kept": 2, "mismatch": {"mean": 0.01}}
+    ok = smoke.criteria({"grpo_v3": good, "league_v3": good}, parts, {"peak_within_card": True})
+    assert all(ok.values())
+    flat = {"groups_kept": 0, "no_update": True}
+    out = smoke.criteria({"grpo_v3": good, "league_v3": flat}, parts, {"peak_within_card": True})
+    assert not out["a_every_part"] and not out["b_gap"]
+    assert not smoke.criteria({"grpo_v3": good, "league_v3": good}, {**parts, "t_L_group": 0.0}, {})["a_every_part"]
+    assert not smoke.criteria({"grpo_v3": good, "league_v3": {"groups_kept": 1, "mismatch": {"mean": 0.2}}}, parts,
+                              {})["b_gap"]
+    assert not smoke.criteria({"grpo_v3": good, "league_v3": good}, parts, {"peak_within_card": False})["c_memory"]
+
+
+def test_bookings_count_smokes_once_and_finished_jobs_at_their_spend():
+    Z = launcher()
+
+    def smoke(card):
+        return Z.parse(["smoke", "--card", card, "--commit", SHA, "--group-free-gb", "26"])
+
+    a100 = {"failed_b": True, "failed_c": False, "ladder": {"passed": False, "rows": []}}
+    with pytest.raises(SystemExit, match="A100 smoke runs first"):
+        Z.plan(smoke("h100"), [], 0, 1000.0, None, a100=a100)
+    events = [booking("attempt4-smoke-a100-l0", 72.0)]
+    with pytest.raises(SystemExit, match="could not be changed"):
+        Z.plan(smoke("h100"), events, 0, 1000.0, None, a100={**a100, "failed_b": False,
+                                                              "ladder": {"passed": True, "rows": [{"su_gpu": 900.0}]}})
+    job = Z.plan(smoke("h100"), events, 0, 250.0, None, a100=a100)
+    assert job["worst_su"] == pytest.approx(216.0) and job["booked_su"] == 0.0
+    train = Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--time", "24:00:00", "--commit", SHA,
+                     "--group-free-gb", "26"])
+    finished = events + [booking("attempt4-grpo_v3-p0-l0", 3456.0)]
+    job = Z.plan(train, finished, 0, None, A42M, committed={"attempt4-grpo_v3-p0-l0": 1000.0})
+    assert job["booked_su"] == pytest.approx(1000.0) and job["name"] == "attempt4-grpo_v3-p0-l1"
+    export = next(x for x in job["sbatch"] if x.startswith("--export="))
+    assert "LEAGUETST_FIREWALL_TAG=attempt4-grpo_v3-p0" in export
+
+
+def test_fetch_copies_verifies_and_only_then_deletes(tmp_path):
+    import shutil
+
+    sys.path.insert(0, str(LAUNCH))
+    try:
+        import fetch_checkpoints as F
+    finally:
+        sys.path.remove(str(LAUNCH))
+    from leaguetst.rl4.llm import artifacts
+
+    remote = tmp_path / "remote"
+    policy = remote / "grpo_v3" / "p0"
+    for u in (10, 20, 30, 40, 50):
+        folder = policy / "checkpoints" / f"update_{u:04d}" / "adapter"
+        folder.mkdir(parents=True)
+        (folder / "adapter_config.json").write_text(json.dumps({"u": u}))
+        files, combined = artifacts.tree_digests(folder)
+        (folder.parent / "checkpoint.json").write_text(json.dumps({"files": files, "adapter_sha256": combined}))
+    (policy / "summary.json").write_text(json.dumps({"updates": 50}))
+
+    def ssh(command):
+        return subprocess.run(command, shell=True, capture_output=True, text=True).stdout
+
+    def copy(src, dst):
+        shutil.copytree(src, dst)
+
+    assert F.prunable("grpo_v3", 0, ["update_0010", "update_0040", "update_0050"], 50) == ["update_0010"]
+    out = F.fetch("grpo_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=str(remote))
+    assert out["copied"] == out["deleted"] == ["update_0010", "update_0020", "update_0030"]
+    assert sorted(p.name for p in (policy / "checkpoints").iterdir()) == ["update_0040", "update_0050"]
+    bad = remote / "league_v3" / "p1" / "checkpoints" / "update_0010"
+    (bad / "adapter").mkdir(parents=True)
+    (bad / "adapter" / "adapter_config.json").write_text("{}")
+    (bad / "checkpoint.json").write_text(json.dumps({"files": {"adapter_config.json": "0" * 64},
+                                                     "adapter_sha256": "0" * 64}))
+    (bad.parent / "update_0020" / "adapter").mkdir(parents=True)
+    with pytest.raises(SystemExit, match="nothing deleted"):
+        F.fetch("league_v3", 1, tmp_path / "mac2", ssh, copy, delete=True, remote_root=str(remote))
+    assert bad.exists()

@@ -756,8 +756,10 @@ class HeldOutGuard:
 class BundleGuard:
     """The guard a training process runs: the name, provenance and metric rules of HeldOutGuard, and, instead of the
     value rules, the Mac's record of the full guard's pass. A generator table (Tier B surrogate or a table derived from
-    one) passes on its provenance alone; any other table passes only if its content digest is listed in the training
-    bundle's manifest, which write_bundle_manifest writes on the Mac after HeldOutGuard.check. It never opens
+    one) passes on its provenance alone. A pool table (Tier A or C) passes when its content digest is listed in the
+    training bundle's manifest, which write_bundle_manifest writes on the Mac after HeldOutGuard.check; a copy derived
+    from it (relabelled, partially shuffled, subsampled or antithetic, each a registered derived builder) passes when
+    its provenance names a recorded root digest and only registered transforms. It never opens
     heldout_fingerprints.json, which the training checkout does not hold."""
 
     def __init__(self, allowlist: ProvenanceAllowlist, passed: Iterable[str] = (), allow_datasets: Iterable[str] = (),
@@ -778,8 +780,13 @@ class BundleGuard:
                  or metric_reason(table, self.allow_test_metric, self.allow_unstated_metric))
         if found:
             return found
-        if table.provenance.root_builder == "generator.surrogate":
+        prov = table.provenance
+        if prov.root_builder == "generator.surrogate":
             return None
+        if prov.builder in DERIVED_BUILDERS:
+            if prov.root_digest in self.passed and prov.transforms and set(prov.transforms) <= set(DERIVED_BUILDERS):
+                return None
+            return "it derives from a table not in the training bundle's guard record"
         if table.content_digest() not in self.passed:
             return "its content is not in the training bundle's guard record"
         return None

@@ -325,3 +325,30 @@ def test_training_validation_and_v_seeds_are_disjoint(guard):
             bad.training_tables(2, 0, np.random.default_rng(0))
     with pytest.raises(ValueError):
         make_core("MAIN_V4", validation=1001)
+
+
+def test_a_restored_filter_window_makes_the_same_keep_decisions_and_holds_64_means(guard):
+    """Critic Addendum 3, item 10: after 9 or more pairs, a core restored from the saved state into a fresh Core makes
+    the same keep decisions as the original on the next 20 pairs, and the window holds at most 64 means."""
+    rng = np.random.default_rng(7)
+    sds = rng.uniform(0.01, 0.3, size=(200, 2))
+
+    def feed(core, rows, pair0):
+        draw = [g for j, (a, b) in enumerate(rows)
+                for g in (_fake_group(core, a, f"p{pair0 + j}"), _fake_group(core, b, f"p{pair0 + j}"))]
+        return [x is not None for x in core.batch_advantages(draw, objective.MAIN)]
+
+    first = _core(guard)
+    for start in range(0, 12, 4):
+        feed(first, sds[start:start + 4], start)
+    assert len(first.filter.recent) >= 9
+    fresh = _core(guard)
+    fresh.load_state_dict(first.state_dict())
+    for start in range(12, 32, 4):
+        assert feed(first, sds[start:start + 4], start) == feed(fresh, sds[start:start + 4], start)
+    for start in range(32, 200, 8):
+        feed(first, sds[start:start + 8], start)
+    assert len(first.filter.recent) == 64 == first.filter.recent.maxlen
+    again = _core(guard)
+    again.load_state_dict(first.state_dict())
+    assert again.filter.recent.maxlen == 64 and list(again.filter.recent) == list(first.filter.recent)

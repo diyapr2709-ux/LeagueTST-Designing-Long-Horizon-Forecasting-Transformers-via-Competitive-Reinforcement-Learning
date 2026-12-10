@@ -105,9 +105,10 @@ def prompt_safe(table: Table) -> bool:
 
 class StreamingFilter:
     """Variance filtering one unit (an antithetic pair, or a single table) at a time: keep a unit whose mean return SD
-    reaches ``min_return_sd`` and the (1 - keep_fraction) quantile of the last ``window`` units' means. The first
-    ``warm`` (8) units of a run face only the ``min_return_sd`` minimum, because a quantile of fewer values is not a
-    filter; this warm-up is not in A42.6's text and is flagged for a clause there (verifier B9 (b))."""
+    reaches ``min_return_sd`` and the (1 - keep_fraction) quantile of the last ``window`` units' means, except that
+    while the window holds fewer than ``warm`` (8) means a unit faces only the minimum, as A42.6's filtering bullet
+    registers ("except that while the window holds fewer than 8 means ..."). A unit is tested against the means already
+    in the window and its own mean enters after the test; the window is part of the saved state."""
 
     def __init__(self, spec: RewardSpec, window: int = 64, warm: int = 8):
         self.spec, self.warm = spec, warm
@@ -225,6 +226,7 @@ class Core:
         self.league = League(preset.league) if preset.league is not None else None
         self.league_log: list[dict] = []
         self._diagnostics: list[dict[str, Any]] = []
+        self.draws: list[dict[str, Any]] = []
         self._views: dict[int, View] = {}
         self._groups: dict[int, Group] = {}
         self._scorers: dict[int, Scorer] = {}
@@ -247,6 +249,9 @@ class Core:
         if held:
             raise ValueError(f"tables {held} come from M or V seeds (at or above {TRAIN_SEED_LIMIT}); never trained on")
         self.guard.check(tables)
+        self.draws += [{"update": update, "table": self.table_id(t), "builder": t.provenance.builder,
+                        "root_digest": t.provenance.root_digest or None, "transforms": list(t.provenance.transforms)}
+                       for t in tables]
         self._groups.clear()
         for t in tables:
             self._assign_view(t, rng)
@@ -442,7 +447,9 @@ class Core:
         (step credit SD over search advantage SD, capped at max_step_ratio) and the anchor hit rates; then starts
         afresh."""
         rows, self._diagnostics = self._diagnostics, []
-        out: dict[str, Any] = {"groups": sum(r["groups"] for r in rows), "kept": sum(r["kept"] for r in rows),
+        draws, self.draws = self.draws, []
+        out: dict[str, Any] = {"draws": draws, "groups": sum(r["groups"] for r in rows),
+                               "kept": sum(r["kept"] for r in rows),
                                "flat": sum(r["flat"] for r in rows), "max_step_ratio": self.spec.max_step_ratio}
         for key in DIAGNOSTICS:
             values = [r[key] for r in rows if key in r and math.isfinite(r[key])]

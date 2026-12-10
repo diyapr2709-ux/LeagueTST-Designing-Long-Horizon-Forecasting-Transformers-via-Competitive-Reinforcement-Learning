@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 from typing import Iterable, Sequence
 
-ENV_ROOTS, ENV_LOG = "LEAGUETST_FIREWALL_ROOTS", "LEAGUETST_FIREWALL_LOG"
+ENV_ROOTS, ENV_LOG, ENV_TAG = "LEAGUETST_FIREWALL_ROOTS", "LEAGUETST_FIREWALL_LOG", "LEAGUETST_FIREWALL_TAG"
 EVENTS = ("open", "os.listdir", "os.scandir", "os.walk", "os.chdir", "subprocess.Popen", "os.system", "os.exec",
           "os.posix_spawn", "os.spawn")
 _guard = threading.local()
@@ -47,32 +47,62 @@ def forbidden(path: str | None, roots: Sequence[str]) -> bool:
     return any(path == r or path.startswith(r.rstrip(os.sep) + os.sep) for r in roots)
 
 
-def _paths(event: str, args: tuple) -> list:
-    if event.startswith("subprocess") or event.startswith("os.exec") or event in ("os.posix_spawn", "os.spawn"):
-        out = [args[0]] if args else []
-        if len(args) > 1 and isinstance(args[1], (list, tuple)):
-            out += [a for a in args[1] if isinstance(a, (str, bytes, os.PathLike))]
-        return out
+def _words(value) -> list[str]:
+    """Every word of a command element: a shell string or an ``sh -c`` script is split into its words."""
+    import shlex
+
+    if isinstance(value, bytes):
+        value = value.decode(errors="replace")
+    if isinstance(value, os.PathLike):
+        return [os.fspath(value)]
+    if not isinstance(value, str):
+        return []
+    try:
+        parts = shlex.split(value)
+    except ValueError:
+        parts = value.split()
+    out = []
+    for part in parts:
+        out.append(part)
+        if "=" in part:
+            out.append(part.split("=", 1)[1])
+    return out
+
+
+def _paths(event: str, args: tuple) -> tuple[list, str | None]:
+    """(path-like words, the working directory) an event names: the executable and every argument word of a process
+    start (shell strings split), the subprocess's cwd, an os.spawn* path, or the path argument of a file event."""
+    if event == "subprocess.Popen":
+        exe, argv, cwd = (list(args) + [None, None, None])[:3]
+        words = _words(exe) + [w for a in ([argv] if isinstance(argv, (str, bytes)) else (argv or [])) for w in _words(a)]
+        return words, _resolve(cwd) if cwd is not None else None
     if event == "os.system":
-        return [w for w in (args[0].decode() if isinstance(args[0], bytes) else str(args[0])).split()]
-    return [args[0]] if args else []
+        return _words(args[0]), None
+    if event == "os.spawn":
+        return _words(args[1]) + [w for a in (args[2] or []) for w in _words(a)], None
+    if event.startswith("os.exec") or event == "os.posix_spawn":
+        return _words(args[0]) + [w for a in (args[1] or []) for w in _words(a)], None
+    return ([args[0]] if args else []), None
 
 
 def install(roots: Iterable[str], log: str | None = None) -> None:
     """Install the hook for these roots (resolved once)."""
     resolved = tuple(os.path.realpath(r) for r in roots if r)
+    tag = os.environ.get(ENV_TAG, "-")
 
     def hook(event: str, args: tuple) -> None:
         if event not in EVENTS and not event.startswith("os.exec") or getattr(_guard, "busy", False):
             return
-        for raw in _paths(event, args):
-            path = _resolve(raw)
+        words, cwd = _paths(event, args)
+        candidates = [_resolve(w if cwd is None or os.path.isabs(str(w)) else os.path.join(cwd, str(w))) for w in words]
+        for path in ([cwd] if cwd else []) + candidates:
             if forbidden(path, resolved):
                 _guard.busy = True
                 try:
                     if log:
                         with open(log, "a", encoding="utf-8") as handle:
-                            handle.write(f"{event}\t{path}\tpid {os.getpid()}\n")
+                            handle.write(f"{tag}\t{event}\t{path}\tpid {os.getpid()}\tjob "
+                                         f"{os.environ.get('SLURM_JOB_ID', '-')}\n")
                 finally:
                     _guard.busy = False
                 raise FirewallBreach(f"{event} of {path} refused: under a forbidden root")
@@ -97,3 +127,10 @@ def symlink_problems(tree: str | Path, roots: Iterable[str]) -> list[str]:
             if os.path.islink(path) and forbidden(os.path.realpath(path), resolved):
                 out.append(os.path.relpath(path, tree))
     return out
+
+
+def breaches_of(log: str | Path | None, tag: str) -> list[str]:
+    """The firewall log's lines for one job chain's tag (a policy, e.g. attempt4-grpo_v3-p0)."""
+    if not log or not Path(log).exists():
+        return []
+    return [line for line in Path(log).read_text().splitlines() if line.split("\t", 1)[0] == tag]
