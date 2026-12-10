@@ -1215,3 +1215,52 @@ Regenerate the section to a scratch path with both markers. Run the verifier's c
 **Acceptance.** With C1 to C4 applied as written and P1 committed, a short confirmation pass on the regenerated section is enough for ACCEPT. The accepted commit is then the one holding the report.py change, not a6672e08. Do not write results/verify/RQ2LCB/critic_accept before that ACCEPT.
 
 RQ2-LCB report section: Verdict: REVISE
+
+---
+
+# RQ2-LCB report section, confirmation (10 Dec 2026, main at cbc5811c)
+
+## What I checked
+
+I extracted the tree at cbc5811c with git archive into a scratch folder. That was scripts/, leaguetst/, configs/,
+results/rq2lcb/, results/verify/RQ2LCB/ and tests/test_rq2lcb.py, placed under
+/private/tmp/claude-501/s/446197880188/scratchpad/critic_rq2lcb_confirm/. I rendered rq2lcb_section there with both
+markers present; the critic_accept marker was a scratch dummy. Nothing was written in the repository.
+
+1. **C1 to C4 are applied as I wrote them.** I read the diff a6672e08..cbc5811c of scripts/report.py and checked each
+   item in the rendered caption.
+   * **C1.** The caption lists every reading that held and the one selected, for both methods, from summary.json's
+     "holding" and "selected". It adds the note on the unlisted combination only when a plain drop holds together
+     with a matched "higher" rejection. The test also checks a plain-test "higher" case that must not trigger the
+     note.
+   * **C2.** The matching values match summary.json's descriptive rows:
+     * label SD: RE +0.0008 [+0.0004, +0.0018], TPE +0.0024 [+0.0007, +0.0036];
+     * near-tie share: RE -0.0013 [-0.0022, -0.0006], TPE -0.0025 [-0.0057, -0.0010];
+     * separated-pair tau: RE +0.014 [+0.004, +0.027], TPE +0.012 [+0.000, +0.024].
+
+     Both label-SD intervals lie above 0, so the "slightly narrower" clause prints, as the rule says it should.
+   * **C3.** The caption sentence is word for word as I wrote it.
+   * **C4.** The 0.15% figure is read from alignment.json's equal_share, and only after alignment.json's sha256 is
+     checked against the one summary.json records. The run-independence caveat follows the coincidence share.
+2. **Nothing else changed.** The eight registered sentences are byte-identical to my render at a6672e08, and so are
+   all three tables.
+3. **Numbers and tests.** Every new caption number traces to summary.json or alignment.json. The C1 to C4 tests pass
+   on the extracted tree (6 passed).
+4. **P1 is in docs/PLAN.md word for word.** It carries one preamble line saying it was recorded under the owner's
+   authority for local commits and changes no rule. That line is accurate and acceptable.
+5. **The two choices you asked about are confirmed as rendered.**
+   * "0.15% to 0.15%" is accurate and is my template.
+   * "label SD RE +0.0008 [...] and TPE +0.0024 [...]" is a faithful rendering of my placeholders. Using four digits
+     for label SD and near-tie share and three for tau is right.
+
+   A cosmetic change to either, such as "0.15% of ids in every task", would not need another review. Leaving them as
+   they are is fine.
+
+The released section now states the registered results, the reading the precedence selected, the second reading that
+held, the imperfect matching that favours the observed sign, and the prior exposure. It claims nothing beyond the four
+Holm-corrected task-level tests and the descriptive narrowness rule.
+
+Accepted commit: cbc5811c. The owner or coordinator may now write results/verify/RQ2LCB/critic_accept naming
+cbc5811c, then regenerate docs/REPORT_DRAFT.md and commit both.
+
+RQ2-LCB report section, confirmation: Verdict: ACCEPT
