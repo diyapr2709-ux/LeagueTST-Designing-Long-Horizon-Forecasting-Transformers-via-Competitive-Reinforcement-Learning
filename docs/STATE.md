@@ -2,6 +2,31 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-10, overnight (A42 and A43 registered; RQ3X and XT records arriving)
+
+* A42 (RQ1 fourth attempt) and A43 (RQ1-T) committed at aa6097b2, step (1) of A42's two-step rule. The critic's
+  Addenda 3 to 5 were applied word for word: the A42.10 scope, the filter warm-up, the rival draw before update 21,
+  BundleGuard at the training venue, CG29, CG30, the [COMPUTE] fills, the F2 disclosure, and the 8 Dec teacher-batch
+  disclosure. The verdict is verbatim in docs/verdicts/A42_A43.md; the checklist and change logs are in
+  docs/A42_A43_checklist.md.
+  * [COMPUTE] values:
+    - the template digests (results/attempt4/template_digests.json);
+    - the Claude rendering digests per model;
+    - Qwen3-8B's licence and config, re-read 10 Dec at the pinned revision, unchanged;
+    - c_pick, ETTh1 0.1610 and ILI 0.03392 SU per pick (scripts/rl4_c_pick.py d30784ff; c_pick.json 2d2fb34d);
+    - power from results/attempt4/power.json at 886425a1.
+  * R, V's table list and the bundle manifest are recorded later, where the text places them.
+* Attempt-4 code on main: after verifier round 3 and its confirmation, merged at 4eeeff6f and a576e7ad (1,365 passed,
+  8 skipped, 0 failed). The reports are in results/verify/attempt4/.
+* Next for attempt 4:
+  - CG15 to CG19 (Tier A converters, pool weighting, the Tier C split check, the teacher runner, the freeze hashes),
+    from the unmerged 8 Dec builder branch, are being built by the integrator. Then comes the verifier.
+  - Then the TPE teacher episodes run on CPU between the two commits (they give R).
+  - The G-S smoke needs the owner's Zaratan steps first: weights_sha256.json, the vLLM environment, group quota, the
+    beegfs-ctl check, and a push before prepare_checkout.sh.
+* RQ3X Y16 2022 short recorded (e850d710). XT short: tasks 12 and 13 timed out and were relaunched once under A40
+  Refusals item 3 (Slurm 24485605). A log-tail exposure of a few XT values was disclosed in ISSUES (3c43002a).
+
 ## 2026-12-09 (RQ3X and RQ2-LCB code verified; RQ2-LCB run and re-scored; XT and RQ3X submitted; overnight loop)
 
 * Owner decision, 8 Dec evening (503c8ec7): Nexus dropped. The 8B stages run on Zaratan GPUs of any available type
