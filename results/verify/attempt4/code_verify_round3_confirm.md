@@ -142,3 +142,42 @@ Owner steps (expected, not code failures):
 5. Commit the G-RL record before any other policy starts.
 
 Verdict: PASS WITH FIXES
+
+## 5. Follow-up: F1, F3 and F4 at a5bff427 (10 Dec 2026)
+
+Branch head a5bff427: main at 1ced5ec3 plus one commit. The diff 1ced5ec3..a5bff427 touches seven files:
+* code: guard.py, tables.py, fetch_checkpoints.py;
+* tests: test_rl4_guard.py and test_rl4_launch.py (new tests), test_rl4_llm_trainer.py;
+* docs/attempt4_code.md.
+
+The only change to an existing test is `job_active=False` in the snapshot fetch test, which the new refusal needs. No
+assertion was loosened.
+
+Full suite, detached, at a5bff427 (log /private/tmp/claude-501/s/446197880188/scratchpad/r5/pytest_full.log):
+1,365 passed, 8 skipped, 0 failed, exit 0, 360.9 s. This matches the integrator's count.
+
+| Item | Status | Evidence |
+|---|---|---|
+| F1 | FIXED | fetch_checkpoints.dropped_snapshots now drops only snapshots numbered below the oldest one in league.jsonl's last logged pool, and none when that pool is unknown. fetch() refuses when the job is active, and a deleting run refuses when its state is unknown. main() reads that state from zrun's registry and sacct through policy_active. My fake-scratch rerun (.../r4/fetch_check.py):<br>• case 3, snapshot_0100 newer than the logged pool: kept; only 0000 and 0010 are deleted;<br>• job running, or state unknown on a deleting run: refused, all 10 snapshots kept;<br>• cases 1 and 2 unchanged;<br>• policy_active: true while link l1 is not done, false once both links are done, and p10 is not mistaken for p1.<br>Test test_rl4_launch.py `test_fetch_keeps_a_snapshot_newer_than_the_logged_pool_and_waits_for_the_job`. |
+| F3 | FIXED | ProvenanceAllowlist.from_manifest marks a file under the HPO-B entry as refused when its label matches `meta[-_ ]?test` or an archive suffix, and removes it from the sources. reason() refuses a table whose root or source sha256 is refused, before any builder or record check, so the Mac's full guard and the venue's BundleGuard both refuse it. On the real ~/leaguetst_external/MANIFEST.json (names and digests only): 161 sources, 4 unstated, 2 refused.<br>• Refused: hpob-data/meta-test-dataset.json and hpob-data.zip.<br>• Unstated, so still admitted: meta-train-dataset.json, meta-train-dataset-augmented.json, meta-validation-dataset.json, bo-initializations.json.<br>• No source outside the HPO-B entry is refused. Test test_rl4_guard.py `test_the_venue_allowlist_refuses_hpob_meta_test_and_its_archive`. |
+| F4 | FIXED | tables._state_digest covers the content digest, every seed's validation and training curve, and the latent values. made_here compares it. Counter-cases (.../r5/f4.py): a surrogate whose latent value was changed after it was made is refused, and so is one with a changed validation curve or a changed training curve. My first training-curve edit added 0.1 to an empty curve, so nothing changed; with real values it is refused. A pickled relabel and forged derived provenance are still refused, and a relabel or surrogate made in the process is still accepted. Test test_rl4_guard.py `test_made_here_sees_a_latent_or_curve_change_after_the_table_was_made`. |
+
+Does refusing the archive block legitimate HPO-B tables? No.
+* The MANIFEST lists the extracted files under files/hpob-data/ with their own digests. The zip appears only as
+  source_archive, and ~/leaguetst_external/raw/lookup/hpob/hpob-data/ holds the five extracted JSON files, not the
+  zip.
+* A meta-train training table or a V Tier A table built from meta-validation therefore takes the extracted file's
+  digest as its source_sha256. Those digests remain registered and unstated.
+* No HPO-B converter exists yet; it is CG15. When it is written, it must read the extracted files and record their
+  digests. A converter that read the zip would be refused, which fails safe.
+* One note for CG22: the allowlist now refuses the meta-test file, so A43's HPO-B protocol harness must not pass its
+  meta-test tables through ProvenanceAllowlist.reason. Those tables are deployment-side by design.
+
+Regressions: none found.
+* The shared allowlist also refuses a meta-test table on the Mac's build_bundle_record, which is intended.
+* Labels for files listed as a dict, or as entries with names, both classify correctly.
+* Archive digests under entries other than HPO-B remain registered sources, as before.
+
+Still open from section 4: F2 (disclose the hook's limits in A42.7).
+
+Follow-up verdict: PASS
