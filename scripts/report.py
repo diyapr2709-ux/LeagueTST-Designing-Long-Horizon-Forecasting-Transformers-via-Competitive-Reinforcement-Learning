@@ -1059,6 +1059,76 @@ def fmt_p(p: float) -> str:
     return f"{p:.4g}"
 
 
+RQ2LCB_BULLET_NAMES = {
+    "plain_drop_with_matched_non_inferiority": "plain drop with matched non-inferiority",
+    "plain_drop_unresolved": "plain drop without matched non-inferiority",
+    "matched_drop": "matched drop",
+    "no_plain_rejection": "no plain rejection"}
+"""The caption's names for summary.json's reading bullets (critic, RQ2-LCB report section, C1)."""
+RQ2LCB_UNLISTED_NOTE = ("A41 note 1's list of readings that can hold together does not name this combination; its "
+                           "rule 1 covers every matched rejection and was applied as written.")
+
+
+def rq2lcb_bullet_name(bullet: str) -> str:
+    if bullet.startswith("rejection_search_higher_"):
+        return f"rejection of {bullet.rsplit('_', 1)[1]} with the search-like value higher"
+    return RQ2LCB_BULLET_NAMES[bullet]
+
+
+def rq2lcb_readings_caption(s: dict) -> str:
+    """C1: every reading whose conditions held (summary.json "holding"), the one the precedence selected, and the
+    disclosure when a plain drop held together with a matched "higher" rejection."""
+    held, chosen, unlisted = [], [], False
+    for method, name in RQ2LCB_NAMES.items():
+        r = s["readings"][method]
+        held.append(f"{name}: " + (", ".join(rq2lcb_bullet_name(b) for b in r["holding"]) or "none"))
+        chosen.append(f"{name}: {rq2lcb_bullet_name(r['selected'])}")
+        plain_drop = any(b.startswith("plain_drop") for b in r["holding"])
+        if plain_drop and f"rejection_search_higher_{r['matched_test']}" in r["holding"]:
+            unlisted = True
+    text = (f"Readings whose conditions held (summary.json \"holding\"): {'; '.join(held)}. The precedence selected "
+            f"{'; '.join(chosen)}.")
+    return text + (" " + RQ2LCB_UNLISTED_NOTE if unlisted else "")
+
+
+def rq2lcb_matching_caption(s: dict) -> str:
+    """C2: the matching is not exact (descriptive rows of summary.json, search-chosen minus matched)."""
+    def hl(method: str, metric: str):
+        return s["descriptive"][method][metric]["matched"]["hl95"]
+
+    def pair(metric: str, digits: int) -> str:
+        return " and ".join(f"{name} " + (fmt_interval(hl(m, metric), digits) if hl(m, metric) else "n/a")
+                            for m, name in RQ2LCB_NAMES.items())
+
+    sds = [hl(m, "label_sd") for m in RQ2LCB_NAMES]
+    clause = ""
+    if all(x and x["low"] > 0 for x in sds):
+        clause = (", so the matched sets were slightly narrower than the search-chosen sets, which by itself favours a "
+                  "higher tau on the search-chosen sets")
+    elif all(x and x["high"] < 0 for x in sds):
+        clause = (", so the matched sets were slightly wider than the search-chosen sets, which by itself favours a "
+                  "lower tau on the search-chosen sets")
+    return (f"Matching is not exact (descriptive, no test): search-chosen minus matched sets, label SD "
+            f"{pair('label_sd', 4)}, share of pairs closer than s_t {pair('near_tie_share', 4)}{clause}; over pairs at "
+            f"least s_t apart, search-chosen minus matched tau was {pair('tau_separated', 3)}.")
+
+
+def rq2lcb_alignment_shares(s: dict) -> tuple[float, float] | None:
+    """C4: the smallest and largest per-task equal_share in alignment.json, read only when its sha256 matches the
+    one summary.json records."""
+    a = s.get("alignment", {})
+    if not a.get("path"):
+        return None
+    path = Path(a["path"]) if Path(a["path"]).is_absolute() else ROOT / a["path"]
+    if not path.exists():
+        return None
+    import hashlib
+    if a.get("sha256") and hashlib.sha256(path.read_bytes()).hexdigest() != a["sha256"]:
+        return None
+    shares = [t["equal_share"] for t in json.loads(path.read_text())["tasks"].values()]
+    return (min(shares), max(shares)) if shares else None
+
+
 def rq2lcb_word(test: dict) -> str:
     """The registered word for a test, decided by the Holm-adjusted test and its direction (critic 2.1, item 2)."""
     if not test["reject"]:
@@ -1157,10 +1227,15 @@ def rq2lcb_section(path: Path | None = None, verify_dir: Path | None = None) -> 
     refusals = "; ".join(f"{t}: {why}" for t, why in s["refusals"].items()) or "none"
     missing = "; ".join(f"{k}: {why}" for k, why in s["missing_method_values"].items()) or "none"
     aligned = s["alignment"]["branch"] == "three_seed_mean"
+    shares = None if aligned else rq2lcb_alignment_shares(s)
+    agree = (f"lw and 3seed config blocks agree on {shares[0] * 100:.2f}% to {shares[1] * 100:.2f}% of ids per task, "
+             "below the registered 99%" if shares else "not every task reached the registered 99% agreement")
     label_text = ("the mean over LCBench's three budget-50 seeds of the final validation cross-entropy (alignment.json: "
                   "every task's lw and 3seed config blocks agree on at least 99% of ids)" if aligned else
-                  "lw's epoch-50 validation cross-entropy (alignment.json: not every task reached 99% agreement), so "
-                  "tau_true equals tau_final and the label shares the referee's run")
+                  f"lw's epoch-50 validation cross-entropy (alignment.json: {agree}, so the 3seed file holds other "
+                  "configurations), so tau_true equals tau_final and the label shares the referee's run")
+    independence = ("" if aligned else "; in this branch an id names different configurations in the two files, so "
+                    "the share says nothing about run independence")
     lines = ["", "## RQ2 mechanism check on LCBench (not RQ2's answer)", "",
              f"A41 (scripts/rq2lcb.py; results/rq2lcb/summary.json, code {s['git_hash'][:8]}). A different benchmark "
              "(tabular classification MLPs trained with SGD and a cosine schedule, a continuous space sampled at 2,000 "
@@ -1171,19 +1246,21 @@ def rq2lcb_section(path: Path | None = None, verify_dir: Path | None = None) -> 
              "and TPE, not by the architect), against 200 quality-matched and 200 plain random sets per run, as E5. "
              f"Label: {label_text}. Seed SD s_t: LCBench's three budget-50 seeds. Share of eligible ids whose lw "
              "epoch-50 value equals one of their three 3seed values within 1e-9: "
-             + (f"{min(coincide):.3f} to {max(coincide):.3f} across tasks (reported; selects nothing). " if coincide
-                else "not available. ")
+             + (f"{min(coincide):.3f} to {max(coincide):.3f} across tasks (reported; selects nothing){independence}. "
+                if coincide else "not available. ")
              + "Unit = task. Registered tests T1 to T4 on tau_true (referee vs label): exact two-sided Wilcoxon "
              "signed-rank on the per-task differences (zero differences dropped and counted), Holm at 0.05, with the "
              "Hodges-Lehmann estimate and its distribution-free 95% interval; beside each, a paired percentile bootstrap "
              "over tasks of the mean difference, printed and used by no reading. Matched non-inferiority: E5's margin "
-             "0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods). Method values missing "
+             "0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods). "
+             + rq2lcb_matching_caption(s) + " Method values missing "
              f"(fewer than five scored runs): {missing}. Per-task values appear only as distributions. One reading "
              "sentence per method, selected by the precedence of A41 note 1 (a Holm rejection of the matched test "
-             "first, then one of the plain test, then no rejection). The narrowness word (A41 note 1) is 'narrower than' "
-             "when the 95% Hodges-Lehmann interval of the per-task label-SD ratio lies below 1, 'wider than' when it "
-             "lies above 1, otherwise 'not shown to be narrower than'; that interval is uncorrected and descriptive "
-             "(no p, no Holm). "
+             "first, then one of the plain test, then no rejection). " + rq2lcb_readings_caption(s) + " The narrowness "
+             "word (A41 note 1) is 'narrower than' when the 95% Hodges-Lehmann interval of the per-task log label-SD "
+             "ratio (search-like over plain) lies below 0, 'wider than' when it lies above 0, otherwise 'not shown to "
+             "be narrower than'; the sentence prints that interval exponentiated, as a ratio, beside the median ratio "
+             "over tasks; the interval is uncorrected and descriptive (no p, no Holm). "
              + ("Registered after LCBench summary values were seen. " if s["prior_exposure"] == "seen" else "")
              + verified_note(marker, "results/verify/RQ2LCB/") + ".", "",
              "| test | method | search-like minus | tasks (zero differences) | Hodges-Lehmann [95%] | Wilcoxon p | "

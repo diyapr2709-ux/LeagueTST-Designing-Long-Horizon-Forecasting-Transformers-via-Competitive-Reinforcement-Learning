@@ -1263,6 +1263,84 @@ def test_report_sentences_words_and_prior_exposure(tmp_path):
     assert "non-inferiority at E5's margin 0.05 shown, 97.5% lower end" in first
 
 
+# The critic's C1 to C4 for the report section (RQ2-LCB report section, REVISE, 10 Dec 2026).
+
+def caption(s, tmp_path) -> str:
+    path = tmp_path / "summary.json"
+    path.write_text(json.dumps(s))
+    return report.rq2lcb_section(path, tmp_path / "verify")[3]
+
+
+def test_c1_holding_readings_and_the_unlisted_combination(tmp_path):
+    s = synthetic_summary()
+    for method, test in (("regularized_evolution", "T1"), ("tpe", "T2")):
+        s["readings"][method].update({"matched_test": test, "selected": f"rejection_search_higher_{test}",
+                                      "holding": ["plain_drop_with_matched_non_inferiority",
+                                                  f"rejection_search_higher_{test}"]})
+    text = caption(s, tmp_path)
+    assert ('Readings whose conditions held (summary.json "holding"): RE: plain drop with matched non-inferiority, '
+            "rejection of T1 with the search-like value higher; TPE: plain drop with matched non-inferiority, "
+            "rejection of T2 with the search-like value higher. The precedence selected RE: rejection of T1 with the "
+            "search-like value higher; TPE: rejection of T2 with the search-like value higher. "
+            + report.RQ2LCB_UNLISTED_NOTE) in text
+    for method in ("regularized_evolution", "tpe"):  # one bullet each: no disclosure
+        s["readings"][method].update({"holding": ["matched_drop"], "selected": "matched_drop"})
+    text = caption(s, tmp_path)
+    assert "RE: matched drop; TPE: matched drop. The precedence selected RE: matched drop; TPE: matched drop." in text
+    assert report.RQ2LCB_UNLISTED_NOTE not in text
+    # a plain drop with a plain-test "higher" rejection is not the unlisted combination
+    s["readings"]["tpe"].update({"holding": ["plain_drop_unresolved", "rejection_search_higher_T4"]})
+    assert report.RQ2LCB_UNLISTED_NOTE not in caption(s, tmp_path)
+
+
+@pytest.mark.parametrize("sds,clause", [
+    ((0.001, 0.002), "so the matched sets were slightly narrower than the search-chosen sets, which by itself favours "
+                     "a higher tau on the search-chosen sets;"),
+    ((-0.001, -0.002), "so the matched sets were slightly wider than the search-chosen sets, which by itself favours "
+                       "a lower tau on the search-chosen sets;"),
+    ((0.001, -0.002), None)])
+def test_c2_matching_clause(tmp_path, sds, clause):
+    s = synthetic_summary()
+    for method, low in zip(("regularized_evolution", "tpe"), sds):
+        hl = {"estimate": low * 2, "low": low, "high": low * 3} if low > 0 else {"estimate": low * 2, "low": low * 3,
+                                                                                  "high": low}
+        s["descriptive"][method]["label_sd"]["matched"]["hl95"] = hl
+    text = caption(s, tmp_path)
+    assert "Matching is not exact (descriptive, no test): search-chosen minus matched sets, label SD RE " in text
+    assert "over pairs at least s_t apart, search-chosen minus matched tau was RE " in text
+    if clause:
+        assert clause in text
+    else:
+        assert "slightly narrower" not in text and "slightly wider" not in text
+
+
+def test_c3_narrowness_caption_names_the_log_ratio(tmp_path):
+    text = caption(synthetic_summary(), tmp_path)
+    assert ("'narrower than' when the 95% Hodges-Lehmann interval of the per-task log label-SD ratio (search-like over "
+            "plain) lies below 0, 'wider than' when it lies above 0") in text
+    assert "the sentence prints that interval exponentiated, as a ratio, beside the median ratio over tasks" in text
+    assert "label-SD ratio lies below 1" not in text
+
+
+def test_c4_non_aligned_label_text_reads_shares_from_a_matching_alignment_file(tmp_path):
+    align = tmp_path / "alignment.json"
+    align.write_text(json.dumps({"tasks": {"a": {"equal_share": 0.0015}, "b": {"equal_share": 0.0123}}}))
+    s = synthetic_summary()
+    s["alignment"] = {"branch": BRANCH_NOT_ALIGNED, "path": str(align), "sha256": sha256_file(align)}
+    text = caption(s, tmp_path)
+    assert ("lw's epoch-50 validation cross-entropy (alignment.json: lw and 3seed config blocks agree on 0.15% to 1.23% "
+            "of ids per task, below the registered 99%, so the 3seed file holds other configurations), so tau_true "
+            "equals tau_final and the label shares the referee's run") in text
+    assert ("(reported; selects nothing); in this branch an id names different configurations in the two files, so the "
+            "share says nothing about run independence.") in text
+    s["alignment"]["sha256"] = "f" * 64  # a file that does not match summary.json prints no share
+    text = caption(s, tmp_path)
+    assert "0.15%" not in text and "not every task reached the registered 99% agreement" in text
+    s["alignment"] = {"branch": BRANCH_ALIGNED}
+    text = caption(s, tmp_path)
+    assert "say nothing about run independence" not in text and "agree on at least 99% of ids" in text
+
+
 def test_report_section_absent_without_summary(tmp_path):
     assert report.rq2lcb_section(tmp_path / "none.json", tmp_path) == []
 

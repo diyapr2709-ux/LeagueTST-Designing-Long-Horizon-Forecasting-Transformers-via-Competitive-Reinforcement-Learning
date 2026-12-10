@@ -1078,3 +1078,140 @@ before rq3x_families.py runs on the real files. The owner's digest check of the 
 drafted. With J1 to J3 applied word for word the note is accepted. Without them, read the verdict below as REVISE.
 
 A40 Jena note: Verdict: ACCEPT
+
+---
+
+# RQ2-LCB report section: Verdict: REVISE
+
+10 Dec 2026 review, main at a6672e08. Read:
+* docs/PLAN.md: A41, the owner decisions on rules 1, 5 and 6, and "Amendment A41, note 1";
+* results/rq2lcb/summary.json and alignment.json (per_task.json's structure only);
+* configs/rq2lcb.json and configs/rq2lcb_exposure.json;
+* docs/ISSUES.md (the 2026-12-08 exposure row);
+* results/verify/RQ2LCB/README.md and verdict.txt;
+* scripts/report.py, lines 418-436 and 1040-1222.
+
+The section was rendered three ways:
+* as it stands;
+* with both markers in a scratch verify folder (/private/tmp/claude-501/s/446197880188/scratchpad/critic_rq2lcb/vd/RQ2LCB/, holding a dummy critic_accept);
+* in the repository, where nothing was written and git status stayed clean.
+
+## Numbered reasons
+
+1. **Run and re-score are sound.** The run is a single one at clean commit c51db232. The verifier's independent re-score is a PASS on all 35 tasks: 700 searches re-run, maximum |diff| 2.1e-14, 0 mismatches in 5,918 discrete checks. The branch is lw_epoch50, decided mechanically: lw and 3seed config blocks agree on 0.15% of ids in every task. No task was refused, no method value is missing, and k = 3 on all 35 tasks.
+
+2. **The eight released sentences match the registered text word for word.** Per method there are four:
+   * the first "May write" sentence;
+   * the narrowness sentence, with note 1's method name and ratio interval;
+   * the "On [k] of [n] tasks" sentence, with the method name;
+   * the reading. Here it is note 1's fixed "higher" text, under "Reading for RE (T3, T1)" and "Reading for TPE (T4, T2)".
+
+   Every sentence carries "registered after LCBench summary values were seen" and ends "A check of the referee mechanism on another benchmark; not RQ2's answer." The caption repeats the exposure note. Nothing names the architect, PatchTST, ETTh1, ILI or the LLM, compares with E5's rows, or says "screener", "skill", "significant" or "range restriction explains".
+
+3. **Every number checked against summary.json, all matching.**
+   * T1 to T4: Hodges-Lehmann estimates, 95% intervals, Wilcoxon p and Holm-adjusted p. Holm order T4, T1, T2, T3, all four rejected.
+   * The 97.5% lower ends: +0.012 (RE) and +0.011 (TPE).
+   * The ratio medians, 0.888 and 0.780, and their intervals: [0.812, 0.990] and [0.730, 0.945], which are exp of the log-ratio interval.
+   * The task counts below matched: 8 and 7 of 35.
+
+   The verifier traced all 496 numeric tokens.
+
+4. **The tests support the claims (owner's rule-6 decision).** The words "higher than" and "lower than" in the first sentence and in the reading come only from Holm-rejected, task-level exact Wilcoxon tests. The task bootstrap is printed beside them and used by no reading. "Narrower than" comes from the registered descriptive rule: both log-ratio intervals lie below 0 (upper ends -0.011 and -0.056).
+
+5. **The precedence settles the observed case; nothing needs amending after the results.** Note 1's preamble ("Four combinations can hold together") is a mis-enumeration in the rationale, not part of the rule. Rule 1 reads "If the matched test (T1 for RE, T2 for TPE) rejects after Holm, the matched reading". It applies to every matched rejection, whatever the plain test shows, and the four rules together assign exactly one reading to every outcome.
+   * For both methods, the matched test rejected with the search-like value higher. The selected reading is therefore the matched "higher" sentence, and that is what prints.
+   * Printing a second reading, or swapping in the range-restriction reading because it would fit the other results, would change the rule after the values exist. It is not allowed.
+
+   What honesty requires:
+   * **(a) A caption disclosure** that the plain-drop-with-matched-non-inferiority reading also held, taken from summary.json's registered "holding" field, and that note 1's list omitted this combination (C1).
+   * **(b) A dated correction line** in PLAN.md, the owner's commit, which changes nothing (P1).
+
+   The first "May write" sentence already gives the plain drop and its interval, and the second gives "narrower than". With C1 the full picture is visible: narrower sets; lower tau than on plain random sets; higher tau than on same-range random sets. No reading sentence is added.
+
+6. **Matching is not exact, and the residual favours the observed sign (C2).** The descriptive rows show search-chosen sets slightly wider than their matched sets.
+
+   | method | label SD, search minus matched | near-tie share, search minus matched |
+   |---|---|---|
+   | RE | +0.0008 [+0.0004, +0.0018] | -0.0013 [-0.0022, -0.0006] |
+   | TPE | +0.0024 [+0.0007, +0.0036] | -0.0025 [-0.0057, -0.0010] |
+
+   This is the boundary effect of picking neighbours in label rank for sets that crowd the top of the range. By itself, a slightly narrower matched set lowers its tau, so part of the +0.023 and +0.025 "higher than matched" may be the matching rather than the referee. The difference persists over pairs at least s_t apart: +0.014 [+0.004, +0.027] for RE and +0.012 [+0.000, +0.024] for TPE. Without a caption line, a reader would take the reading as a property of the referee. The line must be generated from summary.json.
+
+7. **The narrowness rule is applied correctly but described wrongly in the caption (C3).** The caption says the word follows "the 95% Hodges-Lehmann interval of the per-task label-SD ratio lies below 1". The registered and applied rule uses the log ratio against 0. Because the Hodges-Lehmann interval works on Walsh averages, the two are not the same interval. The sentence also prints the sample median beside an interval of the Hodges-Lehmann location. That is as registered, but the caption should say so.
+
+8. **The alignment caption understates the miss (C4).** "Not every task reached 99% agreement" is true, but every task agreed on 0.15% of ids: the 3seed file samples other configurations. This matters for two readings:
+   * s_t comes from those other configurations, which is A41's "available in either branch".
+   * The printed coincidence share (0.000 on every task) compares different configurations under one id, so it says nothing about whether the runs are independent.
+
+9. **Not required.** The duplicate tau_final rows are explained by the caption ("tau_true equals tau_final"). Note 1's R3 bullet still opens with "[narrower than | not narrower than]" before its own three-word sub-bullets. The code follows the sub-bullets, and P1 records the leftover.
+
+## Required changes (exact)
+
+In scripts/report.py, rq2lcb_section, caption paragraph. Every value is read from summary.json or from alignment.json at summary["alignment"]["path"]; no number is typed.
+
+**C1.** After "(a Holm rejection of the matched test first, then one of the plain test, then no rejection)." insert, generated per method from s["readings"][method]["holding"] and ["selected"]:
+
+> Readings whose conditions held (summary.json "holding"): [RE: ...; TPE: ...]. The precedence selected [RE: ...;
+> TPE: ...].
+
+Each bullet is named in these words:
+* plain_drop_with_matched_non_inferiority: "plain drop with matched non-inferiority"
+* plain_drop_unresolved: "plain drop without matched non-inferiority"
+* matched_drop: "matched drop"
+* rejection_search_higher_T<n>: "rejection of T<n> with the search-like value higher"
+* no_plain_rejection: "no plain rejection"
+
+When, for any method, "holding" contains a plain-drop bullet together with a matched "higher" rejection, append:
+
+> A41 note 1's list of readings that can hold together does not name this combination; its rule 1 covers every
+> matched rejection and was applied as written.
+
+**C2.** After the sentence "Matched non-inferiority: E5's margin 0.05 on the 97.5% Hodges-Lehmann interval (A24's Bonferroni over the two methods)." insert:
+
+> Matching is not exact (descriptive, no test): search-chosen minus matched sets, label SD [RE: fmt_interval(...,
+> 4)] and [TPE: ...], share of pairs closer than s_t [RE: ...] and [TPE: ...][, so the matched sets were slightly
+> narrower than the search-chosen sets, which by itself favours a higher tau on the search-chosen sets | , so the
+> matched sets were slightly wider than the search-chosen sets, which by itself favours a lower tau on the
+> search-chosen sets]; over pairs at least s_t apart, search-chosen minus matched tau was [RE: fmt_interval(..., 3)]
+> and [TPE: ...].
+
+The values are descriptive[method]["label_sd"]["matched"]["hl95"], ["near_tie_share"]["matched"]["hl95"] and ["tau_separated"]["matched"]["hl95"]. The "narrower" clause prints when both methods' label-SD intervals lie above 0; the "wider" clause when both lie below 0; otherwise neither.
+
+**C3.** Replace "The narrowness word (A41 note 1) is 'narrower than' when the 95% Hodges-Lehmann interval of the per-task label-SD ratio lies below 1, 'wider than' when it lies above 1, otherwise 'not shown to be narrower than'; that interval is uncorrected and descriptive (no p, no Holm)." with:
+
+> The narrowness word (A41 note 1) is 'narrower than' when the 95% Hodges-Lehmann interval of the per-task log
+> label-SD ratio (search-like over plain) lies below 0, 'wider than' when it lies above 0, otherwise 'not shown to
+> be narrower than'; the sentence prints that interval exponentiated, as a ratio, beside the median ratio over tasks;
+> the interval is uncorrected and descriptive (no p, no Holm).
+
+**C4.** In label_text for the non-aligned branch, replace "lw's epoch-50 validation cross-entropy (alignment.json: not every task reached 99% agreement), so tau_true equals tau_final and the label shares the referee's run" with:
+
+> lw's epoch-50 validation cross-entropy (alignment.json: lw and 3seed config blocks agree on [min]% to [max]% of
+> ids per task, below the registered 99%, so the 3seed file holds other configurations), so tau_true equals
+> tau_final and the label shares the referee's run
+
+Here [min] and [max] are alignment.json tasks[*]["equal_share"] as percentages with two decimals. Also, when the branch is not aligned, append to the coincidence-share sentence "; in this branch an id names different configurations in the two files, so the share says nothing about run independence".
+
+**Tests and gate.** tests for report.py cover C1 to C4 on synthetic summaries:
+* the observed holding pair and a one-bullet case;
+* the narrower, wider and mixed clauses;
+* the non-aligned label text.
+
+Regenerate the section to a scratch path with both markers. Run the verifier's check_report.py, or an equivalent trace, on the new text: every number must still trace to summary.json or alignment.json. No registered sentence changes.
+
+**P1 (record; the owner's commit to docs/PLAN.md).** Directly after A41 note 1:
+
+> ## Amendment A41, note 1, correction ([commit date], after the RQ2-LCB values; critic)
+>
+> * Note 1's "Four combinations can hold together" is incomplete. A plain drop with matched non-inferiority can also
+>   hold with a matched rejection in which the search-like value is higher. This held for both methods. Rule 1
+>   (a matched rejection first) covers it and selected the matched "higher" reading, unchanged. The rationale
+>   "'Consistent with range restriction' would contradict a matched rejection on the same sets" holds for a matched
+>   drop only.
+> * Note 1's R3 bullet opens with "[narrower than | not narrower than]"; its own sub-bullets fix the three words
+>   (narrower than | wider than | not shown to be narrower than), which the code applies.
+> * Nothing in A41 or note 1 changes; the original lines are left as written.
+
+**Acceptance.** With C1 to C4 applied as written and P1 committed, a short confirmation pass on the regenerated section is enough for ACCEPT. The accepted commit is then the one holding the report.py change, not a6672e08. Do not write results/verify/RQ2LCB/critic_accept before that ACCEPT.
+
+RQ2-LCB report section: Verdict: REVISE
