@@ -112,7 +112,12 @@ class RLCore(Protocol):
 
 
 class MismatchStop(RuntimeError):
-    """Sampled and recomputed log-probabilities differ by more than the registered limit."""
+    """Sampled and recomputed log-probabilities differ by more than the registered limit; ``gap`` is the measured mean
+    gap per token (the smoke records it as criterion (b) failed)."""
+
+    def __init__(self, message: str, gap: float | None = None):
+        super().__init__(message)
+        self.gap = gap
 
 
 class NonFiniteLoss(RuntimeError):
@@ -546,7 +551,8 @@ class GRPOTrainer:
         gaps = np.concatenate([np.abs(o[i.mask] - i.sampled[i.mask]) for o, i in zip(old, items)])
         mismatch = {"mean": float(gaps.mean()) if gaps.size else 0.0, "max": float(gaps.max()) if gaps.size else 0.0}
         if mismatch["mean"] > self.cfg.mismatch_limit:
-            raise MismatchStop(f"sampled and recomputed log-probabilities differ by {mismatch['mean']:.4f} per token")
+            raise MismatchStop(f"sampled and recomputed log-probabilities differ by {mismatch['mean']:.4f} per token",
+                               gap=mismatch["mean"])
         kl = float(self._spec("kl", 0.0))
         ref = self._logprob_pass(items, self.ref_adapter) if kl > 0 else None
         lr = self.cfg.peak_lr * float(obj.lr_at(update, self.cfg.updates, int(self._spec("warmup", 0)),
@@ -615,6 +621,7 @@ class GRPOTrainer:
         """Freeze the current adapter as a league member."""
         name = f"snap{update:04d}"
         path = artifacts.save_adapter(self.model, self.adapter, self.out / "league" / f"snapshot_{update:04d}")
+        digest = artifacts.record_snapshot(path)
         self.backend.add_adapter(name, path)
         self.pool[name] = LLMPolicy(name, self.policy.generator, self.policy.prompt_spec, self.policy.chat_kwargs,
                                     name, self.policy.feasible)
@@ -628,7 +635,7 @@ class GRPOTrainer:
                 self.model.delete_adapter(oldest)
         artifacts.append_jsonl(self.out / "league.jsonl", {"update": update, "snapshot": name,
                                                            "path": str(Path(path).relative_to(self.out)),
-                                                           "pool": list(self.pool)})
+                                                           "adapter_sha256": digest, "pool": list(self.pool)})
         return name
 
     def evaluate(self, update: int) -> float:

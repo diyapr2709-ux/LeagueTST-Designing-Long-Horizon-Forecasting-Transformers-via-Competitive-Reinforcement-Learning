@@ -182,6 +182,28 @@ def save_checkpoint(model, adapter: str, folder: str | Path, config: Mapping[str
     return record
 
 
+def snapshot_record_path(folder: str | Path) -> Path:
+    """The sha256 record of a league snapshot, beside its folder (the folder keeps vLLM's plain LoRA layout)."""
+    folder = Path(folder)
+    return folder.with_name(f"{folder.name}.sha256.json")
+
+
+def record_snapshot(folder: str | Path) -> str:
+    """Write a league snapshot's sha256 record (every file and one digest over them) when it is saved; returns the
+    digest, so a snapshot dropped from the pool can be copied, checked and deleted like any checkpoint (A42.4)."""
+    files, combined = tree_digests(folder)
+    snapshot_record_path(folder).write_text(json.dumps({"files": files, "adapter_sha256": combined}, indent=1,
+                                                       sort_keys=True) + "\n")
+    return combined
+
+
+def verify_snapshot(folder: str | Path) -> bool:
+    """True when every file of a league snapshot still has the sha256 in its record."""
+    record = json.loads(snapshot_record_path(folder).read_text())
+    files, combined = tree_digests(folder)
+    return files == record["files"] and combined == record["adapter_sha256"]
+
+
 def verify_checkpoint(folder: str | Path) -> bool:
     """True when every adapter file still has the sha256 recorded in checkpoint.json."""
     folder = Path(folder)

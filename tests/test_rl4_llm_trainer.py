@@ -389,3 +389,45 @@ def test_the_trainer_weights_equal_the_objective_token_weights(tmp_path, directi
     full, _ = objective.token_weights(pad(new), pad(old), adv, mask, replace(algo, token_sum_constant=trainer.constant),
                                       ref=pad(ref), sampler=pad(sampled))
     np.testing.assert_allclose(pad(rows), full, rtol=1e-10, atol=1e-14)
+
+
+def test_dropped_league_snapshots_carry_a_sha256_and_are_copied_then_deleted(tmp_path):
+    """A42.4: every snapshot gets a sha256 record when saved; one dropped from the pool is copied to the owner's
+    machine, checked, and only then deleted on scratch, while the pool's snapshots stay."""
+    import shutil
+    import subprocess
+    import sys
+
+    trainer, _ = build(tmp_path, arm="league_v3", pool_size=1)
+    trainer.run()
+    league = trainer.out / "league"
+    rows_ = rows(trainer.out / "league.jsonl")
+    assert [r["snapshot"] for r in rows_] == ["snap0000", "snap0001", "snap0002"] and rows_[-1]["pool"] == ["snap0002"]
+    for r in rows_:
+        folder = trainer.out / r["path"]
+        assert artifacts.verify_snapshot(folder)
+        assert r["adapter_sha256"] == artifacts.tree_digests(folder)[1]
+    sys.path.insert(0, str(REPO / "scripts" / "rl4_launch"))
+    try:
+        import fetch_checkpoints as F
+    finally:
+        sys.path.remove(str(REPO / "scripts" / "rl4_launch"))
+
+    def ssh(command):
+        return subprocess.run(command, shell=True, capture_output=True, text=True).stdout
+
+    def copy(src, dst):
+        shutil.copytree(src, dst)
+
+    remote_root = str(trainer.out.parent.parent)
+    (league / "snapshot_0001" / "adapter_config.json").write_text("{}")
+    with pytest.raises(SystemExit, match="nothing deleted"):
+        F.fetch("league_v3", 0, tmp_path / "mac0", ssh, copy, delete=True, remote_root=remote_root)
+    assert (league / "snapshot_0000").exists() and (league / "snapshot_0001").exists()
+    shutil.rmtree(league / "snapshot_0001")
+    (league / "snapshot_0001.sha256.json").unlink()
+    out = F.fetch("league_v3", 0, tmp_path / "mac", ssh, copy, delete=True, remote_root=remote_root)
+    assert "league/snapshot_0000" in out["copied"] and out["deleted"] == out["copied"]
+    assert sorted(p.name for p in league.iterdir()) == ["snapshot_0002", "snapshot_0002.sha256.json"]
+    assert artifacts.verify_snapshot(tmp_path / "mac" / "league_v3" / "p0" / "league" / "snapshot_0000")
+    assert "snapshot_0002" in out["kept_on_scratch"]

@@ -11,7 +11,9 @@ sacct, peak device memory (vLLM's pool included: total minus free, sampled after
 against 0.95 of the card, decode tokens per second, the storage sizes, and descriptively the base's parse-failure and
 forced-close rates, the return SD and the anchor hit rate. It passes when (a) every part completes, (b) the mean
 sampler/trainer gap is at most 0.05 per token in every update and (c) peak memory stays below 0.95 of the card.
-measure.json holds it all, with its sha256 in measure.json.sha256.
+A gap above 0.05 (the trainer's MismatchStop) or a device out-of-memory error in any part stops the smoke there and is
+written to measure.json as (b) or (c) failed, so the card is not eligible; any other error is a software error and
+writes no measure.json (no gate result). measure.json holds it all, with its sha256 in measure.json.sha256.
 
 --group, --budget, --cap, --sft-rows, --deploy-searches, --v-searches, --h-searches and --h-lookups shrink the run
 for the tiny CPU check only; a registered base refuses them.
@@ -42,9 +44,11 @@ from leaguetst.rl4.llm import artifacts, models  # noqa: E402
 from leaguetst.rl4.llm.generate import DecodeSpec  # noqa: E402
 from leaguetst.rl4.llm.prompt import PromptSpec  # noqa: E402
 from leaguetst.rl4.llm.stack import build  # noqa: E402
-from leaguetst.rl4.llm.trainer import GRPOTrainer, TrainConfig  # noqa: E402
+from leaguetst.rl4.llm.trainer import GRPOTrainer, MismatchStop, TrainConfig  # noqa: E402
 
 MEMORY_SHARE = 0.95
+GAP_LIMIT = 0.05
+SMOKE_ARMS = ("grpo_v3", "league_v3")
 SHRINK = ("group", "budget", "cap", "sft_rows", "deploy_searches", "v_searches", "h_searches", "h_lookups")
 
 
@@ -155,17 +159,36 @@ def storage(paths: dict[str, str | None]) -> dict[str, int | None]:
     return {k: size(v) for k, v in paths.items()}
 
 
-def criteria(rows: dict[str, dict], parts: dict[str, float], memory: dict[str, Any]) -> dict[str, bool]:
+def criteria(rows: dict[str, dict], parts: dict[str, float], memory: dict[str, Any],
+             failure: dict[str, Any] | None = None) -> dict[str, bool | None]:
     """A42.13 row 2: (a) every part completed, each arm with an update pass (a kept group, a measured gap) and every
-    timing above 0; (b) the measured mean sampler/trainer gap at most 0.05 in every update; (c) peak memory below 0.95
-    of the card (None on the CPU)."""
+    timing above 0; (b) the measured mean sampler/trainer gap at most 0.05 in every update (False on a gap above it or
+    a MismatchStop, None while an arm's gap is unmeasured); (c) peak memory below 0.95 of the card and no device
+    out-of-memory error (peak None on the CPU)."""
+    failed = (failure or {}).get("criterion")
     updated = all(not r.get("no_update") and r.get("groups_kept", 0) >= 1 and "mismatch" in r for r in rows.values())
     timings = all(parts.get(k, 0) > 0 for k in ("t_G_rollout2", "t_G_group", "t_L_rollout2", "t_L_group", "t_D", "t_V",
                                                 "t_H", "t_F"))
-    gaps = [r["mismatch"]["mean"] for r in rows.values() if "mismatch" in r]
-    return {"a_every_part": bool(rows) and updated and timings,
-            "b_gap": len(gaps) == len(rows) and all(g <= 0.05 for g in gaps),
-            "c_memory": memory.get("peak_within_card") is not False}
+    gaps = [r["mismatch"]["mean"] for r in rows.values() if (r.get("mismatch") or {}).get("mean") is not None]
+    measured = len(gaps) == len(rows) and set(rows) >= set(SMOKE_ARMS)
+    b_gap = False if failed == "b" or any(g > GAP_LIMIT for g in gaps) else (True if measured else None)
+    return {"a_every_part": failure is None and bool(rows) and updated and timings,
+            "b_gap": b_gap,
+            "c_memory": failed != "c" and memory.get("peak_within_card") is not False}
+
+
+def out_of_memory(error: BaseException) -> bool:
+    """A device out-of-memory error (torch's, CUDA's or vLLM's cache-block refusal): criterion (c), not a software
+    error."""
+    import torch
+
+    kinds = tuple(k for k in (getattr(torch, "OutOfMemoryError", None), getattr(torch.cuda, "OutOfMemoryError", None))
+                  if isinstance(k, type))
+    if kinds and isinstance(error, kinds):
+        return True
+    text = str(error).lower()
+    return isinstance(error, (RuntimeError, ValueError)) and ("out of memory" in text
+                                                              or "no available memory for the cache blocks" in text)
 
 
 def main(argv=None) -> dict:
@@ -205,79 +228,106 @@ def main(argv=None) -> dict:
     decode = DecodeSpec.capped(cap, args.reasoning, presets["grpo_v3"].trainer.temperature)
     memory = Memory(args.device)
     cores = {arm: make_core(presets[arm], validation=2, **core_kwargs) for arm in presets}
-    tok, model, policy = build(args.model, args.backend, args.device, prompt, decode, speed_log=out / "speed.jsonl",
-                               vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization,
-                                            "max_model_len": args.max_model_len},
-                               feasible=cores["grpo_v3"].feasible, dtype="bfloat16")
-    memory.sample()
     parts, rows, report = {}, {}, {"model": args.model, "card": args.card, "dtype": "bfloat16", "bf16_supported": bf16}
-    for arm in ("grpo_v3", "league_v3"):
-        cfg = TrainConfig.from_preset(presets[arm], arm, min_tables=2, smoke=True, micro_batch=args.micro_batch)
-        trainer = GRPOTrainer(model, tok, policy, cores[arm], cfg, out, models.get(args.model), algo=presets[arm].algo,
-                              objective=importlib.import_module("leaguetst.rl4.objective"), device=args.device,
-                              extra_config={"smoke": True})
-        trainer._sync(0)
-        if cfg.league:
-            report["league_pool"] = seed_pool(trainer, models.get(args.model))
-        row = trainer.update(0)
-        rows[arm] = row
+    failure, part, trainer, policy, dropped = None, "load", None, None, None
+    try:
+        tok, model, policy = build(args.model, args.backend, args.device, prompt, decode,
+                                   speed_log=out / "speed.jsonl",
+                                   vllm_kwargs={"gpu_memory_utilization": args.gpu_memory_utilization,
+                                                "max_model_len": args.max_model_len},
+                                   feasible=cores["grpo_v3"].feasible, dtype="bfloat16")
         memory.sample()
-        kind = "G" if arm == "grpo_v3" else "L"
-        parts[f"t_{kind}_rollout2"] = row["seconds_rollout"]
-        parts[f"t_{kind}_group"] = row["seconds_train"] / max(row["groups_kept"], 1)
-    preset = presets["grpo_v3"]
-    tables = cores["grpo_v3"].validation_tables()
-    per_table = max(1, args.deploy_searches // len(tables))
-    _, seconds = timed(run_arena, [Arm("smoke", [policy], kind="llm")], tables, list(range(per_table)),
-                       preset.reward.pick_budgets, preset=preset)
-    parts["t_D"] = seconds / (per_table * len(tables))
-    memory.sample()
-    space = core_kwargs.get("space")
-    from leaguetst.rl4.tables import Space, SurrogatePrior, patchtst_space, surrogate_table
+        for arm in SMOKE_ARMS:
+            part = f"update {arm}"
+            cfg = TrainConfig.from_preset(presets[arm], arm, min_tables=2, smoke=True, micro_batch=args.micro_batch)
+            trainer = GRPOTrainer(model, tok, policy, cores[arm], cfg, out, models.get(args.model),
+                                  algo=presets[arm].algo, objective=importlib.import_module("leaguetst.rl4.objective"),
+                                  device=args.device, extra_config={"smoke": True})
+            trainer._sync(0)
+            if cfg.league:
+                report["league_pool"] = seed_pool(trainer, models.get(args.model))
+            try:
+                row = trainer.update(0)
+            except MismatchStop as stop:
+                rows[arm] = {"mismatch": {"mean": stop.gap}, "stopped": str(stop)}
+                raise
+            rows[arm] = row
+            memory.sample()
+            kind = "G" if arm == "grpo_v3" else "L"
+            parts[f"t_{kind}_rollout2"] = row["seconds_rollout"]
+            parts[f"t_{kind}_group"] = row["seconds_train"] / max(row["groups_kept"], 1)
+        part = "t_D"
+        preset = presets["grpo_v3"]
+        tables = cores["grpo_v3"].validation_tables()
+        per_table = max(1, args.deploy_searches // len(tables))
+        _, seconds = timed(run_arena, [Arm("smoke", [policy], kind="llm")], tables, list(range(per_table)),
+                           preset.reward.pick_budgets, preset=preset)
+        parts["t_D"] = seconds / (per_table * len(tables))
+        memory.sample()
+        part = "t_V"
+        space = core_kwargs.get("space")
+        from leaguetst.rl4.tables import Space, SurrogatePrior, patchtst_space, surrogate_table
 
-    grid = patchtst_space() if space in (None, "patchtst") else Space.product(dict(space))
-    prior = SurrogatePrior(**{k: tuple(x) if isinstance(x, list) else x for k, x in core_kwargs.get("prior", {}).items()})
-    v = [surrogate_table(grid, 900_000_000 + j, f"vtype-{j}", prior) for j in range(2)]
-    seeds = list(rl4_gates.V_SEARCH_SEEDS)[:max(1, args.v_searches // len(v))]
-    _, seconds = timed(rl4_gates.search_returns, policy, v, seeds, preset)
-    parts["t_V"] = seconds / (len(v) * len(seeds))
-    rules = step_rules("llm", preset)
-    start = time.perf_counter()
-    for j in range(args.h_searches):
-        episode = Episode(tables[j % len(tables)], 1e6, 300 + j, idle_limit=rules["idle_limit"])
-        run_search(policy, episode, rules["k"], step_seed(300 + j, 1), max_steps=math.ceil(args.h_lookups / rules["k"]))
-    parts["t_H"] = (time.perf_counter() - start) / max(args.h_searches, 1)
-    memory.sample()
-    rows_sft, j = [], 0
-    core = cores["grpo_v3"]
-    while len(rows_sft) < args.sft_rows:
-        table = core.training_tables(1, 1000 + j, np.random.default_rng(j))[0]
-        rows_sft += sft.episode_rows(core.teacher_episode(table, CategoricalTPE(), 4000 + j), "tpe", f"e{j}")
-        j += 1
-    examples, dropped = sft.build_examples(rows_sft[:args.sft_rows], tok, prompt, models.get(args.model).chat_kwargs)
-    _, seconds = timed(sft.train_sft, model, tok, examples, sft.SFTConfig(epochs=1), out, models.get(args.model), prompt,
-                       device=args.device)
-    parts["t_F"] = seconds * 1000 / max(len(examples), 1)
+        grid = patchtst_space() if space in (None, "patchtst") else Space.product(dict(space))
+        prior = SurrogatePrior(**{k: tuple(x) if isinstance(x, list) else x
+                                  for k, x in core_kwargs.get("prior", {}).items()})
+        v = [surrogate_table(grid, 900_000_000 + j, f"vtype-{j}", prior) for j in range(2)]
+        seeds = list(rl4_gates.V_SEARCH_SEEDS)[:max(1, args.v_searches // len(v))]
+        _, seconds = timed(rl4_gates.search_returns, policy, v, seeds, preset)
+        parts["t_V"] = seconds / (len(v) * len(seeds))
+        part = "t_H"
+        rules = step_rules("llm", preset)
+        start = time.perf_counter()
+        for j in range(args.h_searches):
+            episode = Episode(tables[j % len(tables)], 1e6, 300 + j, idle_limit=rules["idle_limit"])
+            run_search(policy, episode, rules["k"], step_seed(300 + j, 1),
+                       max_steps=math.ceil(args.h_lookups / rules["k"]))
+        parts["t_H"] = (time.perf_counter() - start) / max(args.h_searches, 1)
+        memory.sample()
+        part = "t_F"
+        rows_sft, j = [], 0
+        core = cores["grpo_v3"]
+        while len(rows_sft) < args.sft_rows:
+            table = core.training_tables(1, 1000 + j, np.random.default_rng(j))[0]
+            rows_sft += sft.episode_rows(core.teacher_episode(table, CategoricalTPE(), 4000 + j), "tpe", f"e{j}")
+            j += 1
+        examples, dropped = sft.build_examples(rows_sft[:args.sft_rows], tok, prompt,
+                                               models.get(args.model).chat_kwargs)
+        _, seconds = timed(sft.train_sft, model, tok, examples, sft.SFTConfig(epochs=1), out, models.get(args.model),
+                           prompt, device=args.device)
+        parts["t_F"] = seconds * 1000 / max(len(examples), 1)
+        memory.sample()
+    except MismatchStop as stop:
+        failure = {"criterion": "b", "part": part, "error": str(stop), "gap": stop.gap}
+    except Exception as error:
+        if not out_of_memory(error):
+            raise
+        failure = {"criterion": "c", "part": part, "error": f"{type(error).__name__}: {error}"[:2000]}
     memory.sample()
     mem = memory.check()
-    steps = sum(r["steps"] for r in rows.values())
-    passed = criteria(rows, parts, mem)
+    steps = sum(r.get("steps", 0) for r in rows.values())
+    passed = criteria(rows, parts, mem, failure)
     adapter = out / "league_v3" / "p0" / "league" / "snapshot_0000"
-    trainer.save_state(1, {}, None)
-    state = trainer.out / "state" / "state.pt"
+    state = None
+    if trainer is not None and failure is None:
+        trainer.save_state(1, {}, None)
+        state = trainer.out / "state" / "state.pt"
     report.update({
-        **parts, "r": billed_rate(), "decode_tokens_per_s": policy.generator.totals.tokens_per_second,
-        "memory": mem, "passed_parts": passed, "passed": all(passed.values()), "stopped_at_limit": False,
+        **parts, "r": billed_rate(),
+        "decode_tokens_per_s": policy.generator.totals.tokens_per_second if policy is not None else None,
+        "memory": mem, "passed_parts": passed, "passed": all(v is True for v in passed.values()), "failure": failure,
+        "stopped_at_limit": False,
         "storage": storage({"weights": os.environ.get("HF_HUB_CACHE"), "env_pack": os.environ.get("LEAGUETST_ENV_PACK"),
-                            "adapter": str(adapter), "resume_state": str(state)}),
-        "descriptive": {"parse_failure_rate": sum(r["answer_errors"] for r in rows.values()) / max(steps, 1),
-                        "forced_close_rate": sum(r["forced_close"] for r in rows.values()) / max(steps, 1),
+                            "adapter": str(adapter), "resume_state": str(state) if state else None}),
+        "descriptive": {"parse_failure_rate": sum(r.get("answer_errors", 0) for r in rows.values()) / max(steps, 1),
+                        "forced_close_rate": sum(r.get("forced_close", 0) for r in rows.values()) / max(steps, 1),
                         "return_sd": {a: r.get("return_sd") for a, r in rows.items()},
                         "anchor_hit_rate": {a: (r.get("core") or {}).get("anchor_hit_rate_mean")
                                             for a, r in rows.items()}},
         "sft_dropped": dropped, "git_hash": artifacts.git_hash(), "venue": artifacts.venue(),
-        "sizes": {"tables": 2, "group": preset.reward.group_size, "k": preset.trainer.llm_proposals_per_step,
-                  "budget": preset.reward.search_budget, "reasoning": decode.reasoning_tokens,
+        "sizes": {"tables": 2, "group": presets["grpo_v3"].reward.group_size,
+                  "k": presets["grpo_v3"].trainer.llm_proposals_per_step,
+                  "budget": presets["grpo_v3"].reward.search_budget, "reasoning": decode.reasoning_tokens,
                   "answer": decode.answer_tokens},
         "note": "timings on the RL core's Tier B surrogates; not a result"})
     report["measure_sha256"] = write_measure(out, report)

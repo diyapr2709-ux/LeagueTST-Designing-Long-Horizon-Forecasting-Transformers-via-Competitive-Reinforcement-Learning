@@ -224,6 +224,80 @@ def test_cpu_g_s_smoke_runs_every_part_and_writes_its_measure(tmp_path, monkeypa
         smoke.parse(["--model", "qwen3-8b", "--group", "2", "--out", "x"])
 
 
+TINY_SMOKE = ["--model", "tiny", "--backend", "hf", "--device", "cpu", "--group", "2", "--budget", "4", "--reasoning",
+              "6", "--cap", "30", "--sft-rows", "12", "--deploy-searches", "2", "--v-searches", "2", "--h-searches", "1",
+              "--h-lookups", "10", "--core-kwargs",
+              json.dumps({"space": {"a": [0, 1, 2], "b": [0, 1, 2], "c": [0, 1]},
+                          "prior": {"seeds": [1, 2], "epochs": [10, 30]}})]
+
+
+def tiny_smoke(monkeypatch):
+    """The smoke module with the tiny model's policy swapped for the integration test's fallback proposer."""
+    pytest.importorskip("torch")
+    pytest.importorskip("peft")
+    from test_rl4_integration import FallbackPolicy
+
+    smoke = smoke_module()
+    real_build = smoke.build
+
+    def build(*a, **k):
+        tok, model, policy = real_build(*a, **k)
+        policy.__class__ = FallbackPolicy
+        return tok, model, policy
+
+    monkeypatch.setattr(smoke, "build", build)
+    return smoke
+
+
+def test_smoke_records_a_gap_above_the_limit_as_b_failed(tmp_path, monkeypatch):
+    """A42.13 row 2: a sampler/trainer gap above 0.05 (the trainer's MismatchStop) is criterion (b) failed in
+    measure.json, so the card is not eligible; it is not a software error. The limit is pushed below the tiny model's
+    measured gap."""
+    from dataclasses import replace
+
+    smoke = tiny_smoke(monkeypatch)
+    real = smoke.TrainConfig.from_preset
+    monkeypatch.setattr(smoke.TrainConfig, "from_preset", lambda *a, **k: replace(real(*a, **k), mismatch_limit=-1.0))
+    out = tmp_path / "attempt4" / "smoke" / "tiny"
+    report = smoke.main(TINY_SMOKE + ["--out", str(out)])
+    body = json.loads((out / "measure.json").read_bytes())
+    assert hashlib.sha256((out / "measure.json").read_bytes()).hexdigest() == report["measure_sha256"]
+    assert body["failure"]["criterion"] == "b" and body["failure"]["part"] == "update grpo_v3"
+    assert body["failure"]["gap"] is not None and body["failure"]["gap"] > -1.0
+    assert body["passed_parts"] == {"a_every_part": False, "b_gap": False, "c_memory": True} and not body["passed"]
+
+
+def test_smoke_records_a_device_out_of_memory_as_c_failed(tmp_path, monkeypatch):
+    """A device out-of-memory error in a part is criterion (c) failed in measure.json; any other error is a software
+    error and writes no measure.json."""
+    import torch
+
+    import leaguetst.rl4.arena as arena
+
+    smoke = tiny_smoke(monkeypatch)
+
+    def oom(*a, **k):
+        raise torch.cuda.OutOfMemoryError("CUDA out of memory. Tried to allocate 2.00 GiB")
+
+    monkeypatch.setattr(arena, "run_arena", oom)
+    out = tmp_path / "attempt4" / "smoke" / "tiny"
+    report = smoke.main(TINY_SMOKE + ["--out", str(out)])
+    body = json.loads((out / "measure.json").read_bytes())
+    assert report["measure_sha256"] == hashlib.sha256((out / "measure.json").read_bytes()).hexdigest()
+    assert body["failure"]["criterion"] == "c" and body["failure"]["part"] == "t_D"
+    assert body["passed_parts"] == {"a_every_part": False, "b_gap": True, "c_memory": False} and not body["passed"]
+    assert smoke.out_of_memory(ValueError("No available memory for the cache blocks. Try increasing ..."))
+    assert not smoke.out_of_memory(RuntimeError("shape mismatch"))
+
+    def broken(*a, **k):
+        raise KeyError("a software error")
+
+    monkeypatch.setattr(arena, "run_arena", broken)
+    with pytest.raises(KeyError):
+        smoke.main(TINY_SMOKE + ["--out", str(tmp_path / "attempt4" / "broken")])
+    assert not (tmp_path / "attempt4" / "broken" / "measure.json").exists()
+
+
 def test_smoke_refuses_a_card_without_bfloat16_and_reads_the_billed_rate(monkeypatch, tmp_path):
     torch = pytest.importorskip("torch")
     smoke = smoke_module()
