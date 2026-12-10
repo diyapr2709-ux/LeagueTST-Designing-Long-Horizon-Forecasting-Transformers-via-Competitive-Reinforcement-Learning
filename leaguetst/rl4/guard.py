@@ -677,9 +677,14 @@ class ProvenanceAllowlist:
         return cls(sources=frozenset(found), **kwargs)
 
     def reason(self, table: Table) -> str | None:
+        from leaguetst.external.rq3x_guard import is_rq3x_path
+
         prov = table.provenance
         if prov.tier == "target":
             return "it is a deployment target"
+        rq3x = is_rq3x_path(prov.source)
+        if rq3x:
+            return f"its source {prov.source!r} is {rq3x} (A40 R8)"
         if prov.builder not in self.builders or prov.root_builder not in self.builders:
             return f"builder {prov.builder!r} (root {prov.root_builder!r}) is not registered"
         if prov.root_builder in SOURCE_BUILDERS and prov.root_sha256 not in self.sources:

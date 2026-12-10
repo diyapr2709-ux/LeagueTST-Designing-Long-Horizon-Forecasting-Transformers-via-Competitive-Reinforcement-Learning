@@ -329,3 +329,20 @@ def test_bundle_guard_accepts_generators_and_recorded_tables_only(tmp_path):
         guard.check([stranger])
     with pytest.raises(G.HeldOutTableError):
         guard.check([fresh_copy(surrogate(45), table_id="ETTh1_T336")])
+
+
+
+def test_rq3x_rows_and_paths_never_become_rl_tables(tmp_path):
+    from leaguetst.external.rq3x_guard import RQ3XFirewall
+
+    row = {"config_id": "c1", "seed": 2022, "best_val_mse": 0.4, "epochs_run": 10,
+           "model_config": {f: v for f, v in zip(HELD_SPACE.fields, (8, "full", 1, 16, 0.0, False))}}
+    with pytest.raises(RQ3XFirewall):
+        T.from_patchtst_records([dict(row, item="RQ3X_S296")], table_id="x", dataset="d", source="s.json",
+                                source_sha256="")
+    with pytest.raises(RQ3XFirewall):
+        T.from_patchtst_records([row], table_id="x", dataset="d", source="results/rq3x/scores.json", source_sha256="")
+    table = surrogate(46)
+    moved = T.Table(table_id="t", dataset="synthetic", space=table.space, obs=table.obs,
+                    provenance=fixture_provenance(source="results/rq3x/x.json"), full_run_epochs=30)
+    assert "A40 R8" in fixture_allowlist().reason(moved)

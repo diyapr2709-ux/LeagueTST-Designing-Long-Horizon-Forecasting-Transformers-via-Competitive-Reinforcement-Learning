@@ -26,6 +26,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from leaguetst.external.rq3x_guard import refuse_rq3x_path, refuse_rq3x_rows
 from leaguetst.search.replay import FULL_RUN_EPOCHS, MUTABLE_FIELDS, Observation
 
 PENALTY_FACTOR = 10.0
@@ -335,9 +336,11 @@ def from_records(records: Iterable[Mapping[str, Any]], fields: Sequence[str], va
     the score, plus a small offset). Records in the same binned config become its seeds when they carry distinct
     seed values and are otherwise averaged (counted in params["merged"]); curves are kept only when nothing was
     merged. A record without a cost is charged 1, so the budget counts lookups. The converter's input, before
-    binning and the flip, is kept as ``pre_transform`` for the guard's fingerprints.
+    binning and the flip, is kept as ``pre_transform`` for the guard's fingerprints. RQ3X rows and sources are
+    refused (A40 R8).
     """
-    records = list(records)
+    refuse_rq3x_path(source, "RL table builder")
+    records = refuse_rq3x_rows(records, "RL table builder")
     if not records:
         raise ValueError("no records")
     raw = np.array([float(r[value_key]) if r[value_key] is not None else math.nan for r in records])
@@ -539,6 +542,8 @@ def from_patchtst_records(rows: Iterable[Mapping[str, Any]], *, table_id: str, d
     epochs_run, model_config); validation values only."""
     if tier not in ("C", "target"):
         raise ValueError("PatchTST records build Tier C tables or the deployment targets")
+    refuse_rq3x_path(source, "RL table builder")
+    rows = refuse_rq3x_rows(rows, "RL table builder")
     obs: dict[str, dict[int, Observation]] = {}
     choices: dict[str, dict[str, Any]] = {}
     for row in rows:
