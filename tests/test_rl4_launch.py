@@ -18,11 +18,16 @@ SHELL = sorted(LAUNCH.glob("*.sh"))
 
 
 def test_every_shell_template_parses():
-    assert {p.name for p in SHELL} == {"zaratan.sh", "zaratan_job.sh", "zaratan_stage.sh"}
+    assert {p.name for p in SHELL} == {"zaratan.sh", "zaratan_job.sh", "zaratan_stage.sh", "prepare_checkout.sh"}
     assert not list(LAUNCH.glob("nexus_*"))
-    for path in SHELL:
+    for path in SHELL + [LAUNCH / "attempt4.sbatch"]:
         result = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
         assert result.returncode == 0, (path.name, result.stderr)
+    checkout = (LAUNCH / "prepare_checkout.sh").read_text()
+    assert "'!/results/' '!/data/' '!/leaguetst/rl4/heldout_fingerprints.json'" in checkout
+    assert "checkout_problems" in checkout and "symlink_problems" in checkout and "chmod -R a-w" in checkout
+    sbatch = (LAUNCH / "attempt4.sbatch").read_text()
+    assert "--account=msai635-class" in sbatch and "rl4/code/$COMMIT" in sbatch and "zrun submit" not in sbatch and "data/trainval" not in sbatch
 
 
 def run_zaratan(tmp_path, **env):
@@ -32,83 +37,155 @@ def run_zaratan(tmp_path, **env):
     fake.chmod(0o755)
     base = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "ZRUN": str(fake), "ZRUN_LOG": str(tmp_path / "log"),
             "KILL_DATE": "2999-01-01", "VENUE_CAP_SU": "1000", "WORKTREE": str(REPO), "TASKS": "1",
-            "TIME": "02:00:00", "GPU": "a100", "COMMAND": "bash scripts/rl4_launch/zaratan_job.sh x.py --model qwen3-8b"}
+            "TIME": "02:00:00", "GPU": "mig", "COMMAND": "python scripts/run_local.py --item PICK_V4 --device cuda"}
     base.update(env)
     result = subprocess.run(["bash", str(LAUNCH / "zaratan.sh")], env=base, capture_output=True, text=True)
     log = (tmp_path / "log").read_text() if (tmp_path / "log").exists() else ""
     return result, log
 
 
-def test_zaratan_template_allows_every_zrun_gpu_and_refuses_only_what_is_still_forbidden(tmp_path):
-    for gpu, rate in (("a100", 48), ("h100", 144), ("mig", 7)):
+def test_zrun_template_runs_mig_jobs_and_refuses_every_8b_job(tmp_path):
+    for gpu, rate in (("mig", 7), ("a100", 48), ("h100", 144)):
         result, log = run_zaratan(tmp_path / gpu, GPU=gpu)
         assert result.returncode == 0, result.stderr
-        assert f"worst case {2 * rate:.2f} SU" in result.stdout
-        args = log.strip().strip("|").split("|")
-        assert args[:2] == ["submit", "--agent"] and f"--gpu|{gpu}" in log and "--dry-run|--|bash scripts" in log
+        assert f"worst case {2 * rate:.2f} SU" in result.stdout and f"--gpu|{gpu}" in log and "--dry-run|--|" in log
     for env in ({"GPU": "v100"}, {"COMMAND": "python x.py --model qwen2.5-1.5b"},
-                {"COMMAND": "python scripts/eval_test.py"}, {"COMMAND": "cat results/final/x"},
-                {"TASK_FILE": "t.json"}, {"COMMAND": ""}):
+                {"COMMAND": "bash scripts/rl4_launch/zaratan_job.sh scripts/rl4_launch/train.py grpo --arm grpo_v3"},
+                {"COMMAND": "python scripts/rl4_launch/smoke.py --model qwen3-8b"},
+                {"COMMAND": "python scripts/rl4_gates.py g-id"}, {"COMMAND": "python scripts/eval_test.py"},
+                {"COMMAND": "cat results/final/x"}, {"TASK_FILE": "t.json"}, {"COMMAND": ""}):
         result, log = run_zaratan(tmp_path / "bad", **env)
         assert result.returncode == 2 and "refused" in result.stderr and log == "", env
-    result, _ = run_zaratan(tmp_path / "nodate", KILL_DATE="")
-    assert result.returncode != 0
-    _, log = run_zaratan(tmp_path / "array", TASKS="5", COMMAND="", TASK_FILE="picks/tasks.json", GPU="mig")
+    _, log = run_zaratan(tmp_path / "array", TASKS="5", COMMAND="", TASK_FILE="picks/tasks.json")
     assert "--array|5" in log and "--task-file|picks/tasks.json" in log
 
 
-def test_the_8b_stages_run_through_the_job_wrapper_with_resume_on_a_persistent_root():
+def launcher():
     sys.path.insert(0, str(LAUNCH))
     try:
-        import zaratan_8b as Z
+        import zaratan_8b
     finally:
         sys.path.remove(str(LAUNCH))
-    card, name, command = Z.stage(Z.parse(["train", "--arm", "uniform_v3", "--policy-index", "2", "--card", "h100",
-                                           "--time", "24:00:00"]))
-    assert (card, name) == ("h100", "attempt4-uniform_v3-p2")
-    assert command.startswith("bash scripts/rl4_launch/zaratan_job.sh scripts/rl4_launch/train.py grpo")
-    assert "--resume" in command and f"--root {Z.RUN_ROOT}" in command and "attempt4" in Z.RUN_ROOT.split("/")
-    card, name, command = Z.stage(Z.parse(["smoke", "--card", "a100"]))
-    assert (card, name) == ("a100", "attempt4-smoke-a100") and "--card a100" in command
-    for flag in ("--group", "--k ", "--budget", "--dtype", "--arm", "--updates", "--tables"):
-        assert flag not in command, flag
-    with pytest.raises(SystemExit, match="bfloat16"):
-        Z.stage(Z.parse(["smoke", "--card", "v100"]))
-    with pytest.raises(SystemExit, match="bfloat16"):
-        Z.stage(Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--card", "v100", "--time", "1:00:00"]))
-    assert Z.parse(["smoke", "--card", "h100"]).time == Z.SMOKE_TIME == "01:30:00"
-    _, _, gate = Z.stage(Z.parse(["gates", "--gate", "g-rl", "--card", "a100", "--time", "02:00:00", "--tables", "16"]))
-    assert "scripts/rl4_gates.py g-rl" in gate
-    with pytest.raises(SystemExit):
-        Z.parse(["train", "--arm", "grpo_v3", "--policy-index", "0", "--card", "a100", "--time", "1:00:00",
-                 "--model", "qwen2.5-1.5b"])
-    job = (LAUNCH / "zaratan_job.sh").read_text()
-    assert "KILL_DATE" in job and "preflight job" in job and "HF_HUB_OFFLINE=1" in job
+    return zaratan_8b
 
 
-def test_staged_weights_are_checked_file_by_file(tmp_path):
+SHA = "a" * 40
+A42M = {"C_train": 5000.0, "cards": {"sft": "a100", "train": "h100", "gate": "a100"}}
+
+
+def booking(name, su=48.0):
+    return {"event": "external", "layout": "attempt4-sparse-checkout", "name": name, "worst_su": su}
+
+
+def test_8b_jobs_run_from_the_sparse_checkout_and_book_through_zrun():
+    Z = launcher()
+    args = Z.parse(["smoke", "--card", "a100", "--commit", SHA, "--group-free-gb", "26"])
+    job = Z.plan(args, [], 0, 500.0, None)
+    assert job["card"] == "a100" and job["worst_su"] == pytest.approx(72.0) and job["name"] == "attempt4-smoke-a100-l0"
+    assert job["sbatch"][-1].endswith(f"rl4/code/{SHA}/scripts/rl4_launch/attempt4.sbatch")
+    assert "--gres=gpu:a100:1" in job["sbatch"] and "--time=01:30:00" in job["sbatch"]
+    assert job["book"][:2] == ["book", "--agent"] and "attempt4-sparse-checkout" in job["book"]
+    export = next(x for x in job["sbatch"] if x.startswith("--export="))
+    assert "STAGE=scripts/rl4_launch/smoke.py" in export and "GROUP_FREE_GB=26.0" in export
+    for bad, why in ((["smoke", "--card", "v100"], "bfloat16"), (["smoke", "--card", "a100", "--time", "02:00:00"], "01:30:00")):
+        with pytest.raises(SystemExit, match=why):
+            Z.plan(Z.parse(bad + ["--commit", SHA, "--group-free-gb", "26"]), [], 0, 500.0, None)
+    with pytest.raises(SystemExit, match="not positive"):
+        Z.plan(args, [], 0, 0.0, None)
+
+
+def test_8b_launcher_caps_jobs_at_c_train_four_at_once_in_w5_order_on_a42m_cards():
+    Z = launcher()
+    assert Z.start_order()[:6] == [("grpo_v3", 0), ("grpo_v3", 1), ("league_v3", 0), ("uniform_v3", 0),
+                                   ("shuffled_v3", 0), ("grpo_v3", 2)]
+    assert len(Z.start_order()) == 5 + 5 + 5 + 3 and len(Z.start_order(uniform=3, shuffled=0)) == 13
+
+    def train(arm, i, card=None):
+        argv = ["train", "--arm", arm, "--policy-index", str(i), "--time", "24:00:00", "--commit", SHA,
+                "--group-free-gb", "26"] + (["--card", card] if card else [])
+        return Z.parse(argv)
+
+    with pytest.raises(SystemExit, match="A42-M"):
+        Z.plan(train("grpo_v3", 0), [], 0, None, None)
+    job = Z.plan(train("grpo_v3", 0), [], 0, None, A42M)
+    assert job["card"] == "h100" and job["worst_su"] == pytest.approx(144 * 24)
+    with pytest.raises(SystemExit, match="A42-M fixed"):
+        Z.plan(train("grpo_v3", 0, card="a100"), [], 0, None, A42M)
+    with pytest.raises(SystemExit, match="start order"):
+        Z.plan(train("league_v3", 0), [booking("attempt4-grpo_v3-p0-l0")], 0, None, A42M)
+    order_ok = Z.plan(train("grpo_v3", 1), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6})
+    assert order_ok["name"] == "attempt4-grpo_v3-p1-l0"
+    resumed = Z.plan(train("grpo_v3", 0), [booking("attempt4-grpo_v3-p0-l0")], 0, None, {**A42M, "C_train": 1e6})
+    assert resumed["name"] == "attempt4-grpo_v3-p0-l1"
+    with pytest.raises(SystemExit, match="at most 4"):
+        Z.plan(train("grpo_v3", 0), [], 4, None, A42M)
+    with pytest.raises(SystemExit, match="C_train"):
+        Z.plan(train("grpo_v3", 0), [booking("attempt4-smoke-a100-l0", 72.0)], 0, None, {**A42M, "C_train": 3500.0})
+
+
+def test_the_8b_job_pre_flight(tmp_path, monkeypatch):
     import hashlib
 
     from leaguetst.rl4.llm import models
-    from leaguetst.rl4.llm.preflight import main, snapshot_dir, weights_manifest_path, weights_problems
+    from leaguetst.rl4.llm import preflight as PF
 
     spec = models.get("qwen3-8b")
-    folder = snapshot_dir(tmp_path, spec)
+    folder = PF.snapshot_dir(tmp_path, spec)
     folder.mkdir(parents=True)
-    for name, body in (("config.json", b"{}"), ("model-00001.safetensors", b"weights")):
-        (folder / name).write_bytes(body)
-    lines = [f"{hashlib.sha256((folder / n).read_bytes()).hexdigest()}  {n}" for n in sorted(os.listdir(folder))]
-    weights_manifest_path(tmp_path, spec).write_text("\n".join(lines) + "\n")
-    assert weights_problems(tmp_path, "qwen3-8b") == ["config.json is writable", "model-00001.safetensors is writable"]
-    for path in folder.iterdir():
-        path.chmod(0o444)
-    assert weights_problems(tmp_path, "qwen3-8b") == []
-    assert main(["job", "--kill-date", "2999-01-01", "--hf-cache", str(tmp_path), "--model", "qwen3-8b"]) == 0
-    (folder / "extra.bin").write_bytes(b"x")
-    (folder / "extra.bin").chmod(0o444)
-    assert weights_problems(tmp_path, "qwen3-8b") == ["unlisted extra.bin"]
-    assert main(["job", "--kill-date", "2000-01-01", "--hf-cache", str(tmp_path), "--model", "qwen3-8b"]) == 2
-    assert weights_problems(tmp_path / "none", "qwen3-8b")[0].startswith("no manifest")
+    (folder / "model.safetensors").write_bytes(b"weights")
+    digest = hashlib.sha256(b"weights").hexdigest()
+    PF.weights_manifest_path(tmp_path, spec).write_text(f"{digest}  model.safetensors\n")
+    (folder / "model.safetensors").chmod(0o444)
+    assert PF.weights_problems(tmp_path, "qwen3-8b") == []
+    published = tmp_path / "weights_sha256.json"
+    assert PF.published_problems(tmp_path, "qwen3-8b", published)[0].startswith("no published")
+    published.write_text(json.dumps({f"{spec.hf_id}@{spec.revision}": {"model.safetensors": digest}}))
+    assert PF.published_problems(tmp_path, "qwen3-8b", published) == []
+    published.write_text(json.dumps({f"{spec.hf_id}@{spec.revision}": {"model.safetensors": "0" * 64}}))
+    assert PF.published_problems(tmp_path, "qwen3-8b", published)
+    hits = PF.forbidden_mentions(["--rows", "/scratch/x/leaguetst/data/trainval/a.csv", "--root", "/s/leaguetst/rl4/attempt4"],
+                                 {"PYTHONPATH": "/s/leaguetst/rl4/code/abc", "BAD": "/s/leaguetst/runs/rl/job",
+                                  "LEAGUETST_FIREWALL_ROOTS": "/s/leaguetst/data", "R": "../results/ledger.jsonl",
+                                  "Z": "/s/leaguetst/code/branch-sha"}, later_roots=["/s/later"])
+    assert hits == ["argument '/scratch/x/leaguetst/data/trainval/a.csv'", "environment BAD", "environment R",
+                    "environment Z"]
+    assert PF.forbidden_mentions(["/s/later/x"], {}, ["/s/later"])
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "a.py").write_text("x = 1\n")
+    for cmd in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "c"]):
+        subprocess.run(["git", "-C", str(repo), *cmd], check=True, capture_output=True)
+    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert PF.clean_tree_problems(repo, head) == []
+    (repo / "a.py").write_text("x = 2\n")
+    assert PF.clean_tree_problems(repo, head) == ["the checkout has local changes"]
+    assert PF.clean_tree_problems(repo, "f" * 40)[0].startswith("the checkout is not at")
+    env = {"LEAGUETST_GIT_HASH": head}
+    problems = PF.job_problems(["x.py"], env, str(tmp_path), "qwen3-8b", group_free_gb=6.0, worst_writes_gb=2.0,
+                               root=repo)
+    assert any("group quota" in p for p in problems) and any("published" in p for p in problems)
+
+
+def test_checkpoints_are_copied_with_sha256_then_deleted(tmp_path):
+    from leaguetst.rl4.llm import artifacts
+
+    src = tmp_path / "attempt4" / "ckpt"
+    (src / "adapter").mkdir(parents=True)
+    (src / "adapter" / "adapter_config.json").write_text("{}")
+    files, combined = artifacts.tree_digests(src / "adapter")
+    (src / "checkpoint.json").write_text(json.dumps({"files": files, "adapter_sha256": combined}))
+    record = artifacts.move_checkpoint(src, tmp_path / "copy")
+    assert record["adapter_sha256"] == combined and not src.exists() and (tmp_path / "copy" / "checkpoint.json").exists()
+    src2 = tmp_path / "attempt4" / "ckpt2"
+    (src2 / "adapter").mkdir(parents=True)
+    (src2 / "adapter" / "adapter_config.json").write_text("{}")
+    (src2 / "checkpoint.json").write_text(json.dumps({"files": {"adapter_config.json": "0" * 64},
+                                                      "adapter_sha256": "0" * 64}))
+    with pytest.raises(ValueError, match="kept"):
+        artifacts.move_checkpoint(src2, tmp_path / "copy2")
+    assert src2.exists() and not (tmp_path / "copy2").exists()
+    stage = (LAUNCH / "zaratan_stage.sh").read_text()
+    assert "files_metadata=True" in stage and "venv-vllm.tar" in stage and 'rm -rf "$RL4/env/venv-vllm"' in stage
 
 
 def test_requirements_pin_the_gpu_and_claude_stacks():

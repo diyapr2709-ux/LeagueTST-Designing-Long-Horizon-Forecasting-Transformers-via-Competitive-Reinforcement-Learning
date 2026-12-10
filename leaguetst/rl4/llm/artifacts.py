@@ -182,6 +182,22 @@ def save_checkpoint(model, adapter: str, folder: str | Path, config: Mapping[str
     return record
 
 
+def move_checkpoint(src: str | Path, dst: str | Path) -> dict[str, Any]:
+    """Copy a checkpoint folder, check every adapter file's sha256 at the destination against checkpoint.json, and only
+    then delete the source (A42.4: copy with sha256, then delete); returns the record."""
+    import shutil
+
+    src, dst = Path(src), Path(dst)
+    if dst.exists():
+        raise ValueError(f"{dst} exists")
+    shutil.copytree(src, dst)
+    if not verify_checkpoint(dst):
+        shutil.rmtree(dst, ignore_errors=True)
+        raise ValueError(f"{dst}: copied adapter differs from its checkpoint record; the source is kept")
+    shutil.rmtree(src)
+    return json.loads((dst / "checkpoint.json").read_text())
+
+
 def verify_checkpoint(folder: str | Path) -> bool:
     """True when every adapter file still has the sha256 recorded in checkpoint.json."""
     folder = Path(folder)

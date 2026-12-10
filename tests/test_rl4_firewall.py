@@ -76,6 +76,6 @@ def test_a_tree_holding_a_symlink_into_a_forbidden_root_is_refused(tmp_path, mon
     data = fixture(tmp_path)
     assert symlink_problems(tmp_path, [str(data)]) == ["link"]
     assert symlink_problems(tmp_path, [str(tmp_path / "elsewhere")]) == []
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LEAGUETST_FIREWALL_ROOTS", str(data))
-    assert preflight.main(["job", "--kill-date", "2999-01-01", "--hf-cache", str(tmp_path), "--model", "qwen3-8b"]) == 2
+    problems = preflight.job_problems([], {"LEAGUETST_FIREWALL_ROOTS": str(data)}, str(tmp_path), "qwen3-8b", 100.0,
+                                      1.0, root=tmp_path)
+    assert "symlink link into a forbidden root" in problems

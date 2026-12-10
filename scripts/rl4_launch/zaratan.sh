@@ -1,11 +1,11 @@
 #!/bin/bash
-# Attempt-4 jobs on Zaratan through ~/leaguetst_zaratan/zrun (owner's decision, 8 Dec 2026: Nexus dropped; the 8B SFT,
-# training, gates and deployment run on Zaratan GPUs of any type zrun offers, inside the LeagueTST SU cap and the cut
-# ladder). zrun ships the worktree's committed HEAD on msai635-class only and enforces its own caps; this template adds
-# attempt 4's kill date and SU booking cap (a usage ledger on the Mac, preflight.py reserve) and refuses only what the
-# registration still forbids: a GPU type zrun does not offer, the continuity model, and any test-side path. It prints
-# zrun's dry run unless SUBMIT=1. Exactly one of TASK_FILE (a committed task file) or COMMAND (one job line; the 8B
-# stages come from scripts/rl4_launch/zaratan_8b.py).
+# Attempt-4 MIG jobs on Zaratan through ~/leaguetst_zaratan/zrun: forecaster trainings (picks, A43 tables). zrun ships
+# the worktree's committed HEAD on msai635-class only and enforces its own caps; this template adds attempt 4's kill
+# date and SU booking cap (a usage ledger on the Mac, preflight.py reserve). 8B jobs never run here: zrun's job layout
+# links data/trainval into every job, which A42.7 forbids for them, so any 8B command is refused and goes through
+# scripts/rl4_launch/zaratan_8b.py (sparse checkout, sbatch, zrun book). Also refused: a GPU type zrun does not offer,
+# the continuity model and any test-side path. It prints zrun's dry run unless SUBMIT=1. Exactly one of TASK_FILE (a
+# committed task file) or COMMAND (one job line).
 #
 #   KILL_DATE=2027-02-26 VENUE_CAP_SU=<cap> WORKTREE=<worktree> GPU=a100 TIME=06:00:00 TASKS=1 COMMAND='...' \
 #   NAME=attempt4-train bash scripts/rl4_launch/zaratan.sh
@@ -33,6 +33,9 @@ for value in "${TASK_FILE:-}" "${COMMAND:-}"; do
     case "$value" in
         *qwen2.5-1.5b*|*Qwen2.5-1.5B*)
             echo "refused: the continuity model is not a registered base" >&2; exit 2;;
+        *zaratan_job.sh*|*qwen3*|*Qwen3*|*qwen2.5-7b*|*vllm*|*rl4_gates*|*smoke.py*|*"train.py grpo"*|*"train.py sft"*)
+            echo "refused: 8B jobs never run through zrun's job layout (A42.7); use scripts/rl4_launch/zaratan_8b.py" >&2
+            exit 2;;
         *results/final*|*results/revalidation*|*eval_test*|*msml612*|*download_data*|*make_trainval*)
             echo "refused: test-side path or account in the job ($value)" >&2; exit 2;;
     esac

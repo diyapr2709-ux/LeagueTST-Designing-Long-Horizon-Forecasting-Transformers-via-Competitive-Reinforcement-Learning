@@ -1,79 +1,165 @@
-"""The 8B stages of attempt 4 on Zaratan through zrun (owner's decision, 8 Dec 2026), via scripts/rl4_launch/zaratan.sh.
+"""Attempt 4's 8B jobs on Zaratan (owner's decision of 8 Dec; A42.7, A42.13, A42.14 with W1, W2, W5, W8).
 
-Every job runs scripts/rl4_launch/zaratan_job.sh (kill date, sha256 check of the staged weights, the vLLM
-environment) around one repo script; runs write under the persistent attempt4 root on scratch, so a policy is a chain
-of jobs, each started with --resume after the previous one ended (zrun has no job dependencies: submit the next link
-when ``zrun status`` shows the last one finished; ``train`` refuses while a job of the same name is queued or
-running). The card per stage is the one the smoke measured cheapest per unit of work; SMOKE_SPEC times one short run
-per card. Prints zrun's dry run unless --submit.
+Each job runs from the read-only sparse checkout of the commit (prepare_checkout.sh), submitted with sbatch on
+msai635-class through scripts/rl4_launch/attempt4.sbatch, never through zrun's job layout. Its worst case (time limit
+x the card's rate) is booked in zrun's registry with ``zrun book`` (checked before sbatch, recorded with the Slurm id
+after), so every zrun cap check counts it. Before that the launcher refuses a job that would take attempt 4's
+bookings past C_train (computed from zrun's registry by rl4_cost.c_train before a smoke; fixed in A42-M after it), a
+fifth attempt-4 job at once, a training policy out of W5's start order, and any card other than A42-M's for its stage
+(or a card without native bfloat16). A policy runs as a chain of jobs, each started with --resume after the last one
+ended. Prints the plan unless --submit.
 
-    python scripts/rl4_launch/zaratan_8b.py smoke --card a100 --arm league_v3 --time 04:00:00
-    python scripts/rl4_launch/zaratan_8b.py train --arm grpo_v3 --policy-index 0 --card a100 --time 24:00:00
+    python scripts/rl4_launch/zaratan_8b.py smoke --card a100 --commit <sha> --group-free-gb <GB>
+    python scripts/rl4_launch/zaratan_8b.py train --arm grpo_v3 --policy-index 1 --time 24:00:00 --a42m a42m.json ...
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib.machinery
+import importlib.util
+import json
 import os
 import shlex
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable, Mapping
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from leaguetst.rl4.llm import artifacts, models  # noqa: E402
 
 LEAGUETST = "/scratch/zt1/project/msai635/user/diyapr/leaguetst"
 RUN_ROOT = f"{LEAGUETST}/rl4/attempt4"
-JOB = "scripts/rl4_launch/zaratan_job.sh"
-SMOKE_SPEC: dict[str, dict[str, Any]] = {
-    "a100": {"bf16": True, "label": "a100", "memory_gb": 40, "rate": 48},
-    "h100": {"bf16": True, "label": "h100", "memory_gb": 80, "rate": 144},
-    "v100": {"bf16": False, "label": "v100", "memory_gb": 32, "rate": 12},
-}
-"""Card types: a card without native bfloat16 (V100, compute capability 7.0) is not eligible for any stage and is never
-smoked (A42.4, W3); zrun offers mig, a100 and h100. One G-S job per card type, 90 minutes (A42.13 row 2): A100
-first, H100 only when rl4_cost.h100_smoke_needed says so."""
+LAYOUT = "attempt4-sparse-checkout"
+MAX_JOBS = 4
 SMOKE_TIME = "01:30:00"
+SMOKE_SPEC: dict[str, dict[str, Any]] = {
+    "a100": {"bf16": True, "label": "a100", "rate": 48.0, "gres": "gpu:a100:1", "cpus": 16, "mem": 64},
+    "h100": {"bf16": True, "label": "h100", "rate": 144.0, "gres": "gpu:h100:1", "cpus": 24, "mem": 128},
+    "v100": {"bf16": False, "label": "v100", "rate": 12.0},
+}
+"""Card types: a card without native bfloat16 (V100) is not eligible for any stage and is never smoked (A42.4, W3).
+One G-S job per card type, 90 minutes (A42.13 row 2): A100 first, H100 only when rl4_cost.h100_smoke_needed says so."""
+STAGE_OF = {"sft": "sft", "train": "train", "gates": "gate"}
+WORST_WRITES_GB = {"smoke": 2.0, "sft": 1.0, "train": 3.0, "gates": 0.5}
+"""Worst-case writes per job for the quota pre-flight: adapters, checkpoints and full states at LoRA r32."""
 
 
-def job_command(script: str, *args: Any) -> str:
-    return " ".join(shlex.quote(str(x)) for x in ("bash", JOB, script, *args))
+def start_order(uniform: int = 5, shuffled: int = 3, policies: int = 5) -> list[tuple[str, int]]:
+    """W5: after G-RL (grpo_v3 p0 first), p1 of grpo_v3, p0 of league_v3, uniform_v3 and shuffled_v3, then p2 of
+    grpo_v3 and p1 of the others, and so on."""
+    order = [("grpo_v3", 0)]
+    for i in range(policies):
+        if i + 1 < policies:
+            order.append(("grpo_v3", i + 1))
+        order.append(("league_v3", i))
+        if i < uniform:
+            order.append(("uniform_v3", i))
+        if i < shuffled:
+            order.append(("shuffled_v3", i))
+    return order
 
 
-def stage(args) -> tuple[str, str, str]:
-    """(card, job name, command) of one stage."""
+def hours(text: str) -> float:
+    h, m, s = (int(x) for x in text.split(":"))
+    return h + m / 60 + s / 3600
+
+
+def bookings(events: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    return [e for e in events if e.get("event") == "external" and e.get("layout") == LAYOUT]
+
+
+def stage_command(args) -> tuple[str, list[str]]:
+    """(job name stem, the repo script and its arguments) of one stage."""
     model = args.model
-    if not SMOKE_SPEC[args.card]["bf16"]:
-        raise SystemExit(f"refused: {args.card} has no native bfloat16 and is not eligible for any stage (W3)")
     if args.command == "smoke":
-        out = f"{RUN_ROOT}/smoke/{model}_{args.card}"
-        return args.card, f"attempt4-smoke-{args.card}", job_command(
-            "scripts/rl4_launch/smoke.py", "--model", model, "--backend", "vllm", "--device", "cuda", "--card",
-            SMOKE_SPEC[args.card]["label"], "--out", out)
+        return f"attempt4-smoke-{args.card}", ["scripts/rl4_launch/smoke.py", "--model", model, "--backend", "vllm",
+                                              "--device", "cuda", "--card", args.card,
+                                              "--out", f"{RUN_ROOT}/smoke/{model}_{args.card}"]
     if args.command == "sft":
-        return args.card, f"attempt4-sft-s{args.student}", job_command(
-            "scripts/rl4_launch/train.py", "sft", "--student", args.student, "--model", model, "--rows", args.rows,
-            "--root", RUN_ROOT, "--seed", args.student)
+        return f"attempt4-sft-s{args.student}", ["scripts/rl4_launch/train.py", "sft", "--student", str(args.student),
+                                                 "--model", model, "--rows", args.rows, "--root", RUN_ROOT,
+                                                 "--seed", str(args.student)]
     if args.command == "train":
-        extra = ["--updates", args.updates] if args.updates is not None else []
-        return args.card, f"attempt4-{args.arm}-p{args.policy_index}", job_command(
-            "scripts/rl4_launch/train.py", "grpo", "--arm", args.arm, "--policy-index", args.policy_index, "--model",
-            model, "--backend", "vllm", "--root", RUN_ROOT, "--seed", args.policy_index, "--resume", *extra)
-    return args.card, f"attempt4-{args.gate}-{args.arm}", job_command(
-        "scripts/rl4_gates.py", args.gate, "--root", RUN_ROOT, "--model", model, "--tables", args.tables, "--arm",
-        args.arm, "--out", f"{RUN_ROOT}/gates")
+        extra = ["--updates", str(args.updates)] if args.updates is not None else []
+        return f"attempt4-{args.arm}-p{args.policy_index}", [
+            "scripts/rl4_launch/train.py", "grpo", "--arm", args.arm, "--policy-index", str(args.policy_index),
+            "--model", model, "--backend", "vllm", "--root", RUN_ROOT, "--seed", str(args.policy_index), "--resume",
+            *extra]
+    return f"attempt4-{args.gate}-{args.arm}", ["scripts/rl4_gates.py", args.gate, "--root", RUN_ROOT, "--model", model,
+                                               "--tables", str(args.tables), "--arm", args.arm,
+                                               "--out", f"{RUN_ROOT}/gates"]
 
 
-def busy(name: str) -> bool:
-    """Whether zrun status lists a queued or running job of this name."""
-    zrun = os.environ.get("ZRUN", str(Path.home() / "leaguetst_zaratan" / "zrun"))
-    out = subprocess.run([zrun, "status", "--agent", "rl"], capture_output=True, text=True).stdout
-    return any(name in line and any(s in line for s in ("RUNNING", "PENDING", "queued", "running"))
-               for line in out.splitlines())
+def plan(args, events: list[Mapping[str, Any]], active: int, c_train: float | None,
+         a42m: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The job's card, name, booking and sbatch line, or SystemExit with the reason it may not start."""
+    if args.command == "smoke":
+        card, time = args.card, SMOKE_TIME
+        if args.time not in (None, SMOKE_TIME):
+            raise SystemExit(f"refused: the smoke's time limit is {SMOKE_TIME} (A42.13 row 2)")
+        cap = c_train
+    else:
+        if a42m is None:
+            raise SystemExit("refused: stages after the smoke read their card and C_train from A42-M (--a42m)")
+        card, time, cap = a42m["cards"][STAGE_OF[args.command]], args.time, a42m["C_train"]
+        if args.card not in (None, card):
+            raise SystemExit(f"refused: A42-M fixed {card} for {args.command}, not {args.card}")
+    spec = SMOKE_SPEC[card]
+    if not spec["bf16"]:
+        raise SystemExit(f"refused: {card} has no native bfloat16 and is not eligible for any stage (W3)")
+    if cap is None or cap <= 0:
+        raise SystemExit("refused: C_train is not positive; attempt 4 is not run for compute")
+    stem, command = stage_command(args)
+    mine = bookings(events)
+    if args.command == "train":
+        started = {(e["name"].rsplit("-l", 1)[0]) for e in mine}
+        uniform = a42m.get("uniform_policies", 5) if a42m else 5
+        shuffled = 0 if a42m and a42m.get("no_shuffled") else 3
+        due = next((f"attempt4-{a}-p{i}" for a, i in start_order(uniform, shuffled) if f"attempt4-{a}-p{i}" not in started),
+                   None)
+        if stem not in started and stem != due:
+            raise SystemExit(f"refused: W5's start order wants {due} before {stem}")
+    if active >= MAX_JOBS:
+        raise SystemExit(f"refused: {active} attempt-4 jobs are queued or running; at most {MAX_JOBS} at once")
+    worst = spec["rate"] * hours(time)
+    booked = sum(float(e["worst_su"]) for e in mine)
+    if booked + worst > cap:
+        raise SystemExit(f"refused: bookings {booked:.1f} + {worst:.1f} SU would pass C_train {cap:.1f}")
+    name = f"{stem}-l{sum(1 for e in mine if e['name'].rsplit('-l', 1)[0] == stem)}"
+    env = {"COMMIT": args.commit, "STAGE": " ".join(command), "KILL_DATE": args.kill_date, "MODEL_KEY": args.model,
+           "GROUP_FREE_GB": str(args.group_free_gb), "WORST_WRITES_GB": str(WORST_WRITES_GB[args.command])}
+    exports = ",".join(["ALL"] + [f"{k}={v}" for k, v in env.items()])
+    sbatch = ["sbatch", "--parsable", f"--job-name={name}", f"--gres={spec['gres']}", f"--time={time}",
+              f"--cpus-per-task={spec['cpus']}", f"--mem={spec['mem']}G", f"--export={exports}",
+              f"{LEAGUETST}/rl4/code/{args.commit}/scripts/rl4_launch/attempt4.sbatch"]
+    book = ["book", "--agent", "rl", "--name", name, "--gpu", card, "--time", time, "--layout", LAYOUT]
+    return {"card": card, "name": name, "worst_su": worst, "booked_su": booked, "cap": cap, "sbatch": sbatch,
+            "book": book, "command": command}
+
+
+def load_zrun():
+    path = Path(os.environ.get("ZRUN", str(Path.home() / "leaguetst_zaratan" / "zrun")))
+    loader = importlib.machinery.SourceFileLoader("zrun", str(path))
+    spec = importlib.util.spec_from_loader("zrun", loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module, path
+
+
+def live_state(zrun) -> tuple[list, int, float | None]:
+    """zrun's registry, the attempt-4 jobs not finished, and the msai635-class balance."""
+    import rl4_cost
+
+    events = zrun.registry_events()
+    _, per_job, _ = zrun.usage_by_agent()
+    active = sum(1 for e in bookings(events) if not per_job.get(e["name"], {}).get("done", False))
+    balance = zrun.sbalance_unused()
+    return events, active, rl4_cost.c_train(events, balance if balance is not None else float("inf"))["C_train"]
 
 
 def parse(argv=None):
@@ -81,11 +167,13 @@ def parse(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     parsers = {name: sub.add_parser(name) for name in ("smoke", "sft", "train", "gates")}
     for name, s in parsers.items():
-        s.add_argument("--card", required=True, choices=sorted(SMOKE_SPEC))
-        s.add_argument("--time", required=name != "smoke", default=SMOKE_TIME if name == "smoke" else None,
-                       help="the job's time limit HH:MM:SS (the smoke's is fixed at 90 minutes)")
+        s.add_argument("--card", default=None, choices=sorted(SMOKE_SPEC), required=name == "smoke")
+        s.add_argument("--time", default=None, required=name != "smoke")
         s.add_argument("--model", default=models.MAIN, choices=models.REGISTERED)
-        s.add_argument("--worktree", default=str(ROOT))
+        s.add_argument("--commit", required=True, help="the 40-character sha of the sparse checkout")
+        s.add_argument("--kill-date", default="2027-02-26")
+        s.add_argument("--group-free-gb", type=float, required=True, help="the msai635 group quota free now")
+        s.add_argument("--a42m", default=None, help="A42-M's record: C_train, the card per stage, the ladder")
         s.add_argument("--submit", action="store_true")
     parsers["sft"].add_argument("--student", type=int, required=True)
     parsers["sft"].add_argument("--rows", required=True)
@@ -98,19 +186,23 @@ def parse(argv=None):
     return p.parse_args(argv)
 
 
-def main(argv=None) -> subprocess.CompletedProcess:
+def main(argv=None) -> dict[str, Any]:
     args = parse(argv)
-    if args.command == "smoke" and args.time != SMOKE_TIME:
-        raise SystemExit(f"refused: the smoke's time limit is {SMOKE_TIME} (A42.13 row 2)")
-    card, name, command = stage(args)
-    if args.command == "train" and args.submit and busy(name):
-        raise SystemExit(f"refused: {name} is queued or running; submit the next link after it ends")
-    env = {**os.environ, "GPU": card, "TIME": args.time, "TASKS": "1", "NAME": name, "COMMAND": command,
-           "WORKTREE": args.worktree, "ENV_NAME": "base", "SUBMIT": "1" if args.submit else "0"}
-    for need in ("KILL_DATE", "VENUE_CAP_SU"):
-        if not env.get(need):
-            raise SystemExit(f"set {need}")
-    return subprocess.run(["bash", str(ROOT / "scripts" / "rl4_launch" / "zaratan.sh")], env=env, check=True)
+    zrun, zrun_path = load_zrun()
+    events, active, c_train = live_state(zrun)
+    a42m = json.loads(Path(args.a42m).read_text()) if args.a42m else None
+    job = plan(args, events, active, c_train, a42m)
+    print(json.dumps({k: job[k] for k in ("card", "name", "worst_su", "booked_su", "cap")}))
+    print(" ".join(shlex.quote(x) for x in job["sbatch"]))
+    if not args.submit:
+        return job
+    subprocess.run([str(zrun_path), *job["book"]], check=True)
+    out = zrun.ssh(" ".join(shlex.quote(x) for x in job["sbatch"]))
+    slurm_id = out.strip().split(";")[0]
+    subprocess.run([str(zrun_path), *job["book"], "--slurm-id", slurm_id, "--note", " ".join(job["command"])],
+                   check=True)
+    job["slurm_id"] = slurm_id
+    return job
 
 
 if __name__ == "__main__":

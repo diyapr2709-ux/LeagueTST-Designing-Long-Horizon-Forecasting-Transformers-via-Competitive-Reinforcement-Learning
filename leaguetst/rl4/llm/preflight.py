@@ -30,6 +30,7 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterable
 
 FORBIDDEN_DIRS = ("results", "data")
 PER_WINDOW_MARKERS = ("perwindow", "per_window", "per-window")
@@ -158,6 +159,76 @@ def weights_problems(cache: str | Path, model_key: str) -> list[str]:
     return problems
 
 
+FORBIDDEN_IN_JOB = (r"/leaguetst/data(/|$)", r"(^|/)data/trainval", r"(^|/)results/", r"/leaguetst/runs(/|$)",
+                    r"/leaguetst/code/")
+"""Paths an 8B job may not name in its arguments or environment (A42.7): the data folder and trainval copy, any
+results/ folder, zrun's job folders and code copies (attempt 4's own checkouts live under rl4/code/)."""
+QUOTA_MARGIN_GB = 5.0
+PUBLISHED_WEIGHTS = Path(__file__).with_name("weights_sha256.json")
+"""Each pinned revision's published sha256 per file (the Hub's list, fetched by zaratan_stage.sh and committed)."""
+
+
+def forbidden_mentions(argv: Iterable[str], env: dict[str, str], later_roots: Iterable[str] = ()) -> list[str]:
+    """Arguments and environment values that name a forbidden path (the firewall's own variables excepted)."""
+    import re
+
+    patterns = [re.compile(p) for p in FORBIDDEN_IN_JOB] + [re.compile(re.escape(r)) for r in later_roots if r]
+    hits = [f"argument {a!r}" for a in argv if any(p.search(str(a)) for p in patterns)]
+    hits += [f"environment {k}" for k, v in env.items()
+             if not k.startswith("LEAGUETST_FIREWALL") and any(p.search(str(v)) for p in patterns)]
+    return hits
+
+
+def clean_tree_problems(root: str | Path, commit: str | None) -> list[str]:
+    """The checkout is at the job's commit with no tracked change."""
+    import subprocess
+
+    def run(*a):
+        return subprocess.run(["git", *a], cwd=root, capture_output=True, text=True).stdout.strip()
+
+    problems = []
+    if not commit or run("rev-parse", "HEAD") != commit:
+        problems.append(f"the checkout is not at LEAGUETST_GIT_HASH {commit}")
+    if run("status", "--porcelain", "--untracked-files=no"):
+        problems.append("the checkout has local changes")
+    return problems
+
+
+def published_problems(cache: str | Path, model_key: str, published: str | Path = PUBLISHED_WEIGHTS) -> list[str]:
+    """The staged manifest against the revision's published sha256 list recorded in the repo."""
+    from leaguetst.rl4.llm.models import get
+
+    spec = get(model_key)
+    path = Path(published)
+    record = json.loads(path.read_text()).get(f"{spec.hf_id}@{spec.revision}") if path.exists() else None
+    if not record:
+        return [f"no published sha256 list for {spec.hf_id}@{spec.revision} in {path.name}"]
+    manifest = weights_manifest_path(cache, spec)
+    staged = dict(reversed(line.split(maxsplit=1)) for line in manifest.read_text().splitlines() if line.strip()) \
+        if manifest.exists() else {}
+    staged = {k.strip(): v for k, v in staged.items()}
+    return [f"{name}: staged sha256 differs from the published one" for name, digest in record.items()
+            if staged.get(name) != digest]
+
+
+def job_problems(argv: list[str], env: dict[str, str], cache: str, model_key: str, group_free_gb: float,
+                 worst_writes_gb: float, root: str | Path = ".") -> list[str]:
+    """Every pre-flight check of an 8B job (A42.4, A42.7): checkout, clean tree, arguments and environment, symlinks,
+    the group quota with a 5 GiB margin, the weights file by file and against the published list."""
+    from leaguetst.rl4.llm.firewall import ENV_ROOTS, symlink_problems
+
+    later = [r for r in env.get("LEAGUETST_LATER_ROOTS", "").split(os.pathsep) if r]
+    roots = [r for r in env.get(ENV_ROOTS, "").split(os.pathsep) if r]
+    problems = checkout_problems(root) + clean_tree_problems(root, env.get("LEAGUETST_GIT_HASH"))
+    problems += forbidden_mentions(argv, env, later)
+    problems += [f"symlink {s} into a forbidden root" for s in (symlink_problems(root, roots) if roots else [])]
+    if worst_writes_gb + QUOTA_MARGIN_GB > group_free_gb:
+        problems.append(f"group quota: {group_free_gb:g} GB free, worst-case writes {worst_writes_gb:g} GB + "
+                        f"{QUOTA_MARGIN_GB:g} GB margin")
+    problems += weights_problems(cache, model_key) + published_problems(cache, model_key)
+    return problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -175,10 +246,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cap", type=float, required=True)
     r.add_argument("--unit", choices=("gpu_hours", "su"), required=True)
     r.add_argument("--worst", type=float, required=True)
-    j = sub.add_parser("job", help="inside a Zaratan job: the kill date and the staged weights")
+    j = sub.add_parser("job", help="inside a Zaratan 8B job: kill date, checkout, quota, weights, forbidden paths")
     j.add_argument("--kill-date", required=True)
     j.add_argument("--hf-cache", required=True)
     j.add_argument("--model", required=True)
+    j.add_argument("--group-free-gb", type=float, required=True)
+    j.add_argument("--worst-writes-gb", type=float, required=True)
+    j.add_argument("job_argv", nargs="*")
     s = sub.add_parser("settle")
     s.add_argument("--usage-ledger", required=True)
     s.add_argument("--job", required=True)
@@ -191,16 +265,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"preflight passed; committed {total:.2f} of {args.cap:.2f} {args.unit}")
         elif args.command == "job":
             check_kill_date(args.kill_date)
-            from leaguetst.rl4.llm.firewall import ENV_ROOTS, symlink_problems
-
-            roots = [r for r in os.environ.get(ENV_ROOTS, "").split(os.pathsep) if r]
-            links = symlink_problems(".", roots) if roots else []
-            if links:
-                raise PreflightError("the checkout holds symlinks into forbidden roots: " + "; ".join(links[:10]))
-            problems = weights_problems(args.hf_cache, args.model)
+            problems = job_problems(args.job_argv, dict(os.environ), args.hf_cache, args.model, args.group_free_gb,
+                                    args.worst_writes_gb)
             if problems:
-                raise PreflightError(f"weights of {args.model}: " + "; ".join(problems[:10]))
-            print(f"preflight passed: {args.model} weights match their manifest")
+                raise PreflightError("; ".join(problems[:12]))
+            print(f"preflight passed: checkout, quota and {args.model} weights")
         elif args.command == "reserve":
             check_kill_date(args.kill_date)
             total = reserve(args.usage_ledger, args.job, args.worst, args.cap, args.unit)
