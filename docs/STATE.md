@@ -2,6 +2,37 @@
 
 Updated by every loop iteration. Newest first.
 
+## 2026-12-11 (records fetched; Tier A built; final-report framing; final_v2 prepared)
+
+* The Mac slept from about 05:40 on 10 Dec to 04:51 on 11 Dec (battery). Zaratan's ssh session expired, and the
+  owner reconnected.
+* XT and RQ3X are all recorded. Every fetch verdict was PASS; prune-ckpt ran only after PASS.
+  * XT long: 2,960 records, 307.6 SU, check PASS (c9b29da1).
+  * XT short: 2,072 records over 2 runs, the relaunch included, 60.9 SU, check PASS (8f72c3a9).
+  * RQ3X_PT42: short 100 records, 28.9 SU; long 80 records, 62.9 SU.
+  * RQ3X_Y16: seed 2022 short 160 and long 128 records; seed 2023 short 160 and long 128.
+  * results/external/ledger.jsonl holds 5,788 rows. XT checkpoints (about 1.3 GB) stay on the Mac and are ignored
+    in git (7e0f5c41); their sha256 is in the committed records.
+  * No RQ3X value has been read.
+* Three commits on main at 04:57 to 04:59 were not made by this loop: d41dee33, fd0fc8b8 and 95ec4585, under the
+  owner's identity. They committed the RQ3X PT42-short fetch folder while zrun was still writing it, caught one rsync
+  temp file and then removed it. The data is intact: every verified file is on disk and no tracked file differs. The
+  owner was asked to stop any auto-commit tool.
+* Tier A tables built from real files by `rl4_build_tables.py tier-a` (manifest git 5aecdd01, rule "pairs",
+  fingerprints checked; ~/leaguetst_external/tables/v2). Kept: HPO-B pool 434, HPO-B V 58, LCBench 35, PD1 19.
+  Refused unopened: NAS-Bench-201, icml-deepar, FCNet, XGBoost. hpob_overlap, ids only: 83 of 86 meta-test pairs
+  have a pool table on the same task in another space (43 tasks, 244 pool tables, 37 V tables).
+* Owner decisions, 11 Dec:
+  * The final report presents RQ1 as a negative result from attempts 1 to 3, with attempt 4 as future work. The
+    attempt-4 pipeline is paused.
+  * RQ3X stage H stays held out.
+  * final_v2 is built for the owner to commit; that commit opens stage T and the one-time test run.
+* final_v2 was built in a worktree, uncommitted: prereg/final_v2.json, sha256 c1433dc0. The blocking-2 fallback had
+  already passed (80eaf182), and owner_test_run.sh was already re-pointed (e00c4167). The amendment draft is in
+  ~/leaguetst_sessions/work/final_v2_amendment_draft.md. The verifier is checking it.
+* report.py now renders RQ3C's registered test reading, with its sentences gated on new markers
+  results/verify/RQ3C/test_verified and critic_accept_test. This is on a branch at e6d0e338, waiting on the critic.
+
 ## 2026-12-10, overnight (A42 and A43 registered; RQ3X and XT records arriving)
 
 * A42 (RQ1 fourth attempt) and A43 (RQ1-T) committed at aa6097b2, step (1) of A42's two-step rule. The critic's
