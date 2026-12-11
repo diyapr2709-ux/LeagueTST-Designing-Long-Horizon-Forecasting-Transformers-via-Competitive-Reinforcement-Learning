@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03821757539010151,
+  "budget": 33400,
+  "checkpoint": "p16s8l2h4d16f2r0n1i.pt",
+  "checkpoint_sha256": "fb43170fef395fe5cc0e10ac54ce733be24457c25fcac7ea302fc60e25be1b93",
+  "config_id": "p16s8l2h4d16f2r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:23:28+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:22:54+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.9914517309516668,
+      "train_loss": 0.05362525244852827,
+      "val_mse": 0.046583379760895806
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.983730562031269,
+      "train_loss": 0.03008131989001952,
+      "val_mse": 0.03821757539010151
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.9875758048146963,
+      "train_loss": 0.029324888970334955,
+      "val_mse": 0.040026487445980724
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.9922255482524633,
+      "train_loss": 0.028905138419366178,
+      "val_mse": 0.03994253867249191
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.9892223812639713,
+      "train_loss": 0.02876298651271672,
+      "val_mse": 0.0393917161812229
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.9888994358479977,
+      "train_loss": 0.027984176564064843,
+      "val_mse": 0.04047601425621548
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.9866966884583235,
+      "train_loss": 0.02794440004710154,
+      "val_mse": 0.04255146369864684
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.986706456169486,
+      "train_loss": 0.02791662262695163,
+      "val_mse": 0.040077693803720775
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.9901451393961906,
+      "train_loss": 0.027238546180780285,
+      "val_mse": 0.04156637565288355
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.991861442103982,
+      "train_loss": 0.027135297032303097,
+      "val_mse": 0.04054940882616514
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.9911000803112984,
+      "train_loss": 0.026908635020968907,
+      "val_mse": 0.03924455447715175
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.9933880884200335,
+      "train_loss": 0.026441585269676132,
+      "val_mse": 0.03883103096306829
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 2,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 2,
+    "patch_len": 16,
+    "stride": 8
+  },
+  "n_params": 9944,
+  "perwindow": "p16s8l2h4d16f2r0n1i.npy",
+  "perwindow_sha256": "6f0ed3226da38af70b81ad6c3bf15c0323285ccf92a5bb91480cf3a4ef9a8ce9",
+  "seed": 2021,
+  "train_seconds": 30.556381855159998,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.12926444141117802,
+    "mae_drop_last": 0.12933864470717824,
+    "mse": 0.03821757539010151,
+    "mse_drop_last": 0.03825419781995671,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 34.375337176024914
+}

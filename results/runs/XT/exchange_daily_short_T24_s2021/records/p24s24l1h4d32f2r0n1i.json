@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03808721227907985,
+  "budget": 33400,
+  "checkpoint": "p24s24l1h4d32f2r0n1i.pt",
+  "checkpoint_sha256": "0b29c114090a3507142fb01711647a650cb71b9c9c5770bded9b70fc45751bba",
+  "config_id": "p24s24l1h4d32f2r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T11:17:05+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3364630,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T11:16:50+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.2137989476323128,
+      "train_loss": 0.05376429196424139,
+      "val_mse": 0.04479569648251389
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.2125868629664183,
+      "train_loss": 0.02979039551724714,
+      "val_mse": 0.03808721227907985
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.2128547094762325,
+      "train_loss": 0.029366182654889092,
+      "val_mse": 0.0400121645479499
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.212824258953333,
+      "train_loss": 0.029042471180106572,
+      "val_mse": 0.03992438783540955
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.2133109085261822,
+      "train_loss": 0.02902712685883873,
+      "val_mse": 0.03880716940398794
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.213261453434825,
+      "train_loss": 0.028370321064290625,
+      "val_mse": 0.03957705943765601
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.212503407150507,
+      "train_loss": 0.028540979208493675,
+      "val_mse": 0.04529142585750497
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.212583016604185,
+      "train_loss": 0.028455508024903174,
+      "val_mse": 0.04250649921463666
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.2131484933197498,
+      "train_loss": 0.028096406533739265,
+      "val_mse": 0.04068287238916732
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.2137393839657307,
+      "train_loss": 0.027885677591886048,
+      "val_mse": 0.0424085417441668
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.2124266847968102,
+      "train_loss": 0.0277211126572464,
+      "val_mse": 0.04058213368055316
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.212243428453803,
+      "train_loss": 0.02710361023042581,
+      "val_mse": 0.041691802375159646
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 32,
+    "dropout": 0.0,
+    "ff_ratio": 2,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 1,
+    "patch_len": 24,
+    "stride": 24
+  },
+  "n_params": 13368,
+  "perwindow": "p24s24l1h4d32f2r0n1i.npy",
+  "perwindow_sha256": "cbb23e0819ff5ee56575b1c99d56887695336356ce9b29e63228bdbf735446cd",
+  "seed": 2021,
+  "train_seconds": 14.563855743035674,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.12963794403362083,
+    "mae_drop_last": 0.1297151825813033,
+    "mse": 0.03808721227907985,
+    "mse_drop_last": 0.03812500024185464,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 15.615123188123107
+}

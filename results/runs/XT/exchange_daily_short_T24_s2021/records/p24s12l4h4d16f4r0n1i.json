@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.038633883051892436,
+  "budget": 33400,
+  "checkpoint": "p24s12l4h4d16f4r0n1i.pt",
+  "checkpoint_sha256": "d4e22d89cac53f0c523d9206e817b8cceac46d427147f4a620a7394dec4df631",
+  "config_id": "p24s12l4h4d16f4r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T11:12:25+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3364630,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T11:09:41+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 6.314361022785306,
+      "train_loss": 0.06258125795212424,
+      "val_mse": 0.05059516497585534
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 3.489637043327093,
+      "train_loss": 0.030475250149237704,
+      "val_mse": 0.038633883051892436
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 3.490306595340371,
+      "train_loss": 0.02903338425424824,
+      "val_mse": 0.04001293955949062
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 3.492049563676119,
+      "train_loss": 0.028839749996952803,
+      "val_mse": 0.03892769546728152
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 3.491813762113452,
+      "train_loss": 0.0289155782867269,
+      "val_mse": 0.03899131020497481
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 3.4878445006906986,
+      "train_loss": 0.028132193063581248,
+      "val_mse": 0.03958831021054706
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 3.490232765674591,
+      "train_loss": 0.028350656162257546,
+      "val_mse": 0.041321595159871424
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 3.489607920870185,
+      "train_loss": 0.028272160507140705,
+      "val_mse": 0.04314701053483423
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 3.499286388978362,
+      "train_loss": 0.027771089550820582,
+      "val_mse": 0.0412236303914238
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 3.4903436433523893,
+      "train_loss": 0.027343938506587787,
+      "val_mse": 0.042474623995056186
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 3.4881198070943356,
+      "train_loss": 0.027401112824862385,
+      "val_mse": 0.03993609162353072
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 3.489426616579294,
+      "train_loss": 0.026719872891489003,
+      "val_mse": 0.04023060383122428
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 4,
+    "patch_len": 24,
+    "stride": 12
+  },
+  "n_params": 16744,
+  "perwindow": "p24s12l4h4d16f4r0n1i.npy",
+  "perwindow_sha256": "f845f467dbd3c17240f53ade7ca49db084c5efbf6769cdf31be8e40c6863139d",
+  "seed": 2021,
+  "train_seconds": 44.79019262455404,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.13100373247392713,
+    "mae_drop_last": 0.13110443276370534,
+    "mse": 0.038633883051892436,
+    "mse_drop_last": 0.03867629493729406,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 163.37226664088666
+}

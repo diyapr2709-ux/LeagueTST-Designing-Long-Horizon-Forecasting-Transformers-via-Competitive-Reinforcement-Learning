@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.038096398406884634,
+  "budget": 33400,
+  "checkpoint": "p24s24l2h4d16f2r0n1i.pt",
+  "checkpoint_sha256": "27051087d1485d98727951ea3bd4e2df5105da5f6e1df2f80b102a44a80107c7",
+  "config_id": "p24s24l2h4d16f2r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T11:19:31+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3364630,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T11:19:05+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 2.021300544962287,
+      "train_loss": 0.06286475211841824,
+      "val_mse": 0.04964978620434035
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 2.0251313764601946,
+      "train_loss": 0.029655226020510368,
+      "val_mse": 0.038096398406884634
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 2.0296761840581894,
+      "train_loss": 0.02885043679414616,
+      "val_mse": 0.03973992851813064
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 2.0242912974208593,
+      "train_loss": 0.028510180802119,
+      "val_mse": 0.03871626656560494
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 2.0215083677321672,
+      "train_loss": 0.028609122169767447,
+      "val_mse": 0.03835159133395969
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 2.0237624999135733,
+      "train_loss": 0.028274530427024505,
+      "val_mse": 0.040451863513322056
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 2.019967718049884,
+      "train_loss": 0.02820482949818266,
+      "val_mse": 0.04166312674452201
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 2.0254699029028416,
+      "train_loss": 0.028126663723845542,
+      "val_mse": 0.03932981322368864
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 2.0213925186544657,
+      "train_loss": 0.027885800532214802,
+      "val_mse": 0.04004213214209432
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 2.023829994723201,
+      "train_loss": 0.027844280369556797,
+      "val_mse": 0.04112124665989127
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 2.0232546441257,
+      "train_loss": 0.027761806935117938,
+      "val_mse": 0.039241289131792506
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 2.0255884286016226,
+      "train_loss": 0.0272319743461493,
+      "val_mse": 0.040203443432629105
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 2,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 2,
+    "patch_len": 24,
+    "stride": 24
+  },
+  "n_params": 6872,
+  "perwindow": "p24s24l2h4d16f2r0n1i.npy",
+  "perwindow_sha256": "da6da351e7baea83249674a0475090fa80f05425f44bc21ef84df3e92e56704d",
+  "seed": 2021,
+  "train_seconds": 24.29620400443673,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.12907850299454893,
+    "mae_drop_last": 0.1291449703044773,
+    "mse": 0.038096398406884634,
+    "mse_drop_last": 0.038131577368655994,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 25.73281249590218
+}

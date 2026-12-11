@@ -1,0 +1,54 @@
+{
+  "job": "arch-20261209-232113-xt-short",
+  "runs": [
+    "arch-20261209-232113-xt-short",
+    "arch-20261209-232113-xt-short-r1"
+  ],
+  "slurm_ids": [
+    "24484772",
+    "24485605"
+  ],
+  "verdict": "PASS",
+  "checked_at": "2026-12-11T10:55:00+00:00",
+  "ckpt_items": "*",
+  "su_used": 60.89611111111111,
+  "checkpoints_left_on_zaratan": 0,
+  "checks": [
+    {
+      "result": "PASS",
+      "detail": "exit: the newest run of every task is COMPLETED 0:0 and its command, probe and output copy returned 0"
+    },
+    {
+      "result": "PASS",
+      "detail": "environment: task_0 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_1 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_2 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_3 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_4 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_5 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_6 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_7 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_8 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_9 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_10 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_11 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_12 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv; task_13 /scratch/zt1/project/msai635/user/diyapr/leaguetst/env/venv"
+    },
+    {
+      "result": "PASS",
+      "detail": "records: 2072 parse with every ledger field"
+    },
+    {
+      "result": "PASS",
+      "detail": "checkpoints: 4144 checkpoint and per-window SHA-256 values match their files on Zaratan; 4144 fetched copies match too"
+    },
+    {
+      "result": "PASS",
+      "detail": "labels: every probe and record say mig-1g.5gb on cuda from a probed host; git_hash is 2000a1acb1c07901d59d86ebfaebc35cc7400d2c in every record and in all 2072 git_hash fields of the outputs"
+    },
+    {
+      "result": "PASS",
+      "detail": "data: Zaratan's trainval copy matches MANIFEST.json and is read-only with nothing beside it; the shipped code holds no test, raw-data or vault path and links data/trainval to that copy; every task's work copy used that link; no data file was written"
+    },
+    {
+      "result": "PASS",
+      "detail": "later segment: no later.npy, LATER_MANIFEST.json, later-score or results/rq3x/later file under /scratch/zt1/project/msai635/user/diyapr/leaguetst"
+    },
+    {
+      "result": "PASS",
+      "detail": "retention (A40 R4): 4144 checkpoint and per-window files of 2072 records of ['XT'] are on the Mac with their records' SHA-256"
+    },
+    {
+      "result": "PASS",
+      "detail": "SU: job 60.90 SU over 2 run(s) (worst case 143.50); arch 590.86 of 2500.0; LeagueTST 1429.77 of 4000"
+    }
+  ]
+}

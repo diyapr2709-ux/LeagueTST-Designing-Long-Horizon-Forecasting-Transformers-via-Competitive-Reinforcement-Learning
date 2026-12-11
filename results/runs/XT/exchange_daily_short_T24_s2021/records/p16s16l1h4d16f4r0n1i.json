@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03772660336655348,
+  "budget": 33400,
+  "checkpoint": "p16s16l1h4d16f4r0n1i.pt",
+  "checkpoint_sha256": "3fe669e0ce0dddd8df93eb9db9982be7567e4f6183cabb34ccf2a8ebab43f7c0",
+  "config_id": "p16s16l1h4d16f4r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:39:25+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:39:10+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.1933814007788897,
+      "train_loss": 0.06502403866752614,
+      "val_mse": 0.05372550067432076
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.1917461324483156,
+      "train_loss": 0.029500251040897436,
+      "val_mse": 0.03772660336655348
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.192183604463935,
+      "train_loss": 0.028983719322117574,
+      "val_mse": 0.041242462569828324
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.1917705982923508,
+      "train_loss": 0.028621885715696363,
+      "val_mse": 0.03845509931800393
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.1920529194176197,
+      "train_loss": 0.028638117366044977,
+      "val_mse": 0.03854860280231657
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.191835580393672,
+      "train_loss": 0.028233235972117125,
+      "val_mse": 0.040124725647414615
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.1918220240622759,
+      "train_loss": 0.028113079610867082,
+      "val_mse": 0.04058154679797775
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.192042488604784,
+      "train_loss": 0.028113524216790624,
+      "val_mse": 0.039430505632506926
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.1918735317885876,
+      "train_loss": 0.027725094368819286,
+      "val_mse": 0.040115647022288356
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.1919597629457712,
+      "train_loss": 0.02782297693480404,
+      "val_mse": 0.04015931515197017
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.1919645965099335,
+      "train_loss": 0.02764781030688297,
+      "val_mse": 0.038666708141790615
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.1919191256165504,
+      "train_loss": 0.02733214177697161,
+      "val_mse": 0.03855981979125105
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 1,
+    "patch_len": 16,
+    "stride": 16
+  },
+  "n_params": 6376,
+  "perwindow": "p16s16l1h4d16f4r0n1i.npy",
+  "perwindow_sha256": "06ca776ae30706a311d7dd9f769f7fe5c5238b5944db0e9b06cf7ee831403718",
+  "seed": 2021,
+  "train_seconds": 14.31285448372364,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.1282133436013525,
+    "mae_drop_last": 0.1282718624749971,
+    "mse": 0.03772660336655348,
+    "mse_drop_last": 0.037759455783277225,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 14.512613721191883
+}

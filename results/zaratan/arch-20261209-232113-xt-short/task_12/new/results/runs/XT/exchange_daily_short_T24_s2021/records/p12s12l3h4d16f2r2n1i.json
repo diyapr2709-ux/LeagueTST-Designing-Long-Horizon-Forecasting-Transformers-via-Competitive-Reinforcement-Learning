@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.037458146932459836,
+  "budget": 33400,
+  "checkpoint": "p12s12l3h4d16f2r2n1i.pt",
+  "checkpoint_sha256": "8d8da6966178e0b5a2923ee0b859d819eb10644f8e0158dd1a6ef2a70fc9c4e9",
+  "config_id": "p12s12l3h4d16f2r2n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:10:35+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:10:00+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 2.8843445666134357,
+      "train_loss": 0.07127186697390345,
+      "val_mse": 0.054913409548674
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 2.8838541749864817,
+      "train_loss": 0.03245156591493682,
+      "val_mse": 0.037458146932459836
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 2.882965460419655,
+      "train_loss": 0.03087621376228829,
+      "val_mse": 0.04006815915559624
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 2.882601846009493,
+      "train_loss": 0.030593841888562397,
+      "val_mse": 0.03802122485857567
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 2.8824316766113043,
+      "train_loss": 0.030517781098706672,
+      "val_mse": 0.03789126567040456
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 2.883796166628599,
+      "train_loss": 0.029869245488863484,
+      "val_mse": 0.039659368856194144
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 2.8823681958019733,
+      "train_loss": 0.029784904436472758,
+      "val_mse": 0.038654570884118285
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 2.8831632528454065,
+      "train_loss": 0.029798243913431593,
+      "val_mse": 0.03854585642260683
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 2.8824323788285255,
+      "train_loss": 0.029558210556084912,
+      "val_mse": 0.038352017727457076
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 2.8822628278285265,
+      "train_loss": 0.0294978262534664,
+      "val_mse": 0.0379507988999424
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 3.4541288390755653,
+      "train_loss": 0.02953010309131149,
+      "val_mse": 0.037620703111656446
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 3.008720798417926,
+      "train_loss": 0.02928701595886162,
+      "val_mse": 0.03868998292949824
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.2,
+    "ff_ratio": 2,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 3,
+    "patch_len": 12,
+    "stride": 12
+  },
+  "n_params": 10504,
+  "perwindow": "p12s12l3h4d16f2r2n1i.npy",
+  "perwindow_sha256": "75c3c7e6f19a976e77c095c36187e4aba642a35dd027369e0031cf233b3931cc",
+  "seed": 2021,
+  "train_seconds": 35.30904541909695,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.128782175705169,
+    "mae_drop_last": 0.12886859505875017,
+    "mse": 0.037458146932459836,
+    "mse_drop_last": 0.03749658446084114,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 35.59283400885761
+}

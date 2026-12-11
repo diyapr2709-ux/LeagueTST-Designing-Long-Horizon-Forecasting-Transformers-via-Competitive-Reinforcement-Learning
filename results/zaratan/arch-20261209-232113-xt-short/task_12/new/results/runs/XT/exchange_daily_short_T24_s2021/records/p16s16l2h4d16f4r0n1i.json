@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03759008354092242,
+  "budget": 33400,
+  "checkpoint": "p16s16l2h4d16f4r0n1i.pt",
+  "checkpoint_sha256": "7dc4fdc9831ae132d2e7325d22a69eb73fc85032820be8b84f719e66926cc6d0",
+  "config_id": "p16s16l2h4d16f4r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:41:57+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:41:33+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.9819689597934484,
+      "train_loss": 0.0676592596128215,
+      "val_mse": 0.052453791440677036
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.979069098830223,
+      "train_loss": 0.029429274303608654,
+      "val_mse": 0.03759008354092242
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.9817224852740765,
+      "train_loss": 0.02896597029146865,
+      "val_mse": 0.04012755051937847
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.9812581595033407,
+      "train_loss": 0.028645503351947776,
+      "val_mse": 0.03841866381308009
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.9823384564369917,
+      "train_loss": 0.028737612965482252,
+      "val_mse": 0.03827887513270603
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.9836388658732176,
+      "train_loss": 0.028394898986098944,
+      "val_mse": 0.038674567294569834
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.9818520117551088,
+      "train_loss": 0.028317287558528744,
+      "val_mse": 0.04143337273910433
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.981880322098732,
+      "train_loss": 0.028398473977030797,
+      "val_mse": 0.03945205615646981
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.9825110733509064,
+      "train_loss": 0.028019610226131333,
+      "val_mse": 0.038955942039408255
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.9831099286675453,
+      "train_loss": 0.027992757540311157,
+      "val_mse": 0.039098646754849406
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.9826688878238201,
+      "train_loss": 0.0277664403281646,
+      "val_mse": 0.038861697923962275
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.9822021201252937,
+      "train_loss": 0.02732364704866928,
+      "val_mse": 0.03970861117070117
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 2,
+    "patch_len": 16,
+    "stride": 16
+  },
+  "n_params": 9656,
+  "perwindow": "p16s16l2h4d16f4r0n1i.npy",
+  "perwindow_sha256": "d4139ff85edc73c6919a2951ee6bf8c3934707cc435f012f625b558effecda62",
+  "seed": 2021,
+  "train_seconds": 23.82185497879982,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.12826953252680334,
+    "mae_drop_last": 0.12833817350228874,
+    "mse": 0.03759008354092242,
+    "mse_drop_last": 0.0376252775826717,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 24.123154021799564
+}

@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03744677115329716,
+  "budget": 33400,
+  "checkpoint": "p16s16l1h4d16f4r2n1i.pt",
+  "checkpoint_sha256": "d8e683cb3d0cdf33fcf0bad68cdba504daa63ab1ae9751d54b61e8aabee8b952",
+  "config_id": "p16s16l1h4d16f4r2n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:39:40+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:39:25+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.2474152352660894,
+      "train_loss": 0.07118671868042445,
+      "val_mse": 0.055207510273177905
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.245920803397894,
+      "train_loss": 0.03235408656276119,
+      "val_mse": 0.03744677115329716
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.2461074013262987,
+      "train_loss": 0.030707931344362872,
+      "val_mse": 0.038772465073262076
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.2461784482002258,
+      "train_loss": 0.03022183079192024,
+      "val_mse": 0.03820939816872941
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.2459955718368292,
+      "train_loss": 0.030105474301510386,
+      "val_mse": 0.0378306156548217
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.2461617458611727,
+      "train_loss": 0.029853546730369145,
+      "val_mse": 0.04029919830649569
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.2460720371454954,
+      "train_loss": 0.029596017026859853,
+      "val_mse": 0.038804044220239114
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.2458366844803095,
+      "train_loss": 0.02976282515540075,
+      "val_mse": 0.037799375716021814
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.2460577562451363,
+      "train_loss": 0.029513877175495397,
+      "val_mse": 0.03855321109785916
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.2460966017097235,
+      "train_loss": 0.029521770712080193,
+      "val_mse": 0.038011995992349654
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.245912654325366,
+      "train_loss": 0.029314441459805326,
+      "val_mse": 0.03809326270316825
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.2460704613476992,
+      "train_loss": 0.029116663754124333,
+      "val_mse": 0.038589114753025525
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.2,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 1,
+    "patch_len": 16,
+    "stride": 16
+  },
+  "n_params": 6376,
+  "perwindow": "p16s16l1h4d16f4r2n1i.npy",
+  "perwindow_sha256": "e39a818a707710b777c46ac87847c8ab56c38198c44d02bc3fa02ae062dace21",
+  "seed": 2021,
+  "train_seconds": 14.96230048686266,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.1279375281392153,
+    "mae_drop_last": 0.12800657190768122,
+    "mse": 0.03744677115329716,
+    "mse_drop_last": 0.037481630592670595,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 15.13904706761241
+}

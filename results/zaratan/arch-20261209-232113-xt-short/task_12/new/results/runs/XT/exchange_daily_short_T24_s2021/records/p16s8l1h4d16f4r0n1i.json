@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.037907680148643805,
+  "budget": 33400,
+  "checkpoint": "p16s8l1h4d16f4r0n1i.pt",
+  "checkpoint_sha256": "d21d3c780f9bb26c13936e535674b00f9634563ce8c653965ca8437ef97b7878",
+  "config_id": "p16s8l1h4d16f4r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:20:57+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:20:42+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 1.2145851701498032,
+      "train_loss": 0.05866935896330777,
+      "val_mse": 0.04957118932630246
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 1.213322013616562,
+      "train_loss": 0.030163703158635785,
+      "val_mse": 0.037907680148643805
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 1.2144455667585135,
+      "train_loss": 0.029282063294639005,
+      "val_mse": 0.03970448298148347
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 1.2102625332772732,
+      "train_loss": 0.028901358482853315,
+      "val_mse": 0.039738562722773624
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 1.2097097225487232,
+      "train_loss": 0.028871524170684962,
+      "val_mse": 0.039232898151881475
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 1.2178328540176153,
+      "train_loss": 0.028228843308709287,
+      "val_mse": 0.040215248002645976
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 1.2079274486750364,
+      "train_loss": 0.02816895281114144,
+      "val_mse": 0.043958038014154634
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 1.2070375941693783,
+      "train_loss": 0.02824312423206406,
+      "val_mse": 0.03968247008200817
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 1.3426426909863949,
+      "train_loss": 0.027698089222044305,
+      "val_mse": 0.04076735372873227
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 1.2141302768141031,
+      "train_loss": 0.02764630774151028,
+      "val_mse": 0.04088741876442488
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 1.2155993599444628,
+      "train_loss": 0.02750018611262886,
+      "val_mse": 0.03882339757920051
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 1.2140281032770872,
+      "train_loss": 0.02712756996387961,
+      "val_mse": 0.03850327302900528
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 1,
+    "patch_len": 16,
+    "stride": 8
+  },
+  "n_params": 8776,
+  "perwindow": "p16s8l1h4d16f4r0n1i.npy",
+  "perwindow_sha256": "6f672a941a3a48248bc02ede6ec9b67ac9103673f4311055176134ae1af9cf77",
+  "seed": 2021,
+  "train_seconds": 14.70803303271532,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.12873151419875525,
+    "mae_drop_last": 0.12880990842422838,
+    "mse": 0.037907680148643805,
+    "mse_drop_last": 0.03794522439399599,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 14.852242078632116
+}

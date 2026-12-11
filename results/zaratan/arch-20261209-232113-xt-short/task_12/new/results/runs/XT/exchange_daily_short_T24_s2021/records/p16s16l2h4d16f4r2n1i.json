@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03741807816829948,
+  "budget": 33400,
+  "checkpoint": "p16s16l2h4d16f4r2n1i.pt",
+  "checkpoint_sha256": "9d618510bb96b2928a655d085c3cc188664fa73470916e41f57f28f87093d567",
+  "config_id": "p16s16l2h4d16f4r2n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:42:22+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:41:57+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 2.0376784317195415,
+      "train_loss": 0.07417640929328806,
+      "val_mse": 0.05412935648456966
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 2.0360194966197014,
+      "train_loss": 0.03236531974448834,
+      "val_mse": 0.03741807816829948
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 2.0358885172754526,
+      "train_loss": 0.030547521091468723,
+      "val_mse": 0.03820270389355052
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 2.036250852048397,
+      "train_loss": 0.030229506850311602,
+      "val_mse": 0.03802099784862289
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 2.0364299211651087,
+      "train_loss": 0.03050922910268936,
+      "val_mse": 0.03856722302116257
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 2.036132998764515,
+      "train_loss": 0.029909298073983303,
+      "val_mse": 0.039568739920640826
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 2.036368863657117,
+      "train_loss": 0.02978255465787686,
+      "val_mse": 0.04053778205577922
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 2.0362497996538877,
+      "train_loss": 0.029755792370709924,
+      "val_mse": 0.03773282610908716
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 2.0363306496292353,
+      "train_loss": 0.029561749972793976,
+      "val_mse": 0.03903605372634069
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 2.0364627595990896,
+      "train_loss": 0.029590317292460873,
+      "val_mse": 0.03802358110023652
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 2.03626455552876,
+      "train_loss": 0.0294266779832312,
+      "val_mse": 0.038208907928517326
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 2.035448120906949,
+      "train_loss": 0.029270859015530643,
+      "val_mse": 0.0382694599697115
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.2,
+    "ff_ratio": 4,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 2,
+    "patch_len": 16,
+    "stride": 16
+  },
+  "n_params": 9656,
+  "perwindow": "p16s16l2h4d16f4r2n1i.npy",
+  "perwindow_sha256": "f9dbdab1031f6f0c2d6273ab578274841d0399dba8ffb8972520a70dc21109d2",
+  "seed": 2021,
+  "train_seconds": 24.447087302803993,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.1287573187312869,
+    "mae_drop_last": 0.12884330955443915,
+    "mse": 0.03741807816829948,
+    "mse_drop_last": 0.03745673619997427,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 25.09898871742189
+}

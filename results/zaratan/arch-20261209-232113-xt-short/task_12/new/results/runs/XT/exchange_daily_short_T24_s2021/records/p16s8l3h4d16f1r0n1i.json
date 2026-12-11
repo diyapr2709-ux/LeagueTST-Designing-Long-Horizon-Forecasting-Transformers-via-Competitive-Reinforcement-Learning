@@ -1,0 +1,152 @@
+{
+  "best_epoch": 2,
+  "best_val_mse": 0.03846639062788795,
+  "budget": 33400,
+  "checkpoint": "p16s8l3h4d16f1r0n1i.pt",
+  "checkpoint_sha256": "23062c3b38632e424898331cb2213be304c6d213403f781d7b8868efc15bf6c4",
+  "config_id": "p16s8l3h4d16f1r0n1i",
+  "dataset": "exchange_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T05:25:49+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3301472,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T05:25:16+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 12,
+  "external_task": {
+    "manifest_sha256": "cca832a6e8500091df8300532305e042f832e70141b8ea1d3501633d924c58af",
+    "name": "exchange_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "b361d49d191ba24b28c96892955c2ab2874094087da08cba8b2febe96b903c41"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 2.7172375954687595,
+      "train_loss": 0.052860953488651614,
+      "val_mse": 0.047308303552010635
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 2.7172081992030144,
+      "train_loss": 0.030030312565626736,
+      "val_mse": 0.03846639062788795
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 2.717219701036811,
+      "train_loss": 0.029322619978223503,
+      "val_mse": 0.04080206852743482
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 2.717081530019641,
+      "train_loss": 0.02878963052191668,
+      "val_mse": 0.04102062993870846
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 2.71757217310369,
+      "train_loss": 0.02855858242392172,
+      "val_mse": 0.03896068120608152
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 2.7165393214672804,
+      "train_loss": 0.027710555733560963,
+      "val_mse": 0.04232653261141821
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 2.8412883300334215,
+      "train_loss": 0.02777562048976068,
+      "val_mse": 0.040194375680815755
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 2.7166587468236685,
+      "train_loss": 0.02761073223096721,
+      "val_mse": 0.04129280406087993
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 2.716745087876916,
+      "train_loss": 0.026918122018859895,
+      "val_mse": 0.0418151101690666
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 2.717200295999646,
+      "train_loss": 0.026742982793093464,
+      "val_mse": 0.040784980761644385
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 2.7168504148721695,
+      "train_loss": 0.02646331222049524,
+      "val_mse": 0.03910273610688676
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 2.716666679829359,
+      "train_loss": 0.025997795963682877,
+      "val_mse": 0.039601537277260714
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.0,
+    "ff_ratio": 1,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 3,
+    "patch_len": 16,
+    "stride": 8
+  },
+  "n_params": 10584,
+  "perwindow": "p16s8l3h4d16f1r0n1i.npy",
+  "perwindow_sha256": "626845b523f42e4ffaa2d22016e0c8f4e7269abe325f6f0b5eaa8f6bf4a3d239",
+  "seed": 2021,
+  "train_seconds": 32.74316895380616,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.1301938363992329,
+    "mae_drop_last": 0.13027028224236228,
+    "mse": 0.03846639062788795,
+    "mse_drop_last": 0.038503877272902685,
+    "n_samples": 737,
+    "n_samples_drop_last": 736
+  },
+  "wall_seconds": 33.042850164696574
+}

@@ -1,0 +1,166 @@
+{
+  "best_epoch": 4,
+  "best_val_mse": 0.27891288523995034,
+  "budget": 33400,
+  "checkpoint": "p12s12l2h4d16f2r2n1i.pt",
+  "checkpoint_sha256": "6e060f05771b032c11d1f2c4b1e06f2dd69845f1f6f7ead17c99a070e72e74f4",
+  "config_id": "p12s12l2h4d16f2r2n1i",
+  "dataset": "electricity_daily_short",
+  "diverged": false,
+  "environment": {
+    "device": "cuda",
+    "finished_at": "2026-12-10T04:38:23+00:00",
+    "gpu": "NVIDIA A100-SXM4-40GB MIG 1g.5gb",
+    "host": "gpu-b11-6.zaratan.umd.edu",
+    "pid": 3297929,
+    "python": "3.12.13",
+    "started_at": "2026-12-10T04:38:19+00:00",
+    "torch": "2.15.0+cu132"
+  },
+  "epochs_run": 14,
+  "external_task": {
+    "manifest_sha256": "83333d7218690e5018660999ec8956465cf1332661895654d40e5346f0446e4d",
+    "name": "electricity_daily_short",
+    "recipe_dataset": "ILI",
+    "shape": "short",
+    "values_sha256": "0d8f491c7c9b5e07fbf1dbb5db87a24c5fc682ea41a733908560c65fa0029aea"
+  },
+  "git_hash": "2000a1acb1c07901d59d86ebfaebc35cc7400d2c",
+  "history": [
+    {
+      "epoch": 1,
+      "lr": 0.0001,
+      "seconds": 0.2542045284062624,
+      "train_loss": 1.0932300388813019,
+      "val_mse": 0.7436477810421731
+    },
+    {
+      "epoch": 2,
+      "lr": 0.0025,
+      "seconds": 0.25456206128001213,
+      "train_loss": 0.681117907166481,
+      "val_mse": 0.3122354756957139
+    },
+    {
+      "epoch": 3,
+      "lr": 0.0025,
+      "seconds": 0.2554604820907116,
+      "train_loss": 0.5302485167980194,
+      "val_mse": 0.28013138935483733
+    },
+    {
+      "epoch": 4,
+      "lr": 0.0025,
+      "seconds": 0.2544292863458395,
+      "train_loss": 0.49911351054906844,
+      "val_mse": 0.27891288523995034
+    },
+    {
+      "epoch": 5,
+      "lr": 0.0025,
+      "seconds": 0.2552599236369133,
+      "train_loss": 0.49142591208219527,
+      "val_mse": 0.2831363770631603
+    },
+    {
+      "epoch": 6,
+      "lr": 0.0025,
+      "seconds": 0.2557680122554302,
+      "train_loss": 0.4824241064488888,
+      "val_mse": 0.2828933330070274
+    },
+    {
+      "epoch": 7,
+      "lr": 0.0025,
+      "seconds": 0.25626193918287754,
+      "train_loss": 0.4797702461481094,
+      "val_mse": 0.2837426828176648
+    },
+    {
+      "epoch": 8,
+      "lr": 0.0025,
+      "seconds": 0.2552784364670515,
+      "train_loss": 0.4708791024982929,
+      "val_mse": 0.295537583607432
+    },
+    {
+      "epoch": 9,
+      "lr": 0.0025,
+      "seconds": 0.2561448886990547,
+      "train_loss": 0.47510902509093283,
+      "val_mse": 0.2914087934186045
+    },
+    {
+      "epoch": 10,
+      "lr": 0.0025,
+      "seconds": 0.2551457677036524,
+      "train_loss": 0.47104913368821144,
+      "val_mse": 0.2854741163833192
+    },
+    {
+      "epoch": 11,
+      "lr": 0.0025,
+      "seconds": 0.25515366345643997,
+      "train_loss": 0.466523339599371,
+      "val_mse": 0.2962713295081044
+    },
+    {
+      "epoch": 12,
+      "lr": 0.0025,
+      "seconds": 0.2561907693743706,
+      "train_loss": 0.46200261637568474,
+      "val_mse": 0.29380479782868685
+    },
+    {
+      "epoch": 13,
+      "lr": 0.0025,
+      "seconds": 0.25606314465403557,
+      "train_loss": 0.4595690883696079,
+      "val_mse": 0.29918156703704685
+    },
+    {
+      "epoch": 14,
+      "lr": 0.0025,
+      "seconds": 0.25667411647737026,
+      "train_loss": 0.45602073818445205,
+      "val_mse": 0.3003241953199916
+    }
+  ],
+  "horizon": 24,
+  "input_len": 104,
+  "item": "XT",
+  "model_config": {
+    "channel_mode": "independent",
+    "d_model": 16,
+    "dropout": 0.2,
+    "ff_ratio": 2,
+    "instance_norm": true,
+    "n_heads": 4,
+    "n_layers": 2,
+    "patch_len": 12,
+    "stride": 12
+  },
+  "n_params": 8280,
+  "perwindow": "p12s12l2h4d16f2r2n1i.npy",
+  "perwindow_sha256": "b1c86ce5bafda20ddfc72f5d916d38641757acd825064d1183e94cfa0cc60bd1",
+  "seed": 2021,
+  "train_seconds": 3.592859884724021,
+  "training": {
+    "adam_beta1": 0.95,
+    "batch_size": 16,
+    "epochs": 30,
+    "first_epoch_lr_factor": 0.04,
+    "learning_rate": 0.0025,
+    "lr_schedule": "constant",
+    "patience": 10
+  },
+  "val": {
+    "mae": 0.39695904720788716,
+    "mae_drop_last": 0.39288070797920227,
+    "mse": 0.27891288523995034,
+    "mse_drop_last": 0.27526487495218005,
+    "n_samples": 87,
+    "n_samples_drop_last": 80
+  },
+  "wall_seconds": 3.6521004550158978
+}
