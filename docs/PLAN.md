@@ -2785,3 +2785,72 @@ https://arxiv.org/abs/2108.13264 (abstract only).
 2. Sparse pool tables (A42.5's mixture; A42.6's draw). A Tier A table holds only the cells its records reached, so its space is often not a full product. Its relabelled draw permutes only the fields a block relabelling allows (anonymize.relabel_fields), and is the table as it is when no field allows one; its partially shuffled and subsampled draws are made from it directly. A42.5's shares remain the shares of draw kinds; the realised share of each kind is reported from the transforms logged with every draw (A42.7). For the same reason a table with no reversible field, as a sparse Tier A table or a surrogate over its space may have, is drawn without an antithetic twin and passes A42.6's streaming filter as a unit of one; A42.6's draw of 40 tables then holds fewer than 20 pairs, and a single counts as one group toward the cap of 32.
 
 3. Tier B spaces (A42.5). A surrogate draw first picks a family uniformly among the PatchTST feasible space and each admitted Tier A source (HPO-B v3 meta-train, LCBench, PD1), then, for a Tier A source, the space of one of that source's pool tables drawn uniformly: the two-step rule A42.5 sets for pool draws. "Each admitted Tier A space" is not read as one equal weight per distinct table space: a Tier A space holds only the cells its task's records reached, so many Tier A tables have a space of their own, and under that reading the share of the PatchTST space, the space of both targets and of every Tier C table, would shrink with the number of Tier A tables.
+
+
+## Amendment A44 (11 Dec 2026, before any test row: G3's append-only check reads merges by their parents; one E0-locked file changes under a successor lock)
+
+* Problem (docs/ISSUES.md, 11 Dec 2026; verifier of final_v2, F0). leaguetst/eval/integrity.append_only_problems,
+  locked by E0 on 23 Nov (prereg/e0_lock.json, commit 7504b33e, sha256
+  94968c62720211c03a15a502aa4ea2391c3b7515d3dd6169e5a029bd3326819b), walks `git log --reverse -- <file>` as one line
+  and requires each version to start with the one listed before it. On 3 Dec IS1's picks (d5b69589) and RQ3C's record
+  (e99c797d) appended to results/ledger.jsonl from the same parent version, and the merge e95a516e holds IS1's version
+  followed by RQ3C's rows. The walk reports "lost or changed lines" in e99c797d and e95a516e. No row was lost or
+  edited: each one-parent commit extends its parent, the merge holds one parent's version followed by exactly the
+  other parent's new rows, every committed version is contained in HEAD's ledger, and HEAD has no duplicate row.
+  e95a516e has been on origin/main since 5 Dec at the latest, so history is not rewritten, and eval_test.py's preflight
+  runs G3, so the registered evaluation would be refused before any test row is read.
+* The same walk has a false negative: it follows only the parent that a merge equals, so a merge that keeps one side's
+  file (`git merge -s ours`) drops the other branch's committed rows without a report. The critic reproduced the false
+  positive and the false negative on synthetic repositories (docs/verdicts/final_v2.md).
+* Remedy. Exactly one locked file changes: leaguetst/eval/integrity.py, replaced by the critic's text of 11 Dec 2026
+  (docs/verdicts/final_v2.md, appendix A44-code; sha256 211a911c9da913927da2ce5ff3016a1c9006500e64aa54cb88ae0481c05a3068
+  when copied byte for byte).
+  1. append_only_problems checks every commit reachable from HEAD whose version differs from a parent's against its own
+     parents: a one-parent commit must start with its parent's version; a two-parent merge must hold one parent's
+     version followed by exactly the lines of the other parent that the first does not hold, in that parent's order
+     (nothing dropped, edited, added or repeated); a merge with more parents that changes the file, and any deletion,
+     is a problem; the working copy must start with HEAD's version.
+  2. A successor lock, prereg/e0_lock_v2.json, written once by the owner with integrity.write_successor_lock after the
+     A44 code is merged, and committed alone. It names prereg/e0_lock.json by its sha256, covers exactly its 15 files,
+     and changes no digest but integrity.py's. G3 checks every locked file against the successor and still requires
+     prereg/e0_lock.json to be committed once and unchanged, the successor to be committed once and unchanged, and HEAD
+     to contain origin/main. A later change to integrity.py breaks the successor lock.
+  scripts/eval_test.py, scripts/prereg.py, leaguetst/eval/{stats,metrics,numpy_model,rescore}.py, leaguetst/data/ and
+  data/trainval/MANIFEST.json do not change: no number of the test evaluation depends on this amendment.
+* Tests: tests/test_integrity_merge.py (new; appendix A44-tests). Merges that keep both sides, in either order, pass;
+  merges that drop, edit, add, repeat or reorder a line fail; `-s ours` fails; truncation on a side branch fails; a
+  three-parent merge that changes the file fails; the successor lock releases only integrity.py, is written once, and
+  fails on an edit of another locked file, a second edit of integrity.py, a rewrite of the successor, a successor that
+  changes another digest, and an edit of the original lock; the writer refuses when another locked file moved.
+  tests/test_e0.py is not changed and its four append-only attacks still fail.
+* Order, before any test row is read: (1) this text committed; (2) the code and tests on a branch, the verifier's pass
+  (a to d below), the merge; (3) prereg/e0_lock_v2.json written by the owner and committed alone; (4) the verifier's
+  checks on main (a to e below); (5) the critic's ACCEPT appended to docs/verdicts/final_v2.md; (6) the owner's push,
+  so that the successor lock is anchored on origin/main; (7) the owner runs the dry preflight (e) immediately before
+  scripts/owner_test_run.sh, which is unchanged.
+* Verifier (independent; its own code for every check):
+  a. among the 15 locked files only leaguetst/eval/integrity.py differs from prereg/e0_lock.json, and its text equals
+     appendix A44-code; the successor's other 14 digests equal the original lock's;
+  b. its own parent-by-parent walk of results/ledger.jsonl and results/test_access.log finds no lost, edited or added
+     line at any commit, and HEAD's ledger has no duplicate row;
+  c. the E0 version of append_only_problems (`git show 7504b33e:leaguetst/eval/integrity.py`, imported from a scratch
+     path) on the same HEAD reports exactly the two problems at e99c797d and e95a516e and nothing else; the A44 version
+     reports none;
+  d. `python -m leaguetst.eval.integrity` prints "G3 clean" and both locks; the full pytest suite passes; gates G1 to G6
+     pass for RQ3C and for E6;
+  e. the dry preflight: eval_test.preflight called directly on prereg/final_v2.json (re-scoring all 408 runs on the
+     validation windows; no vault, no test row) returns no problem; its output is committed as
+     results/verify/final_v2/dry_preflight.txt; results/test_access.log does not exist before or after.
+* If owner_test_run.sh's step 7 nevertheless refuses: no test row has been read and no access line written; the vault
+  holds the two CSVs. The owner commits results/logs/test_run_status.txt with the message "K0 done; evaluation refused
+  before any test access: <the printed problems>", logs the problems in docs/ISSUES.md, and runs nothing else until a
+  dated note reviewed by the critic; a re-run attaches the existing vault.
+* If G3, the gates or the dry preflight report any problem after step (3), the test does not run: docs/BLOCKED.md is
+  written (CLAUDE.md: a gate failing twice on the same item) and the owner decides what follows.
+* Cost, stated: prereg/e0_lock.json no longer means "no test-time file changed after 23 Nov"; with
+  prereg/e0_lock_v2.json it means "one file, the G3 check, changed once, on 11 Dec 2026, before any test row, with its
+  old and new digests recorded". The change was written after the false positive was found and after every validation
+  value was known; it decides whether the evaluation may start, never what it computes. The prereg's own protections
+  are untouched: every checkpoint digest, and every registered validation MSE re-scored within 1e-6.
+* Written 11 Dec 2026 by the critic, before any test row and before any RQ3X stage T value was displayed; the owner
+  commits it unchanged.
